@@ -525,15 +525,14 @@ window.__ModuleLoader__.load({
       };
     }
 
-    /** 有效快捷预设；没有可用条目时返回 null。 */
+    /** 仅接受数组；丢弃无效条目，空数组表示清空。 */
     function readQuickPrompts(value) {
       if (!Array.isArray(value)) return null;
-      const valid = value.filter(function (entry) {
+      return value.filter(function (entry) {
         return entry !== null && typeof entry === 'object'
           && typeof entry.label === 'string' && typeof entry.text === 'string'
           && entry.text.trim() !== '';
       });
-      return valid.length > 0 ? valid : null;
     }
 
     function createStudio() {
@@ -547,11 +546,12 @@ window.__ModuleLoader__.load({
         defaultPersisted: true,
         preparing: false,
         prepareError: null,
+        quickPromptsFor: '',
       };
       const listeners = new Set();
       let loading = null;
       let loadedFor = '';
-      let lastQuickPrompts = [];
+      const quickPromptsBySession = new Map();
 
       function emit() {
         listeners.forEach(function (listener) { listener(); });
@@ -624,10 +624,13 @@ window.__ModuleLoader__.load({
         }
       }
 
-      function applyStatus(data) {
+      function applyStatus(data, forSession) {
         const source = data !== null && typeof data === 'object' ? data : {};
         const incomingQuickPrompts = readQuickPrompts(source.quickPrompts);
-        if (incomingQuickPrompts !== null) lastQuickPrompts = incomingQuickPrompts;
+        if (incomingQuickPrompts !== null) quickPromptsBySession.set(forSession, incomingQuickPrompts);
+        const quickPrompts = incomingQuickPrompts !== null
+          ? incomingQuickPrompts
+          : (quickPromptsBySession.get(forSession) || []);
         const defaultMode = source.defaultMode === 'structure' ? 'structure' : 'faithful';
         const defaultPersisted = source.defaultPersisted !== false;
         const asr = source.asr !== null && typeof source.asr === 'object'
@@ -639,6 +642,7 @@ window.__ModuleLoader__.load({
         const patch = {
           status: 'ready',
           error: null,
+          quickPromptsFor: forSession,
           server: {
             ...defaultServer(),
             ...source,
@@ -646,7 +650,7 @@ window.__ModuleLoader__.load({
             asrReady: source.asrReady === true || asr.ready === true,
             modelState: typeof source.modelState === 'string' ? source.modelState : asr.state,
             model,
-            quickPrompts: lastQuickPrompts,
+            quickPrompts,
           },
           defaultMode,
           defaultPersisted,
@@ -664,12 +668,19 @@ window.__ModuleLoader__.load({
         if (!force && state.status === 'loading') return;
         if (!force && state.status === 'ready' && (forSession === '' || loadedFor === forSession)) return;
         if (loading !== null && !force) return loading;
-        set({ status: 'loading', error: null });
+        const cachedQuickPrompts = quickPromptsBySession.get(forSession);
+        const loadingQuickPrompts = Array.isArray(cachedQuickPrompts) ? cachedQuickPrompts : [];
+        set({
+          status: 'loading',
+          error: null,
+          quickPromptsFor: forSession,
+          server: { ...state.server, quickPrompts: loadingQuickPrompts },
+        });
         loading = (async function () {
           try {
             const query = forSession === '' ? '' : '?sessionId=' + encodeURIComponent(forSession);
             const data = await request('/status' + query, { timeoutMs: 15000 });
-            applyStatus(data);
+            applyStatus(data, forSession);
             loadedFor = forSession;
           } catch (error) {
             set({
@@ -1579,12 +1590,8 @@ window.__ModuleLoader__.load({
       const feedback = useComposerNotice();
 
       React.useEffect(function () { studio.ensureLoaded(sessionId); }, [studio, sessionId]);
-      const quickPrompts = state.server !== null && typeof state.server === 'object'
-        && Array.isArray(state.server.quickPrompts)
-        ? state.server.quickPrompts.filter(function (entry) {
-          return entry !== null && typeof entry === 'object'
-            && typeof entry.label === 'string' && typeof entry.text === 'string' && entry.text.trim() !== '';
-        })
+      const quickPrompts = state.quickPromptsFor === sessionId && state.server !== null && typeof state.server === 'object'
+        ? (readQuickPrompts(state.server.quickPrompts) || [])
         : [];
       const draft = input !== null && typeof input.draft === 'string' ? input.draft : '';
       const phase = input !== null && typeof input.phase === 'string' ? input.phase : 'plain';

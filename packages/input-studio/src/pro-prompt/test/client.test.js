@@ -420,7 +420,7 @@ test('quick suggestions stay under the latest closed turn through ordinary draft
   ];
   globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: prompts }) });
   const studio = browser.createStudio();
-  await studio.ensureLoaded();
+  await studio.ensureLoaded('sess-quick');
   const t = key => browser.STRINGS[key] || key;
   const actions = { setDraft() {}, submit() {} };
   const render = (options = {}) => {
@@ -473,7 +473,7 @@ test('clicking a quick suggestion with a draft only inserts at the cursor and ke
   const prompts = [{ label: '先说结论', text: '先给结论，再给理由，控制在五行以内。' }];
   globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: prompts }) });
   const studio = browser.createStudio();
-  await studio.ensureLoaded();
+  await studio.ensureLoaded('sess-draft');
   const calls = [];
   const actions = {
     setDraft(value) { calls.push(['setDraft', value]); },
@@ -522,7 +522,7 @@ test('clicking a quick suggestion fills and submits the empty composer, then col
   const prompts = [{ label: '先说结论', text: '先给结论，再给理由，控制在五行以内。' }];
   globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: prompts }) });
   const studio = browser.createStudio();
-  await studio.ensureLoaded();
+  await studio.ensureLoaded('sess-send');
   const replaced = [];
   const submitted = [];
   const actions = { setDraft(value) { replaced.push(value); }, submit() { submitted.push(true); } };
@@ -558,12 +558,12 @@ test('clicking a quick suggestion fills and submits the empty composer, then col
   assert.deepEqual(labels(render({ draft: '', phase: 'plain', attachmentIds: [] }, { turn: 2, status: 'closed' })), ['先说结论'], 'the chips return under the next completed answer');
 });
 
-test('a status refresh keeps the last valid quick prompts through loading, errors and empty payloads', async () => {
+test('a status refresh keeps the last valid quick prompts except for valid arrays, which replace or clear them', async () => {
   const first = [{ label: '给个例子', text: '给一个具体例子，说明它怎么用。' }];
   const next = [{ label: '先说结论', text: '先给结论，再给理由。' }];
   globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: first }) });
   const studio = browser.createStudio();
-  await studio.ensureLoaded();
+  await studio.ensureLoaded('sess-refresh');
   assert.deepEqual(studio.getSnapshot().server.quickPrompts, first);
   const labels = () => {
     resetHooks();
@@ -596,29 +596,114 @@ test('a status refresh keeps the last valid quick prompts through loading, error
   assert.deepEqual(studio.getSnapshot().server.quickPrompts, next);
   assert.deepEqual(labels(), ['先说结论']);
 
-  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: [] }) });
-  await studio.refresh('sess-refresh');
-  assert.deepEqual(studio.getSnapshot().server.quickPrompts, next, 'an empty list does not erase the last valid list');
-
   const withoutPrompts = localStatus();
   delete withoutPrompts.quickPrompts;
   globalThis.fetch = async () => jsonResponse({ ok: true, data: withoutPrompts });
   await studio.refresh('sess-refresh');
-  assert.deepEqual(studio.getSnapshot().server.quickPrompts, next, 'a payload without prompts does not erase the last valid list');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, next, 'a payload without prompts keeps the last valid list');
+  assert.deepEqual(labels(), ['先说结论']);
 
-  globalThis.fetch = async () => jsonResponse({ ok: true, data: { ...localStatus(), quickPrompts: [{ label: '空的', text: '   ' }, 42, null] } });
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: { ...localStatus(), quickPrompts: { label: '非数组', text: '不是列表' } } });
   await studio.refresh('sess-refresh');
-  assert.deepEqual(studio.getSnapshot().server.quickPrompts, next, 'invalid entries do not erase the last valid list');
-
-  globalThis.fetch = async () => jsonResponse({ ok: true, data: { ...localStatus(), quickPrompts: [null, { label: '保留这条', text: '只看有效条目。' }, { label: '空白', text: '   ' }] } });
-  await studio.refresh('sess-refresh');
-  assert.deepEqual(studio.getSnapshot().server.quickPrompts, [{ label: '保留这条', text: '只看有效条目。' }], 'valid entries replace the previous list and invalid ones are dropped');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, next, 'a non-array payload keeps the last valid list');
+  assert.deepEqual(labels(), ['先说结论']);
 
   globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, error: { code: 'DOWN', message: '服务暂不可用' } }), { status: 503, headers: { 'content-type': 'application/json' } });
   await studio.refresh('sess-refresh');
   assert.equal(studio.getSnapshot().status, 'error');
-  assert.deepEqual(studio.getSnapshot().server.quickPrompts, [{ label: '保留这条', text: '只看有效条目。' }], 'a failed refresh keeps the last valid list');
-  assert.deepEqual(labels(), ['保留这条'], 'chips stay visible after a failed refresh');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, next, 'a failed refresh keeps the last valid list');
+  assert.deepEqual(labels(), ['先说结论'], 'chips stay visible after a failed refresh');
+
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: { ...localStatus(), quickPrompts: [null, { label: '保留这条', text: '只看有效条目。' }, { label: '空白', text: '   ' }] } });
+  await studio.refresh('sess-refresh');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, [{ label: '保留这条', text: '只看有效条目。' }], 'valid entries replace the previous list and invalid ones are dropped');
+  assert.deepEqual(labels(), ['保留这条']);
+
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: [] }) });
+  await studio.refresh('sess-refresh');
+  assert.equal(studio.getSnapshot().status, 'ready');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, [], 'an explicit empty array clears the list');
+  assert.deepEqual(labels(), [], 'cleared prompts hide the chips');
+
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: withoutPrompts });
+  await studio.refresh('sess-refresh');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, [], 'a missing field after a clear keeps the cleared list');
+  assert.deepEqual(labels(), []);
+
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: first }) });
+  await studio.refresh('sess-refresh');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, first, 'a later valid array repopulates the list');
+  assert.deepEqual(labels(), ['给个例子']);
+
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: { ...localStatus(), quickPrompts: [{ label: '空的', text: '   ' }, 42, null] } });
+  await studio.refresh('sess-refresh');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, [], 'an array without valid entries clears the list');
+  assert.deepEqual(labels(), [], 'an array without valid entries hides the chips');
+});
+
+test('quick prompts are scoped to the loaded session and never reuse another session list', async () => {
+  const promptsA = [{ label: '会话 A', text: '只属于会话 A。' }];
+  const promptsB = [{ label: '会话 B', text: '只属于会话 B。' }];
+  const calls = [];
+  let releaseB = null;
+  globalThis.fetch = async url => {
+    const path = String(url);
+    calls.push(path);
+    if (path.includes('sessionId=sess-b') && releaseB === null) {
+      return await new Promise(resolve => { releaseB = resolve; });
+    }
+    if (path.includes('sessionId=sess-a')) return jsonResponse({ ok: true, data: localStatus({ quickPrompts: promptsA }) });
+    return jsonResponse({ ok: true, data: localStatus({ quickPrompts: promptsB }) });
+  };
+  const studio = browser.createStudio();
+  await studio.ensureLoaded('sess-a');
+  const render = sessionId => {
+    resetHooks();
+    const tree = ReactStub.createElement(browser.QuickSuggestions, {
+      studio,
+      t: key => browser.STRINGS[key] || key,
+      sessionId,
+      inputActions: { setDraft() {}, submit() {} },
+      turn: { turn: 1, status: 'closed' },
+      useInput: selector => selector({ draft: '', phase: 'plain', attachmentIds: [] }),
+      useConversation: selector => selector({ views: { get: () => ({ timeline: { turnOrder: [1] } }) } }),
+    });
+    const nodes = [];
+    walk(tree, node => nodes.push(node));
+    return nodes
+      .filter(node => node.type === 'button' && typeof node.props.className === 'string' && node.props.className.includes('pp-suggestion'))
+      .map(node => node.children.filter(child => child !== null && child !== undefined).join(''));
+  };
+  assert.deepEqual(render('sess-a'), ['会话 A']);
+  assert.deepEqual(render('sess-b'), [], 'another session never reuses session A prompts before it loads');
+
+  const loadingB = studio.ensureLoaded('sess-b');
+  assert.equal(studio.getSnapshot().status, 'loading');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, [], 'switching sessions drops the previous session list while B loads');
+  assert.deepEqual(render('sess-b'), [], 'session B stays empty while its first load is in flight');
+  assert.deepEqual(render('sess-a'), [], 'session A does not render while the active load belongs to B');
+  releaseB(jsonResponse({ ok: true, data: localStatus({ quickPrompts: promptsB }) }));
+  await loadingB;
+  assert.ok(calls.some(url => url.includes('/status?sessionId=sess-a')));
+  assert.ok(calls.some(url => url.includes('/status?sessionId=sess-b')));
+  assert.deepEqual(render('sess-b'), ['会话 B']);
+  assert.deepEqual(render('sess-a'), [], 'session A does not reuse session B prompts');
+
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, error: { code: 'DOWN', message: '服务暂不可用' } }), { status: 503, headers: { 'content-type': 'application/json' } });
+  await studio.refresh('sess-b');
+  assert.equal(studio.getSnapshot().status, 'error');
+  assert.deepEqual(render('sess-b'), ['会话 B'], 'B keeps its own last valid list after a failed refresh');
+  assert.deepEqual(render('sess-a'), [], 'A still does not borrow B prompts');
+
+  let releaseA = null;
+  globalThis.fetch = async () => new Promise(resolve => { releaseA = resolve; });
+  const loadingA = studio.ensureLoaded('sess-a');
+  assert.equal(studio.getSnapshot().status, 'loading');
+  assert.deepEqual(render('sess-a'), ['会话 A'], 'A shows its own cached list while reloading');
+  assert.deepEqual(render('sess-b'), [], 'B does not show while A is loading');
+  releaseA(jsonResponse({ ok: true, data: localStatus({ quickPrompts: promptsA }) }));
+  await loadingA;
+  assert.deepEqual(render('sess-a'), ['会话 A']);
 });
 
 test('composer actions render only optimize and voice on the right, and keep disabled controls readable', async () => {
