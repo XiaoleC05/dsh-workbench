@@ -17,6 +17,7 @@ window.__ModuleLoader__.load({
     // The host's Agent can trail the Session it serves by a few hundred milliseconds.
     const NOT_READY_TRIES = 20
     const NOT_READY_DELAY_MS = 250
+    const IDLE_POLL_MS = 1000
     const MODES = [
       { id: 'chat', label: 'Chat', description: '只对话与阅读，不改本机文件。' },
       { id: 'plan', label: 'Plan', description: '先澄清需求，再输出可执行计划。' },
@@ -64,13 +65,13 @@ window.__ModuleLoader__.load({
           })
           return { mode: value.mode, canSwitch: value.canSwitch, modes, reason: typeof value.reason === 'string' ? value.reason : '' }
         }
-        async function load() {
+        async function load(force = false) {
           if (!isSession(id)) {
             publish({ status: 'error', canSwitch: false, error: '当前会话尚未就绪。' })
             return false
           }
           if (state.saving) return false
-          if (loading) return loading
+          if (loading && !force) return loading
           const current = ++generation
           if (state.status !== 'ready') publish({ status: 'loading', canSwitch: false, error: null })
           loading = (async () => {
@@ -159,15 +160,24 @@ window.__ModuleLoader__.load({
       const disabled = busy || state.saving || state.status !== 'ready' || !state.canSwitch
       const selected = state.modes.find(mode => mode.id === state.mode)
       const label = state.saving ? '切换中…' : state.status === 'loading' || state.status === 'idle' ? '加载模式…' : selected?.label ?? '模式异常'
-      const reason = busy ? '请等待回答完成或停止后切换模式。' : state.saving ? '正在保存回答模式。' : state.error || state.reason || selected?.description || '选择本会话的回答模式。'
+      const reason = busy
+        ? '请等待回答完成或停止后切换模式。'
+        : state.saving
+          ? '正在保存回答模式。'
+          : state.error || state.reason
+            || (state.status !== 'ready'
+              ? '正在读取回答模式。'
+              : !state.canSwitch ? '当前暂时无法切换回答模式。' : selected?.description || '选择本会话的回答模式。')
 
       React.useEffect(() => {
         setOpen(false)
         if (hidden) return undefined
-        session.load()
-        const timer = setInterval(() => { if (typeof document === 'undefined' || !document.hidden) session.load() }, 3000)
+        // 强制刷新以覆盖回答期间发出的旧轮询请求。
+        void session.load(true)
+        // busy 变化会重置本效果并立即刷新。
+        const timer = setInterval(() => { if (typeof document === 'undefined' || !document.hidden) void session.load() }, IDLE_POLL_MS)
         return () => clearInterval(timer)
-      }, [session, hidden])
+      }, [session, hidden, busy])
 
       React.useEffect(() => {
         if (disabled) setOpen(false)
@@ -203,16 +213,18 @@ window.__ModuleLoader__.load({
 
       if (hidden) return null
       return h('div', { className: 'am-control', ref: root },
-        h('button', {
-          ref: trigger, type: 'button', className: 'am-trigger', disabled,
-          title: reason, 'aria-label': '回答模式：' + label, 'aria-haspopup': 'menu',
-          'aria-expanded': open, 'aria-busy': state.saving || state.status === 'loading',
-          onClick: () => { if (!disabled) { setOpen(!open); session.load() } },
-          onKeyDown: event => {
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); if (!disabled) setOpen(true) }
-            else if (event.key === 'Escape') close()
-          },
-        }, h('span', { className: 'am-glyph', 'aria-hidden': true }, h(ModeGlyph, { mode: state.mode })), h('span', { className: 'am-label' }, label), h('svg', { className: 'am-caret', width: 11, height: 11, viewBox: '0 0 12 12', fill: 'none', 'aria-hidden': true }, h('path', { d: 'm3 4.5 3 3 3-3', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' }))),
+        // 禁用按钮吞悬停，原因放外层。
+        h('span', { className: 'am-trigger-wrap' + (disabled ? ' is-disabled' : ''), title: disabled ? reason : undefined },
+          h('button', {
+            ref: trigger, type: 'button', className: 'am-trigger', disabled,
+            title: reason, 'aria-label': '回答模式：' + label, 'aria-haspopup': 'menu',
+            'aria-expanded': open, 'aria-busy': state.saving || state.status === 'loading',
+            onClick: () => { if (!disabled) { setOpen(!open); session.load() } },
+            onKeyDown: event => {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); if (!disabled) setOpen(true) }
+              else if (event.key === 'Escape') close()
+            },
+          }, h('span', { className: 'am-glyph', 'aria-hidden': true }, h(ModeGlyph, { mode: state.mode })), h('span', { className: 'am-label' }, label), h('svg', { className: 'am-caret', width: 11, height: 11, viewBox: '0 0 12 12', fill: 'none', 'aria-hidden': true }, h('path', { d: 'm3 4.5 3 3 3-3', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' })))),
         open ? h('div', { className: 'am-menu', role: 'menu', 'aria-label': '回答模式', ref: menu, onKeyDown: onMenuKey },
           state.modes.map(mode => h('button', {
             type: 'button', className: 'am-option', role: 'menuitemradio', key: mode.id,
@@ -233,7 +245,8 @@ window.__ModuleLoader__.load({
 .am-trigger{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:28px;padding:0 9px;border:1px solid var(--am-border);border-radius:999px;background:transparent;color:var(--am-text);font:inherit;font-size:12px;line-height:1;white-space:nowrap;cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
 .am-trigger:hover:not(:disabled),.am-option:hover,.am-option:focus-visible{background:var(--dsw-alias-interactive-bg-hover-solid,rgba(127,127,127,.12))}
 .am-trigger:focus-visible,.am-option:focus-visible,.am-retry:focus-visible{outline:2px solid var(--am-accent);outline-offset:2px}
-.am-trigger:disabled{color:var(--am-muted);cursor:not-allowed}
+.am-trigger-wrap{display:inline-flex;flex:none}.am-trigger-wrap.is-disabled{cursor:default}
+.am-trigger:disabled{color:var(--am-muted);cursor:default;pointer-events:none}
 .am-glyph{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;flex:none}.am-label{font-weight:500}.am-caret{flex:none;color:var(--am-muted)}
 .am-menu{position:absolute;left:0;bottom:calc(100% + 8px);z-index:1000;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;width:264px;max-width:calc(100vw - 40px);padding:6px;border:1px solid var(--am-border);border-radius:12px;background:var(--am-raised);box-shadow:var(--dsw-elevation-prominent,0 4px 16px rgba(0,0,0,.12))}
 .am-option{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:8px 9px;border:0;border-radius:8px;background:transparent;color:var(--am-text);text-align:left;font:inherit;cursor:pointer}

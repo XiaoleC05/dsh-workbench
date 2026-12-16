@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 const hooks = { values: [], index: 0 }
+const effectCapture = { current: null }
 const React = {
   createElement(type, props, ...children) { return { type, props: props ?? {}, children } },
   useState(initial) {
@@ -10,7 +11,7 @@ const React = {
     return [hooks.values[index], value => { hooks.values[index] = typeof value === 'function' ? value(hooks.values[index]) : value }]
   },
   useRef(value) { const index = hooks.index++; return hooks.values[index] ?? (hooks.values[index] = { current: value }) },
-  useEffect() {},
+  useEffect(effect, deps) { if (effectCapture.current) effectCapture.current.push({ effect, deps }) },
   useSyncExternalStore(_subscribe, snapshot) { return snapshot() },
 }
 let registration
@@ -23,6 +24,19 @@ const success = (mode = 'agent', extra = {}) => new Response(JSON.stringify({ ok
 const failure = message => new Response(JSON.stringify({ ok: false, error: { message } }), { status: 503 })
 const deferred = () => { let resolve; const promise = new Promise(value => { resolve = value }); return { promise, resolve } }
 function render(props, reset = false) { if (reset) hooks.values = []; hooks.index = 0; return ModeButton(props) }
+function renderCollect(props) {
+  const collected = []
+  effectCapture.current = collected
+  try { return { tree: render(props, true), collected } } finally { effectCapture.current = null }
+}
+async function commitEffects(collected) {
+  const cleanups = []
+  for (const { effect } of collected) {
+    const cleanup = effect()
+    if (typeof cleanup === 'function') cleanups.push(cleanup)
+  }
+  return () => { for (const cleanup of cleanups.splice(0)) cleanup() }
+}
 function find(node, predicate) {
   if (!node || typeof node !== 'object') return null
   if (predicate(node)) return node
@@ -98,6 +112,30 @@ test('a late refresh cannot overwrite a subsequently saved mode', async () => {
   pending.resolve(success('agent'))
   await refresh
   assert.equal(session.getSnapshot().mode, 'chat')
+})
+
+test('a forced refresh supersedes a stale in-flight poll and publishes the newer state', async () => {
+  const stale = deferred()
+  let gets = 0
+  const store = createStore(async (_url, options) => {
+    if (options.method === 'POST') return success('chat')
+    gets += 1
+    if (gets === 1) return success('agent')
+    if (gets === 2) return stale.promise
+    return success('chat', { canSwitch: true })
+  })
+  const session = store.forSession('a')
+  await session.load()
+  const poll = session.load()
+  assert.equal(gets, 2)
+  const refresh = session.load(true)
+  assert.equal(gets, 3, 'a forced load does not reuse the older in-flight request')
+  stale.resolve(success('agent', { canSwitch: false, reason: '请等待回答完成后再切换。' }))
+  await poll
+  await refresh
+  assert.equal(session.getSnapshot().mode, 'chat')
+  assert.equal(session.getSnapshot().canSwitch, true)
+  assert.equal(session.getSnapshot().error, null)
 })
 
 test('session state and delayed requests never cross between conversations', async () => {
@@ -185,6 +223,111 @@ test('null mode permits explicit recovery and uses an honest abnormal-state labe
   const button = find(tree, node => node.props['aria-haspopup'] === 'menu')
   assert.equal(button.props['aria-label'], '回答模式：模式异常')
   assert.equal(button.props.disabled, false)
+})
+
+test('switchable mode uses pointer cursor while disabled mode keeps native semantics with a hoverable reason wrapper', async () => {
+  const store = createStore(async () => success('agent'))
+  await store.forSession('a').load()
+  const props = { store, sessionId: 'a', useSession: select => select({ running: false }), useInput: select => select({ phase: 'plain' }) }
+  const findWrap = tree => find(tree, node => typeof node.props?.className === 'string' && node.props.className.startsWith('am-trigger-wrap'))
+  let tree = render(props, true)
+  let trigger = find(tree, node => node.props['aria-haspopup'] === 'menu')
+  let wrap = findWrap(tree)
+  assert.ok(wrap)
+  assert.equal(wrap.children[0], trigger, 'the hoverable wrapper wraps the trigger button')
+  assert.equal(trigger.props.disabled, false)
+  assert.equal(wrap.props.title, undefined)
+  assert.match(wrap.props.className, /am-trigger-wrap/)
+  const baseRule = plugin.__test.CSS.match(/\.am-trigger\{[^}]*\}/)
+  assert.ok(baseRule)
+  assert.match(baseRule[0], /cursor:pointer/)
+  assert.equal(plugin.__test.CSS.includes('not-allowed'), false)
+  const disabledRule = plugin.__test.CSS.match(/\.am-trigger:disabled\{[^}]*\}/)
+  assert.ok(disabledRule)
+  assert.equal(disabledRule[0].includes('not-allowed'), false)
+  assert.match(disabledRule[0], /pointer-events:none/)
+
+  // Local running state disables even while the cached host view says it can switch.
+  tree = render({ ...props, useSession: select => select({ running: true }) }, true)
+  trigger = find(tree, node => node.props['aria-haspopup'] === 'menu')
+  wrap = findWrap(tree)
+  assert.equal(trigger.props.disabled, true)
+  assert.equal(wrap.props.title, '请等待回答完成或停止后切换模式。')
+  assert.equal(trigger.props.title, wrap.props.title)
+  assert.match(wrap.props.className, /is-disabled/)
+
+  // Host-side busy refusal explains itself on the outer wrapper instead of showing a forbidden cursor.
+  const reason = '请等待本轮及子任务完成或停止回答后再切换模式。'
+  const blocked = createStore(async () => success('agent', { canSwitch: false, reason }))
+  await blocked.forSession('b').load()
+  tree = render({ store: blocked, sessionId: 'b', useSession: select => select({ running: false }), useInput: select => select({ phase: 'plain' }) }, true)
+  trigger = find(tree, node => node.props['aria-haspopup'] === 'menu')
+  wrap = findWrap(tree)
+  assert.equal(trigger.props.disabled, true)
+  assert.equal(wrap.props.title, reason)
+  assert.equal(trigger.props.title, reason)
+  assert.match(wrap.props.className, /is-disabled/)
+})
+
+test('finishing an answer refreshes immediately and idle polling runs faster than three seconds', async () => {
+  let hostBusy = true
+  const calls = []
+  const store = createStore(async () => {
+    calls.push(1)
+    return success('agent', hostBusy
+      ? { canSwitch: false, reason: '请等待本轮及子任务完成或停止回答后再切换模式。' }
+      : { canSwitch: true })
+  })
+  const session = store.forSession('a')
+  await session.load()
+  assert.equal(calls.length, 1)
+  assert.equal(session.getSnapshot().canSwitch, false)
+
+  const originalSetInterval = globalThis.setInterval
+  const originalClearInterval = globalThis.clearInterval
+  const intervals = []
+  globalThis.setInterval = (callback, delay) => {
+    const entry = { callback, delay, cleared: false }
+    intervals.push(entry)
+    return entry
+  }
+  globalThis.clearInterval = entry => { if (entry) entry.cleared = true }
+  let cleanup = () => {}
+  try {
+    const busyProps = { store, sessionId: 'a', useSession: select => select({ running: true }), useInput: select => select({ phase: 'sending' }) }
+    let rendered = renderCollect(busyProps)
+    assert.equal(find(rendered.tree, node => node.props['aria-haspopup'] === 'menu').props.disabled, true)
+    cleanup = await commitEffects(rendered.collected)
+    await session.load()
+    assert.equal(calls.length, 2, 'the mounted effect loads once')
+    assert.equal(intervals.length, 1)
+    assert.equal(intervals[0].delay, 1000)
+    assert.ok(intervals[0].delay < 3000, 'idle polling is shorter than the old 3-second interval')
+    assert.equal(intervals[0].cleared, false)
+
+    // The live Session is now idle, but the store still holds the busy host response.
+    hostBusy = false
+    const before = calls.length
+    cleanup()
+    assert.equal(intervals[0].cleared, true)
+    rendered = renderCollect({ ...busyProps, useSession: select => select({ running: false }), useInput: select => select({ phase: 'plain' }) })
+    cleanup = await commitEffects(rendered.collected)
+    assert.equal(calls.length, before + 1, 'busy -> idle triggers an immediate refresh without waiting for a timer')
+    await session.load()
+    assert.equal(session.getSnapshot().canSwitch, true)
+    assert.equal(intervals.length, 2)
+    assert.equal(intervals[1].delay, 1000)
+    assert.equal(intervals[1].cleared, false)
+
+    cleanup()
+    cleanup = () => {}
+    const settled = render({ ...busyProps, useSession: select => select({ running: false }), useInput: select => select({ phase: 'plain' }) }, true)
+    assert.equal(find(settled, node => node.props['aria-haspopup'] === 'menu').props.disabled, false)
+  } finally {
+    cleanup()
+    globalThis.setInterval = originalSetInterval
+    globalThis.clearInterval = originalClearInterval
+  }
 })
 
 test('the plugin registers one composer control before the existing prompt controls', () => {
