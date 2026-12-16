@@ -13,12 +13,21 @@ function safeGet(ctx, name) {
   try { return ctx?.get?.(name) ?? ctx?.[name] } catch { return undefined }
 }
 
-function readRuntimeVersion() {
-  try {
-    const base = process.env.DSH_INSTALL_DIR || ''
-    const pkg = JSON.parse(readFileSync(join(base, 'package.json'), 'utf8'))
-    return typeof pkg.version === 'string' ? pkg.version : null
-  } catch { return null }
+export function readRuntimeVersion(env = process.env, resourcesPath = process.resourcesPath) {
+  const candidates = []
+  if (typeof env?.DSH_INSTALL_DIR === 'string' && env.DSH_INSTALL_DIR !== '') candidates.push(join(env.DSH_INSTALL_DIR, 'package.json'))
+  if (typeof resourcesPath === 'string' && resourcesPath !== '') {
+    candidates.push(join(resourcesPath, 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh', 'package.json'))
+    candidates.push(join(resourcesPath, 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-app-boot', 'package.json'))
+    candidates.push(join(resourcesPath, 'app', 'dsh', 'node_modules', '@deepseek-ai', 'dsh', 'package.json'))
+  }
+  for (const file of candidates) {
+    try {
+      const pkg = JSON.parse(readFileSync(file, 'utf8'))
+      if (typeof pkg.version === 'string' && pkg.version.trim() !== '') return pkg.version
+    } catch { /* try next candidate */ }
+  }
+  return null
 }
 
 function readOwnVersion() {

@@ -132,7 +132,7 @@ window.__ModuleLoader__.load({
         kpiCalls: '工具调用',
         kpiFailures: '失败 {n} 次',
         kpiSlowest: '最慢工具',
-        emptyTabs: '成员页面未加载：检查 bundle 是否完整启用。',
+        emptyTabs: '当前没有额外的成员页面；概览、工具与运行状态不受影响。',
         paletteOpen: '搜索与跳转（Ctrl+K）',
         paletteTitle: '搜索与跳转',
         palettePlaceholder: '输入页签或能力名称',
@@ -252,7 +252,7 @@ window.__ModuleLoader__.load({
         kpiFailures: '{n} failed',
         kpiSlowest: 'Slowest tool',
         emptyTabs:
-          'Member pages did not load: check that the bundle is fully enabled.',
+          'No additional member pages are available; the overview and tools still run normally.',
         paletteOpen: 'Search and jump (Ctrl+K)',
         paletteTitle: 'Search and jump',
         palettePlaceholder: 'Type a tab or capability name',
