@@ -10,43 +10,120 @@ window.__ModuleLoader__.load({
 
     const STRINGS = {
       zh: {
-        panelName: '自研插件工作台', title: '自研插件工作台', subtitle: '统一管理自研 DSH 插件的入口、版本、开关与更新。',
+        panelName: '工作台', title: '工作台', subtitle: '从要做的事开始；版本、开关和更新收进插件管理。',
         check: '检查更新', updateAll: '更新全部', back: '返回对话', open: '打开', enabled: '已启用', disabled: '已停用',
         installed: '已安装', latest: '已是最新', needsUpdate: '需要更新', update: '一键更新', updating: '更新中…',
-        checking: '正在检查并下载更新…', unknown: '尚未检查', notInstalled: '未安装', noRelease: '未找到发布版',
+        checking: '正在检查并下载更新…', downloading: '正在下载…', unknown: '尚未检查', notInstalled: '未安装', noRelease: '未找到发布版',
         downloadError: '下载失败', error: '检查失败', restart: '已更新，重启生效', refresh: '刷新状态',
         lastChecked: '上次检查', neverChecked: '本次运行尚未检查', installedCount: '已安装', updateCount: '待更新',
         note: '更新来自 GitHub Release；不保留旧版本，也不提供回退。', noItems: '没有受管插件。', working: '处理中…',
-        openUnavailable: '先启用插件才能打开。', notInstalledHint: '请从 GitHub Release 或社区插件市场安装。',
+        openUnavailable: '插件未安装或已停用，先到插件管理启用。', notInstalledHint: '请从 GitHub Release 或社区插件市场安装。',
         version: '版本', latestLabel: '最新', sourceDev: '开发链接', sourceRelease: '发布包', errorPrefix: '错误：',
         actionFailed: '操作失败：', toggleFailed: '切换失败：', updateDone: '更新完成。', updateSomeFailed: '部分插件更新失败。',
         install: '安装', installing: '安装中…', installDone: '安装完成。', installFailed: '安装失败：', readyInstall: '可安装',
+        navAria: '工作台页面', homeTab: '首页', overviewTab: '运行概览', pluginsTab: '插件管理', appTab: '应用管理', diagnosticsTab: '运行诊断',
+        homeHint: '选择一项能力直接打开；未安装或已停用的插件会带你回到插件管理。',
+        groupChat: '对话与偏好', groupRd: '研发与交付', groupCollab: '多模型协作', groupModels: '模型与会话', groupOptional: '可选扩展',
+        fInput: '输入增强', fInputD: '离线语音、转写润色、提示词优化与快捷提问。',
+        fPersonal: '个性化', fPersonalD: '画像、规则卡、风格预设与最终生效规则。',
+        fAnswer: '回答模式', fAnswerD: 'Chat、Plan、Debug、Agent 与工具权限。',
+        fRd: '研发模式', fRdD: '分级流水线、领域技能、验证与独立验收。',
+        fGithub: 'GitHub 交付', fGithubD: 'Issue、分支、PR、检查、合并与 Release。',
+        fCompare: '同题对比', fCompareD: '2–4 个模型回答同一个问题并排展示。',
+        fAssign: '智能分工', fAssignD: '按任务类型与近期耗时把多行任务分配给模型。',
+        fRelay: '接力复核', fRelayD: '后一个模型复核并修订前一个模型的结果。',
+        fCascade: '协同推演', fCascadeD: '提案、审查、裁决、异议与可回放轨迹。',
+        fEval: '模型评测', fEvalD: '测试集、质量、耗时与成本分析。',
+        fHistory: '历史与回放', fHistoryD: '找回推演任务、报告与历史轨迹。',
+        fEngines: '引擎与模型', fEnginesD: '各引擎配置、模型选择、会话默认与故障恢复。',
+        fDefaults: '会话默认设置', fDefaultsD: '新会话默认模型与协作方式。',
+        fDiagnostics: '诊断与运维', fDiagnosticsD: '引擎实测、故障恢复、进程与会话操作。',
+        fPets: '像素办公室', fPetsD: '右栏像素动物办公室与会话导航。',
+        availableTag: '可用 →', unavailableTag: '需启用',
+        overviewTitle: '运行概览', overviewHint: '各插件提供自己的摘要；刷新可重新收集。', refreshOverview: '刷新摘要',
+        noSummary: '还没有插件提供运行摘要。', providerError: '摘要读取失败：', generatedAt: '生成于',
+        summaryRefresh: '刷新中…', summaryUpdated: '摘要已刷新。', summaryRefreshFailed: '刷新摘要失败：',
+        appTitle: '应用管理', appDesc: '管理 DeepSeek Harness 本身；插件版本与开关仍在插件管理。',
+        runtimeLabel: 'DSH 运行时', workbenchLabel: 'Workbench', pluginCounts: '插件', lastRefresh: '最近生成',
+        appActionsTitle: '桌面应用操作', appActionsNote: '桌面更新与插件更新使用各自原有机制；缺少宿主桥时只说明原因，不伪造按钮。',
+        restartTitle: '重启 DeepSeek Harness', restartDescription: '修改需要重启生效的设置后，在这里重新启动。已保存的会话会保留。',
+        restartButton: '重启应用', restartBusy: '等待确认…', restarting: '正在重启 DeepSeek Harness…',
+        restartRequested: '已请求重启 DeepSeek Harness。', restartCancelled: '已取消重启。', restartBlocked: '当前有更新或安装正在进行，请完成后再试。',
+        restartMissing: '当前桌面版本未提供重启入口，请手动退出后重新打开。', restartWebOnly: '此入口只在 DeepSeek Harness 桌面应用中提供。',
+        checkUpdates: '检查应用更新', checkingUpdates: '正在检查更新…', updatesTitle: '检查 DeepSeek Harness 更新',
+        updatesDescription: '检查 DSH 本身是否有可用更新。发现更新后，再由你决定是否下载并安装。',
+        updatesCheckRequested: '已发起更新检查，结果会显示在桌面更新提示中。', updatesOpened: '已打开桌面更新入口。',
+        updatesMissing: '当前桌面版本未提供更新检查入口。', failed: '操作未完成，请稍后重试。',
+        diagnosticsTitle: '运行诊断', diagnosticsHint: '先看插件是否已安装、启用和报错，再看运行摘要的来源。',
+        diagPlugins: '插件加载状态', diagProviders: '摘要提供方', healthOk: '正常', healthDisabled: '已停用', healthNotInstalled: '未安装', healthError: '有错误',
+        noPluginErrors: '没有插件错误。', providerReady: '已提供摘要', providerMissing: '未提供摘要',
+        diagnosticsEmpty: '状态仍在加载，或管理器没有返回任何受管插件。', detailsLabel: '详情',
       },
       en: {
-        panelName: 'Workbench', title: 'Self-developed plugin workbench', subtitle: 'One place for entry buttons, versions, switches and updates.',
+        panelName: 'Workbench', title: 'Workbench', subtitle: 'Start from what you need; versions, switches and updates live in plugin management.',
         check: 'Check updates', updateAll: 'Update all', back: 'Back to chat', open: 'Open', enabled: 'Enabled', disabled: 'Disabled',
         installed: 'Installed', latest: 'Up to date', needsUpdate: 'Update available', update: 'Update', updating: 'Updating…',
-        checking: 'Checking and downloading updates…', unknown: 'Not checked', notInstalled: 'Not installed', noRelease: 'No release found',
+        checking: 'Checking and downloading updates…', downloading: 'Downloading…', unknown: 'Not checked', notInstalled: 'Not installed', noRelease: 'No release found',
         downloadError: 'Download failed', error: 'Check failed', restart: 'Updated; restart required', refresh: 'Refresh',
         lastChecked: 'Last checked', neverChecked: 'Not checked in this run', installedCount: 'Installed', updateCount: 'Updates',
         note: 'Updates come from GitHub Releases. Old versions are not kept and there is no rollback.', noItems: 'No managed plugins.', working: 'Working…',
-        openUnavailable: 'Enable the plugin before opening.', notInstalledHint: 'Install it from GitHub Releases or the community market.',
+        openUnavailable: 'The plugin is not installed or disabled. Enable it in plugin management first.', notInstalledHint: 'Install it from GitHub Releases or the community market.',
         version: 'Version', latestLabel: 'Latest', sourceDev: 'Dev link', sourceRelease: 'Release package', errorPrefix: 'Error: ',
         actionFailed: 'Action failed: ', toggleFailed: 'Toggle failed: ', updateDone: 'Update complete.', updateSomeFailed: 'Some updates failed.',
         install: 'Install', installing: 'Installing…', installDone: 'Installed.', installFailed: 'Install failed: ', readyInstall: 'Ready to install',
+        navAria: 'Workbench views', homeTab: 'Home', overviewTab: 'Overview', pluginsTab: 'Plugins', appTab: 'Application', diagnosticsTab: 'Diagnostics',
+        homeHint: 'Open a capability directly. Missing or disabled plugins take you back to plugin management.',
+        groupChat: 'Conversation & preferences', groupRd: 'Development & delivery', groupCollab: 'Multi-model collaboration', groupModels: 'Models & sessions', groupOptional: 'Optional extension',
+        fInput: 'Input studio', fInputD: 'Offline voice, transcript polish, prompt optimization and quick prompts.',
+        fPersonal: 'Personalization', fPersonalD: 'Profile, rule cards, style presets and the effective rule preview.',
+        fAnswer: 'Answer mode', fAnswerD: 'Chat, Plan, Debug, Agent and their tool permissions.',
+        fRd: 'Development mode', fRdD: 'Tiered workflow, domain skills, verification and independent review.',
+        fGithub: 'GitHub delivery', fGithubD: 'Issue, branch, PR, checks, merge and release.',
+        fCompare: 'Compare models', fCompareD: 'Two to four models answer the same prompt side by side.',
+        fAssign: 'Assign work', fAssignD: 'Split task lines by type and recent latency across models.',
+        fRelay: 'Relay review', fRelayD: 'Each model reviews and revises the previous model answer.',
+        fCascade: 'Cascade review', fCascadeD: 'Proposal, review, verdict, dissent and replayable traces.',
+        fEval: 'Model evaluation', fEvalD: 'Cases, quality, latency and cost analysis.',
+        fHistory: 'History & replay', fHistoryD: 'Find cascade tasks, reports and previous traces.',
+        fEngines: 'Engines & models', fEnginesD: 'Engine settings, model choice, session defaults and recovery.',
+        fDefaults: 'New-session defaults', fDefaultsD: 'Default model and collaboration mode for new sessions.',
+        fDiagnostics: 'Diagnostics & operations', fDiagnosticsD: 'Probe engines, recover tasks, and operate processes or sessions.',
+        fPets: 'Pixel office', fPetsD: 'Pixel animal office and session navigation in the right sidebar.',
+        availableTag: 'Open →', unavailableTag: 'Needs plugin',
+        overviewTitle: 'Runtime overview', overviewHint: 'Plugins contribute their own summaries; refresh to collect again.', refreshOverview: 'Refresh summaries',
+        noSummary: 'No plugin has contributed a runtime summary yet.', providerError: 'Summary failed: ', generatedAt: 'Generated',
+        summaryRefresh: 'Refreshing…', summaryUpdated: 'Summaries refreshed.', summaryRefreshFailed: 'Could not refresh summaries: ',
+        appTitle: 'Application', appDesc: 'Manage DeepSeek Harness itself; plugin versions and switches stay in plugin management.',
+        runtimeLabel: 'DSH runtime', workbenchLabel: 'Workbench', pluginCounts: 'Plugins', lastRefresh: 'Last generated',
+        appActionsTitle: 'Desktop actions', appActionsNote: 'App updates and plugin updates keep their own mechanisms; unavailable host bridges explain why.',
+        restartTitle: 'Restart DeepSeek Harness', restartDescription: 'Restart here after changing settings that take effect on launch. Saved sessions are kept.',
+        restartButton: 'Restart app', restartBusy: 'Waiting for confirmation…', restarting: 'Restarting DeepSeek Harness…',
+        restartRequested: 'Restart requested.', restartCancelled: 'Restart canceled.', restartBlocked: 'An update or installation is in progress. Try again when it finishes.',
+        restartMissing: 'This desktop version has no restart entry. Quit and reopen the app manually.', restartWebOnly: 'This entry is available in the DeepSeek Harness desktop app.',
+        checkUpdates: 'Check app updates', checkingUpdates: 'Checking for updates…', updatesTitle: 'Check DeepSeek Harness updates',
+        updatesDescription: 'Check whether DSH itself has an update. You decide whether to download and install it.',
+        updatesCheckRequested: 'Update check started. The result appears in the desktop update prompt.', updatesOpened: 'Desktop updates are open.',
+        updatesMissing: 'This desktop version has no update check entry.', failed: 'The action did not finish. Try again shortly.',
+        diagnosticsTitle: 'Diagnostics', diagnosticsHint: 'First check whether plugins are installed, enabled and reporting errors; then review summary sources.',
+        diagPlugins: 'Plugin load state', diagProviders: 'Summary providers', healthOk: 'OK', healthDisabled: 'Disabled', healthNotInstalled: 'Not installed', healthError: 'Error',
+        noPluginErrors: 'No plugin errors.', providerReady: 'Summary ready', providerMissing: 'No summary',
+        diagnosticsEmpty: 'State is still loading, or the manager returned no managed plugins.', detailsLabel: 'Details',
       },
     };
 
     const S = {
       page: { height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: 'calc(var(--dsh-frame-top-clearance, 0px) + 26px) 28px 36px', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)' },
-      wrap: { maxWidth: 1040, margin: '0 auto' },
-      header: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap', marginBottom: 18 },
+      wrap: { maxWidth: 1080, margin: '0 auto' },
+      header: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap', marginBottom: 14 },
       h1: { margin: 0, fontSize: 24, lineHeight: '32px', fontWeight: 650, letterSpacing: '-0.01em' },
       sub: { margin: '6px 0 0', color: 'var(--dsw-alias-label-secondary)', fontSize: 13, lineHeight: '20px' },
       headerActions: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
       btn: { border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: '7px 12px', background: 'var(--dsw-alias-card-fill)', color: 'var(--dsw-alias-label-primary)', cursor: 'pointer', fontSize: 13, lineHeight: '18px', fontFamily: 'inherit' },
       btnPrimary: { border: '1px solid var(--dsw-alias-state-business-primary)', borderRadius: 8, padding: '7px 12px', background: 'var(--dsw-alias-state-business-primary)', color: 'var(--dsw-alias-label-on-color)', cursor: 'pointer', fontSize: 13, lineHeight: '18px', fontWeight: 600, fontFamily: 'inherit' },
       btnQuiet: { border: '1px solid transparent', borderRadius: 8, padding: '7px 10px', background: 'transparent', color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer', fontSize: 13, lineHeight: '18px', fontFamily: 'inherit' },
+      nav: { display: 'flex', gap: 4, flexWrap: 'wrap', borderBottom: '1px solid var(--dsw-alias-border-l1)', paddingBottom: 8, marginBottom: 18 },
+      tab: { border: '1px solid transparent', borderRadius: 8, padding: '7px 12px', background: 'transparent', color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer', fontSize: 13, lineHeight: '18px', fontFamily: 'inherit' },
+      tabActive: { background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)', borderColor: 'var(--dsw-alias-border-l2)', fontWeight: 600 },
       summaryRow: { display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap', padding: '12px 16px', marginBottom: 16, borderRadius: 12, background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)' },
       stat: { display: 'flex', alignItems: 'baseline', gap: 6, fontSize: 13, color: 'var(--dsw-alias-label-secondary)' },
       statNum: { fontSize: 20, fontWeight: 650, color: 'var(--dsw-alias-label-primary)' },
@@ -70,6 +147,59 @@ window.__ModuleLoader__.load({
       swOn: { background: 'var(--dsw-alias-state-business-primary)', borderColor: 'var(--dsw-alias-state-business-primary)' },
       swKnob: (on) => ({ position: 'absolute', top: 2, left: on ? 18 : 2, width: 14, height: 14, borderRadius: '50%', background: 'var(--dsw-alias-switch-thumb, var(--dsw-alias-label-on-color))', transition: 'left 120ms ease' }),
       spinner: { display: 'inline-block', width: 12, height: 12, borderRadius: '50%', border: '2px solid var(--dsw-alias-border-l3)', borderTopColor: 'var(--dsw-alias-state-business-primary)', verticalAlign: '-2px', marginRight: 6, animation: 'wb-spin 0.8s linear infinite' },
+      section: { marginBottom: 24 },
+      sectionHead: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', margin: '0 0 10px' },
+      sectionTitle: { margin: 0, fontSize: 16, lineHeight: '22px', fontWeight: 650 },
+      featureGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 },
+      feature: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 5, width: '100%', boxSizing: 'border-box', textAlign: 'left', padding: '12px 14px', borderRadius: 12, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-card-fill)', color: 'var(--dsw-alias-label-primary)', cursor: 'pointer', fontFamily: 'inherit' },
+      featureMuted: { opacity: 0.68 },
+      featureHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, width: '100%' },
+      featureTitle: { fontSize: 14, lineHeight: '20px', fontWeight: 600 },
+      featureDesc: { fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)' },
+      featureTag: { fontSize: 11, lineHeight: '16px', color: 'var(--dsw-alias-label-tertiary)', whiteSpace: 'nowrap' },
+      panel: { padding: '16px', borderRadius: 12, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-card-fill)', marginBottom: 14 },
+      row: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, padding: '12px 0', borderBottom: '1px solid var(--dsw-alias-border-l1)' },
+      rowTitle: { margin: 0, fontSize: 14, lineHeight: '20px', fontWeight: 600 },
+      rowDesc: { margin: '3px 0 0', fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)' },
+      kv: { display: 'grid', gridTemplateColumns: 'minmax(120px, auto) 1fr', gap: '6px 14px', fontSize: 13, lineHeight: '20px' },
+      kvKey: { color: 'var(--dsw-alias-label-secondary)' },
+      kvVal: { color: 'var(--dsw-alias-label-primary)', overflowWrap: 'anywhere' },
+      provHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 },
+      provRows: { margin: 0, display: 'grid', gridTemplateColumns: 'minmax(100px, auto) 1fr', gap: '4px 12px', fontSize: 12, lineHeight: '18px' },
+      mono: { fontFamily: 'var(--dsw-font-mono, ui-monospace, monospace)' },
+    };
+
+    const GROUPS = [
+      { key: 'groupChat', items: [
+        { key: 'fInput', desc: 'fInputD', pluginId: 'input-studio', panelId: 'input-studio', view: 'overview', nav: 'inputStudioNavigation' },
+        { key: 'fPersonal', desc: 'fPersonalD', pluginId: 'personalization', panelId: 'personalization', view: 'overview', nav: 'personalizationNavigation' },
+        { key: 'fAnswer', desc: 'fAnswerD', pluginId: 'session-control', panelId: 'session-control', view: 'answer-mode', nav: 'sessionControlNavigation' },
+      ] },
+      { key: 'groupRd', items: [
+        { key: 'fRd', desc: 'fRdD', pluginId: 'rd', panelId: 'rd-hub' },
+        { key: 'fGithub', desc: 'fGithubD', pluginId: 'github-workflow', action: 'conversation' },
+      ] },
+      { key: 'groupCollab', items: [
+        { key: 'fCompare', desc: 'fCompareD', pluginId: 'game-sim', panelId: 'cascade', view: 'compare', nav: 'collaborationNavigation' },
+        { key: 'fAssign', desc: 'fAssignD', pluginId: 'game-sim', panelId: 'cascade', view: 'assign', nav: 'collaborationNavigation' },
+        { key: 'fRelay', desc: 'fRelayD', pluginId: 'game-sim', panelId: 'cascade', view: 'relay', nav: 'collaborationNavigation' },
+        { key: 'fCascade', desc: 'fCascadeD', pluginId: 'game-sim', panelId: 'cascade', view: 'setup', nav: 'collaborationNavigation' },
+        { key: 'fEval', desc: 'fEvalD', pluginId: 'game-sim', panelId: 'cascade', view: 'eval', nav: 'collaborationNavigation' },
+        { key: 'fHistory', desc: 'fHistoryD', pluginId: 'game-sim', panelId: 'cascade', view: 'history', nav: 'collaborationNavigation' },
+      ] },
+      { key: 'groupModels', items: [
+        { key: 'fEngines', desc: 'fEnginesD', pluginId: 'engines', panelId: 'harness-engines' },
+        { key: 'fDefaults', desc: 'fDefaultsD', pluginId: 'session-control', panelId: 'session-control', view: 'defaults', nav: 'sessionControlNavigation' },
+        { key: 'fDiagnostics', desc: 'fDiagnosticsD', pluginId: 'engines', panelId: 'harness-engines' },
+      ] },
+      { key: 'groupOptional', items: [
+        { key: 'fPets', desc: 'fPetsD', pluginId: 'work-pets', rightbar: true },
+      ] },
+    ];
+
+    const PROVIDER_LABELS = {
+      'input-studio': 'fInput', 'personalization': 'fPersonal', 'session-control': 'fAnswer', 'github-workflow': 'fGithub',
+      'collaboration': 'fCascade', 'game-sim': 'fCascade', 'rd-suite': 'fRd', 'harness': 'fEngines', 'engines': 'fEngines', 'work-pets': 'fPets',
     };
 
     function PanelIcon(props) {
@@ -100,8 +230,96 @@ window.__ModuleLoader__.load({
       return { tone: 'muted', key: 'unknown' };
     }
 
+    function readDesktopHost() {
+      try {
+        const host = globalThis.dshDesktop;
+        return host !== null && typeof host === 'object' ? host : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function hasRestart(host) {
+      return host !== null && host !== undefined && typeof host.lifecycle?.restart === 'function';
+    }
+
+    function hasUpdateCheck(host) {
+      if (host === null || host === undefined) return false;
+      return typeof host.updates?.check === 'function' || typeof host.updates?.open === 'function';
+    }
+
+    function DesktopActions({ t }) {
+      const host = readDesktopHost();
+      const restartReady = hasRestart(host);
+      const updatesReady = hasUpdateCheck(host);
+      const [busy, setBusy] = useState('');
+      const [notice, setNotice] = useState(null);
+      const restart = async () => {
+        if (!restartReady || busy) return;
+        setBusy('restart'); setNotice(null);
+        try {
+          const result = await host.lifecycle.restart();
+          if (result === 'restarting') setNotice({ tone: 'info', text: t('restarting') });
+          else if (result === 'cancelled') setNotice({ tone: 'info', text: t('restartCancelled') });
+          else if (result === 'blocked') setNotice({ tone: 'warn', text: t('restartBlocked') });
+          else setNotice({ tone: 'error', text: t('failed') });
+        } catch { setNotice({ tone: 'error', text: t('failed') }); }
+        finally { setBusy(''); }
+      };
+      const checkUpdates = async () => {
+        if (!updatesReady || busy) return;
+        setBusy('updates'); setNotice(null);
+        try {
+          if (typeof host.updates.check === 'function') { await host.updates.check(); setNotice({ tone: 'info', text: t('updatesCheckRequested') }); }
+          else { await host.updates.open(); setNotice({ tone: 'info', text: t('updatesOpened') }); }
+        } catch { setNotice({ tone: 'error', text: t('failed') }); }
+        finally { setBusy(''); }
+      };
+      const restartHint = restartReady ? '' : (host === null ? t('restartWebOnly') : t('restartMissing'));
+      const updatesHint = updatesReady ? '' : t('updatesMissing');
+      return h('div', { style: S.panel },
+        h('h2', { style: S.sectionTitle }, t('appActionsTitle')),
+        h('p', { style: S.cardDesc }, t('appActionsNote')),
+        notice ? h('p', { role: notice.tone === 'error' ? 'alert' : 'status', style: S.alert(notice.tone === 'error' ? 'error' : 'info') }, notice.text) : null,
+        h('div', { style: S.row },
+          h('div', { style: { minWidth: 0 } }, h('h3', { style: S.rowTitle }, t('restartTitle')), h('p', { style: S.rowDesc }, t('restartDescription')), restartHint ? h('p', { style: S.rowDesc }, restartHint) : null),
+          h('button', { type: 'button', className: 'wb-btn', style: { ...S.btn, opacity: restartReady ? 1 : 0.5 }, disabled: !restartReady || Boolean(busy), onClick: restart }, busy === 'restart' ? t('restartBusy') : t('restartButton'))),
+        h('div', { style: { ...S.row, borderBottom: 'none' } },
+          h('div', { style: { minWidth: 0 } }, h('h3', { style: S.rowTitle }, t('updatesTitle')), h('p', { style: S.rowDesc }, t('updatesDescription')), updatesHint ? h('p', { style: S.rowDesc }, updatesHint) : null),
+          h('button', { type: 'button', className: 'wb-btn', style: { ...S.btn, opacity: updatesReady ? 1 : 0.5 }, disabled: !updatesReady || Boolean(busy), onClick: checkUpdates }, busy === 'updates' ? t('checkingUpdates') : t('checkUpdates'))));
+    }
+
+    function formatSummaryValue(value, t) {
+      if (typeof value === 'boolean') return value ? t('healthOk') : t('disabled');
+      if (typeof value === 'number') return String(value);
+      if (typeof value === 'string') return value.length > 160 ? value.slice(0, 157) + '…' : value;
+      if (Array.isArray(value)) return String(value.length);
+      return '';
+    }
+
+    function summaryRows(data, t) {
+      if (data === null || data === undefined) return [];
+      if (typeof data !== 'object') return [['', formatSummaryValue(data, t)]];
+      if (Array.isArray(data)) return [['', formatSummaryValue(data, t) + ' 项']];
+      const rows = [];
+      if (typeof data.headline === 'string') rows.push(['', data.headline]);
+      for (const [key, value] of Object.entries(data)) {
+        if (key === 'headline') continue;
+        if (value === null || ['string', 'number', 'boolean'].includes(typeof value) || Array.isArray(value)) {
+          const formatted = formatSummaryValue(value, t);
+          if (formatted !== '') rows.push([key, formatted]);
+        }
+        if (rows.length >= 8) break;
+      }
+      return rows;
+    }
+
     function useWorkbench(ctx, t) {
       const [data, setData] = useState(null);
+      const [overview, setOverview] = useState(null);
+      const [overviewError, setOverviewError] = useState('');
+      const [overviewLoading, setOverviewLoading] = useState(false);
+      const [view, setView] = useState('home');
       const [loading, setLoading] = useState(true);
       const [busy, setBusy] = useState('');
       const [notice, setNotice] = useState('');
@@ -117,10 +335,17 @@ window.__ModuleLoader__.load({
         return json.data;
       }, []);
 
-      const load = useCallback(async () => {
-        try { const next = await call('/state'); if (aliveRef.current) { setData(next); setFatal('') } }
-        catch (error) { if (aliveRef.current) setFatal(error instanceof Error ? error.message : String(error)) }
-        finally { if (aliveRef.current) setLoading(false) }
+      const loadOverview = useCallback(async () => {
+        if (!aliveRef.current) return;
+        setOverviewLoading(true);
+        try {
+          const next = await call('/overview');
+          if (aliveRef.current) { setOverview(next); setOverviewError(''); }
+        } catch (error) {
+          if (aliveRef.current) setOverviewError(error instanceof Error ? error.message : String(error));
+        } finally {
+          if (aliveRef.current) setOverviewLoading(false);
+        }
       }, [call]);
 
       const check = useCallback(async () => {
@@ -131,7 +356,7 @@ window.__ModuleLoader__.load({
           setData(next);
           if (next.error) setNotice(t('actionFailed') + next.error);
         } catch (error) { if (aliveRef.current) setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) }
-        finally { if (aliveRef.current) setBusy('') }
+        finally { if (aliveRef.current) setBusy(''); }
       }, [call, t]);
 
       useEffect(() => {
@@ -143,6 +368,7 @@ window.__ModuleLoader__.load({
             const first = await call('/state');
             if (!aliveRef.current) return;
             setData(first); setLoading(false);
+            void loadOverview();
             const age = first.checkedAt ? Date.now() - new Date(first.checkedAt).getTime() : Infinity;
             if (!first.checkedAt || age > 300000) await check();
           } catch (error) {
@@ -150,7 +376,7 @@ window.__ModuleLoader__.load({
           }
         })();
         return () => { aliveRef.current = false };
-      }, [call, check]);
+      }, [call, check, loadOverview]);
 
       const updateOne = useCallback(async (id) => {
         setBusy('update:' + id); setNotice('');
@@ -160,7 +386,7 @@ window.__ModuleLoader__.load({
           const failed = (out?.results || []).filter(item => !item.ok);
           if (aliveRef.current) setNotice(failed.length ? t('actionFailed') + failed.map(item => item.message).join('；') : t('updateDone'));
         } catch (error) { if (aliveRef.current) setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) }
-        finally { if (aliveRef.current) setBusy('') }
+        finally { if (aliveRef.current) setBusy(''); }
       }, [call, t]);
 
       const updateAll = useCallback(async () => {
@@ -171,7 +397,7 @@ window.__ModuleLoader__.load({
           const failed = (out?.results || []).filter(item => !item.ok);
           if (aliveRef.current) setNotice(failed.length ? t('updateSomeFailed') + ' ' + failed.map(item => item.id + ': ' + item.message).join('；') : t('updateDone'));
         } catch (error) { if (aliveRef.current) setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) }
-        finally { if (aliveRef.current) setBusy('') }
+        finally { if (aliveRef.current) setBusy(''); }
       }, [call, t]);
 
       const toggle = useCallback(async (item, enabled) => {
@@ -181,7 +407,7 @@ window.__ModuleLoader__.load({
           if (out && out.state && aliveRef.current) setData(out.state);
           if (out && out.ok === false && aliveRef.current) setNotice(t('toggleFailed') + (out.message || out.error || ''));
         } catch (error) { if (aliveRef.current) setNotice(t('toggleFailed') + (error instanceof Error ? error.message : String(error))) }
-        finally { if (aliveRef.current) setBusy('') }
+        finally { if (aliveRef.current) setBusy(''); }
       }, [call, t]);
 
       const install = useCallback(async (id) => {
@@ -192,7 +418,7 @@ window.__ModuleLoader__.load({
           const failed = (out?.results || []).filter(item => !item.ok);
           if (aliveRef.current) setNotice(failed.length ? t('installFailed') + failed.map(item => item.message).join('；') : t('installDone'));
         } catch (error) { if (aliveRef.current) setNotice(t('installFailed') + (error instanceof Error ? error.message : String(error))) }
-        finally { if (aliveRef.current) setBusy('') }
+        finally { if (aliveRef.current) setBusy(''); }
       }, [call, t]);
 
       const openItem = useCallback(async (item) => {
@@ -201,92 +427,213 @@ window.__ModuleLoader__.load({
         if (!layout) { setNotice(t('actionFailed') + 'layout service unavailable'); return }
         if (item.panelId) { try { layout.selectPanel(item.panelId) } catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) } }
         else if (item.rightbar) {
-          try {
-            layout.selectPanel(null)
-            let sidebarRight
-            try { sidebarRight = typeof ctx.get === 'function' ? ctx.get('sidebarRight') : ctx.sidebarRight } catch {}
-            if (!sidebarRight || typeof sidebarRight.openTab !== 'function' || !item.rightbarTabKind) {
-              setNotice(t('actionFailed') + 'sidebar right service unavailable')
-              return
-            }
-            sidebarRight.openTab(item.rightbarTabKind)
-          }
+          let sidebarRight;
+          try { sidebarRight = typeof ctx.get === 'function' ? ctx.get('sidebarRight') : ctx.sidebarRight } catch {}
+          if (!sidebarRight || typeof sidebarRight.openTab !== 'function' || !item.rightbarTabKind) { setNotice(t('actionFailed') + 'sidebar right service unavailable'); return }
+          try { layout.selectPanel(null); sidebarRight.openTab(item.rightbarTabKind) }
           catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) }
         }
       }, [ctx, t]);
 
-      return { data, loading, busy, notice, fatal, load, check, updateOne, updateAll, toggle, install, openItem, setNotice };
+      const openFeature = useCallback((feature) => {
+        const items = data?.items || [];
+        const item = items.find(entry => entry.id === feature.pluginId) || null;
+        if (!item || !item.installed || !item.enabled) { setNotice(t('openUnavailable')); setView('plugins'); return }
+        if (feature.action === 'conversation') {
+          try { ctx.layout?.selectPanel?.(null) } catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) }
+          return;
+        }
+        if (feature.rightbar) { openItem(item); return; }
+        if (!feature.panelId) { setNotice(t('openUnavailable')); return; }
+        try { ctx.layout?.selectPanel?.(feature.panelId) } catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))); return; }
+        if (feature.nav) {
+          let navigation;
+          try { navigation = typeof ctx.get === 'function' ? ctx.get(feature.nav) : ctx[feature.nav] } catch {}
+          if (navigation && typeof navigation.open === 'function') {
+            try { navigation.open(feature.view) } catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) }
+          }
+        }
+      }, [ctx, data, openItem, t]);
+
+      const refreshOverview = useCallback(async () => {
+        setNotice(''); setOverviewLoading(true);
+        try {
+          const next = await call('/overview');
+          if (aliveRef.current) { setOverview(next); setOverviewError(''); setNotice(t('summaryUpdated')); }
+        } catch (error) {
+          if (aliveRef.current) {
+            const message = error instanceof Error ? error.message : String(error);
+            setOverviewError(message); setNotice(t('summaryRefreshFailed') + message);
+          }
+        } finally { if (aliveRef.current) setOverviewLoading(false); }
+      }, [call, t]);
+
+      return { data, overview, overviewError, overviewLoading, view, setView, loading, busy, notice, fatal, setNotice, loadOverview, refreshOverview, check, updateOne, updateAll, toggle, install, openItem, openFeature };
     }
 
     function WorkbenchPage() {
       const ctx = pageContext;
       const t = ctx.__t;
       const wb = useWorkbench(ctx, t);
-      const { data, loading, busy, notice, fatal } = wb;
+      const { data, overview, overviewError, overviewLoading, view, setView, loading, busy, notice, fatal } = wb;
       const items = data?.items || [];
       const installedCount = items.filter(item => item.installed).length;
+      const enabledCount = items.filter(item => item.installed && item.enabled).length;
       const pendingItems = items.filter(item => item.needsUpdate && item.status !== 'restart-required');
       const readyCount = pendingItems.filter(item => item.downloaded).length;
       const updatableCount = pendingItems.length;
+      const providers = overview?.providers || [];
+      const generated = overview?.generatedAt ? new Date(overview.generatedAt).toLocaleString() : '—';
+      const noticeIsError = notice.startsWith(t('actionFailed')) || notice.startsWith(t('toggleFailed')) || notice.startsWith(t('installFailed'));
 
       if (loading && !data) return h('div', { style: S.page }, h('div', { style: S.wrap }, h('p', { style: S.sub }, t('checking'))));
       if (fatal) return h('div', { style: S.page }, h('div', { style: S.wrap }, h('h1', { style: S.h1 }, t('title')), h('p', { style: S.alert('error') }, t('errorPrefix') + fatal)));
 
-      return h('div', { style: S.page },
-        h('style', null, '@keyframes wb-spin{to{transform:rotate(360deg)}} .wb-btn:hover:not(:disabled){background:var(--dsw-alias-card-fill-hover)} .wb-btn-primary:hover:not(:disabled){filter:brightness(1.05)} .wb-btn:focus-visible,.wb-switch:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px} '),
-        h('div', { style: S.wrap },
-          h('div', { style: S.header },
-            h('div', null,
-              h('h1', { style: S.h1 }, t('title')),
-              h('p', { style: S.sub }, t('subtitle'))),
-            h('div', { style: S.headerActions },
-              h('button', { className: 'wb-btn', style: S.btnQuiet, onClick: () => { try { ctx.layout.selectPanel(null) } catch {} }, title: t('back') }, '← ' + t('back')),
-              h('button', { className: 'wb-btn', style: S.btn, onClick: wb.check, disabled: Boolean(busy), title: t('check') }, busy === 'check' ? h('span', null, h('span', { style: S.spinner }), t('checking')) : t('check')),
-              h('button', { className: 'wb-btn-primary', style: { ...S.btnPrimary, opacity: (!updatableCount || busy) ? 0.5 : 1 }, onClick: wb.updateAll, disabled: Boolean(busy) || readyCount === 0, title: t('updateAll') }, t('updateAll') + (updatableCount ? ' (' + readyCount + '/' + updatableCount + ')' : '')))),
+      function itemFor(pluginId) { return items.find(entry => entry.id === pluginId) || null; }
+      function availabilityTag(item) { return !item || !item.installed || !item.enabled ? t('unavailableTag') : t('availableTag'); }
+
+      function homeView() {
+        return h(React.Fragment, null,
+          h('p', { style: S.sub }, t('homeHint')),
+          h('div', { style: { ...S.summaryRow, marginTop: 14 } },
+            h('div', { style: S.stat }, h('span', { style: S.statNum }, enabledCount), h('span', null, t('enabled') + ' / ' + installedCount + ' ' + t('installedCount'))),
+            h('div', { style: S.stat }, h('span', { style: { ...S.statNum, color: updatableCount ? 'var(--dsw-alias-state-warn-primary)' : undefined } }, updatableCount), h('span', null, t('updateCount'))),
+            h('div', { style: S.spacer }),
+            data?.runtimeVersion ? h('div', { style: S.stat }, 'DSH ' + data.runtimeVersion) : null),
+          h('div', { style: { height: 16 } }),
+          GROUPS.map(group => h('section', { key: group.key, style: S.section, 'aria-label': t(group.key) },
+            h('h2', { style: S.sectionTitle }, t(group.key)),
+            h('div', { style: { ...S.featureGrid, marginTop: 10 } },
+              group.items.map(feature => {
+                const item = itemFor(feature.pluginId);
+                const ready = Boolean(feature.action === 'conversation' && item?.installed && item?.enabled) || Boolean(item?.installed && item?.enabled);
+                return h('button', { key: feature.key, type: 'button', className: 'wb-feature', style: ready ? S.feature : { ...S.feature, ...S.featureMuted }, onClick: () => wb.openFeature(feature), title: ready ? t(feature.key) : t('openUnavailable') },
+                  h('span', { style: S.featureHead }, h('span', { style: S.featureTitle }, t(feature.key)), h('span', { style: S.featureTag }, availabilityTag(item))),
+                  h('span', { style: S.featureDesc }, t(feature.desc)));
+              })))));
+      }
+
+      function overviewView() {
+        return h('div', null,
+          h('div', { style: S.sectionHead }, h('div', null, h('h2', { style: S.sectionTitle }, t('overviewTitle')), h('p', { style: S.sub }, t('overviewHint'))),
+            h('button', { type: 'button', className: 'wb-btn', style: S.btn, disabled: overviewLoading, onClick: wb.refreshOverview }, overviewLoading ? t('summaryRefresh') : t('refreshOverview'))),
+          overviewError ? h('p', { role: 'alert', style: S.alert('error') }, t('providerError') + overviewError) : null,
+          h('div', { style: S.summaryRow },
+            h('div', { style: S.stat }, h('span', { style: S.statNum }, installedCount), h('span', null, t('installedCount'))),
+            h('div', { style: S.stat }, h('span', { style: S.statNum }, enabledCount), h('span', null, t('enabled')), h('span', null, '· ' + t('updateCount') + ' ' + updatableCount)),
+            h('div', { style: S.stat }, h('span', { style: S.statNum }, providers.length), h('span', null, t('diagProviders'))),
+            h('div', { style: S.spacer }),
+            h('div', { style: S.stat, title: generated }, t('generatedAt') + '：' + generated)),
+          providers.length === 0 ? h('div', { style: S.panel }, h('p', { style: S.cardDesc }, overviewLoading ? t('working') : t('noSummary'))) :
+            h('div', { style: S.grid }, providers.map(provider => {
+              const label = PROVIDER_LABELS[provider.id] ? t(PROVIDER_LABELS[provider.id]) : provider.id;
+              const rows = provider.ok ? summaryRows(provider.data, t) : [];
+              return h('article', { key: provider.id, style: S.card },
+                h('div', { style: S.provHead }, h('h3', { style: S.cardTitle }, label), h('span', { style: S.badge(provider.ok ? 'info' : 'error') }, provider.ok ? t('providerReady') : t('healthError'))),
+                !provider.ok ? h('p', { style: S.errorText }, t('providerError') + provider.error) : null,
+                rows.length ? h('div', { style: S.provRows }, rows.flatMap((row, index) => [h('span', { key: 'k' + index, style: S.metaKey }, row[0] || '—'), h('span', { key: 'v' + index, style: S.metaVal }, row[1])])) :
+                  h('p', { style: S.cardDesc }, provider.ok ? '—' : ''));
+            })));
+      }
+
+      function pluginsView() {
+        return h('div', null,
           h('div', { style: S.summaryRow },
             h('div', { style: S.stat }, h('span', { style: S.statNum }, installedCount), h('span', null, t('installedCount') + ' / ' + items.length)),
-            h('div', { style: S.stat }, h('span', { style: S.statNum, color: updatableCount ? 'var(--dsw-alias-state-warn-primary)' : undefined }, updatableCount), h('span', null, t('updateCount'))),
+            h('div', { style: S.stat }, h('span', { style: { ...S.statNum, color: updatableCount ? 'var(--dsw-alias-state-warn-primary)' : undefined } }, updatableCount), h('span', null, t('updateCount'))),
             h('div', { style: S.spacer }),
             h('div', { style: S.stat, title: data?.checkedAt || '' }, h('span', null, t('lastChecked') + '：' + (data?.checkedAt ? new Date(data.checkedAt).toLocaleString() : t('neverChecked')))),
             data?.runtimeVersion ? h('div', { style: S.stat, title: 'DSH runtime' }, 'DSH ' + data.runtimeVersion) : null,
             h('div', { style: S.stat, title: 'Workbench version' }, 'Workbench ' + (data?.workbenchVersion || '0.1.1'))),
-          notice ? h('p', { style: S.alert(notice.startsWith(t('actionFailed')) || notice.startsWith(t('toggleFailed')) ? 'error' : 'info'), role: 'status' }, notice) : null,
+          h('div', { style: S.grid }, items.map(item => {
+            const info = statusInfo(item, busy);
+            const itemBusy = busy === ('update:' + item.id) || busy === ('toggle:' + item.id) || busy === ('install:' + item.id);
+            const canOpen = item.installed && item.enabled && (item.panelId || item.rightbar);
+            const sourceIsDev = typeof item.source === 'string' && item.source.startsWith('link:');
+            return h('article', { key: item.id, style: S.card, 'data-plugin-id': item.id },
+              h('div', { style: S.cardTop },
+                h('div', { style: { minWidth: 0 } }, h('h2', { style: S.cardTitle }, item.title), h('p', { style: S.cardDesc }, item.description)),
+                h('span', { style: S.badge(info.tone), 'aria-live': 'polite' }, info.key === 'checking' ? t('checking') : t(info.key))),
+              h('div', { style: S.metaGrid },
+                h('span', { style: S.metaKey }, t('version')), h('span', { style: S.metaVal }, item.installed ? 'v' + item.version : t('notInstalled')),
+                h('span', { style: S.metaKey }, t('latestLabel')), h('span', { style: S.metaVal }, item.latestVersion ? 'v' + item.latestVersion : '—'),
+                h('span', { style: S.metaKey }, t('sourceRelease')), h('span', { style: S.metaVal }, item.installed ? (sourceIsDev ? t('sourceDev') : (item.source ? 'GitHub Release' : '—')) : '—')),
+              item.installed && !item.enabled ? h('p', { style: S.cardDesc }, t('disabled')) : null,
+              !item.installed ? h('p', { style: S.cardDesc }, t('notInstalledHint')) : null,
+              item.error ? h('p', { style: S.errorText }, t('errorPrefix') + item.error) : null,
+              h('div', { style: S.cardFoot },
+                item.installed ? h('button', {
+                  className: 'wb-switch', role: 'switch', 'aria-checked': item.enabled, 'aria-label': (item.enabled ? t('disabled') : t('enabled')) + ' ' + item.title, title: item.enabled ? t('disabled') : t('enabled'),
+                  style: { ...S.sw, ...(item.enabled ? S.swOn : {}) }, disabled: Boolean(busy) || itemBusy, onClick: () => wb.toggle(item, !item.enabled),
+                }, h('span', { style: S.swKnob(item.enabled), 'aria-hidden': true })) : null,
+                !item.installed ? h('button', {
+                  className: 'wb-btn-primary', style: { ...S.btnPrimary, opacity: (!item.canInstall || busy || itemBusy) ? 0.5 : 1 },
+                  disabled: !item.canInstall || Boolean(busy) || itemBusy, onClick: () => wb.install(item.id),
+                }, busy === ('install:' + item.id) ? t('installing') : t('install')) : null,
+                h('button', { className: 'wb-btn', style: { ...S.btn, opacity: canOpen ? 1 : 0.5 }, disabled: !canOpen || Boolean(busy), title: canOpen ? t('open') : t('openUnavailable'), onClick: () => wb.openItem(item) }, t('open')),
+                h('span', { style: S.spacer }),
+                item.needsUpdate && item.status !== 'restart-required' ? h('button', {
+                  className: 'wb-btn-primary', style: { ...S.btnPrimary, opacity: (!item.canUpdate || busy || itemBusy) ? 0.5 : 1 },
+                  disabled: !item.canUpdate || Boolean(busy) || itemBusy, onClick: () => wb.updateOne(item.id),
+                }, busy === ('update:' + item.id) ? t('updating') : (!item.downloaded ? (item.status === 'download-error' ? t('downloadError') : t('downloading')) : t('update'))) : null));
+          })),
+          items.length === 0 ? h('p', { style: S.sub }, t('noItems')) : null);
+      }
+
+      function appView() {
+        return h('div', null,
+          h('div', { style: S.sectionHead }, h('div', null, h('h2', { style: S.sectionTitle }, t('appTitle')), h('p', { style: S.sub }, t('appDesc')))),
+          h('div', { style: S.panel },
+            h('div', { style: S.kv },
+              h('span', { style: S.kvKey }, t('runtimeLabel')), h('span', { style: { ...S.kvVal, ...S.mono } }, data?.runtimeVersion || '—'),
+              h('span', { style: S.kvKey }, t('workbenchLabel')), h('span', { style: { ...S.kvVal, ...S.mono } }, data?.workbenchVersion ? 'v' + data.workbenchVersion : '—'),
+              h('span', { style: S.kvKey }, t('pluginCounts')), h('span', { style: S.kvVal }, installedCount + ' / ' + items.length + ' ' + t('installedCount') + ' · ' + enabledCount + ' ' + t('enabled')),
+              h('span', { style: S.kvKey }, t('lastRefresh')), h('span', { style: S.kvVal }, generated))),
+          h(DesktopActions, { t }));
+      }
+
+      function diagnosticsView() {
+        const errors = items.filter(item => item.error);
+        const providerErrors = providers.filter(provider => !provider.ok);
+        return h('div', null,
+          h('div', { style: S.sectionHead }, h('div', null, h('h2', { style: S.sectionTitle }, t('diagnosticsTitle')), h('p', { style: S.sub }, t('diagnosticsHint')))),
+          h('div', { style: S.panel },
+            h('h3', { style: S.sectionTitle }, t('diagPlugins')),
+            items.length === 0 ? h('p', { style: S.cardDesc }, t('diagnosticsEmpty')) : h('div', { style: S.kv },
+              items.flatMap(item => [
+                h('span', { key: item.id + '-name', style: S.kvKey }, item.title),
+                h('span', { key: item.id + '-state', style: S.kvVal }, (item.health === 'ok' ? t('healthOk') : item.health === 'disabled' ? t('healthDisabled') : item.health === 'not-installed' ? t('healthNotInstalled') : t('healthError')) + (item.error ? ' — ' + item.error : '')),
+              ])),
+            errors.length === 0 && items.length > 0 ? h('p', { style: S.rowDesc }, t('noPluginErrors')) : null,
+            data?.error ? h('p', { role: 'alert', style: S.errorText }, t('errorPrefix') + data.error) : null),
+          h('div', { style: S.panel },
+            h('h3', { style: S.sectionTitle }, t('diagProviders')),
+            providers.length === 0 ? h('p', { style: S.cardDesc }, t('noSummary')) : h('div', { style: S.kv },
+              providers.flatMap(provider => [
+                h('span', { key: provider.id + '-name', style: S.kvKey }, PROVIDER_LABELS[provider.id] ? t(PROVIDER_LABELS[provider.id]) : provider.id),
+                h('span', { key: provider.id + '-state', style: S.kvVal }, provider.ok ? t('providerReady') : (t('providerError') + provider.error)),
+              ])),
+            overviewError ? h('p', { role: 'alert', style: S.errorText }, t('providerError') + overviewError) : null,
+            providerErrors.length === 0 && providers.length > 0 ? h('p', { style: S.rowDesc }, t('noPluginErrors')) : null),
+          h('p', { style: S.sub }, t('diagnosticsHint')));
+      }
+
+      const tabs = [['home', 'homeTab'], ['overview', 'overviewTab'], ['plugins', 'pluginsTab'], ['app', 'appTab'], ['diagnostics', 'diagnosticsTab']];
+
+      return h('div', { style: S.page },
+        h('style', null, '@keyframes wb-spin{to{transform:rotate(360deg)}} .wb-btn:hover:not(:disabled){background:var(--dsw-alias-card-fill-hover)} .wb-btn-primary:hover:not(:disabled){filter:brightness(1.05)} .wb-feature:hover{background:var(--dsw-alias-card-fill-hover);border-color:var(--dsw-alias-border-l3)} .wb-btn:focus-visible,.wb-switch:focus-visible,.wb-feature:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px} '),
+        h('div', { style: S.wrap },
+          h('div', { style: S.header },
+            h('div', null, h('h1', { style: S.h1 }, t('title')), h('p', { style: S.sub }, t('subtitle'))),
+            h('div', { style: S.headerActions },
+              h('button', { className: 'wb-btn', style: S.btnQuiet, onClick: () => { try { ctx.layout.selectPanel(null) } catch {} }, title: t('back') }, '← ' + t('back')),
+              view === 'plugins' ? h('button', { className: 'wb-btn', style: S.btn, onClick: wb.check, disabled: Boolean(busy), title: t('check') }, busy === 'check' ? h('span', null, h('span', { style: S.spinner }), t('checking')) : t('check')) : null,
+              view === 'plugins' ? h('button', { className: 'wb-btn-primary', style: { ...S.btnPrimary, opacity: (!updatableCount || busy) ? 0.5 : 1 }, onClick: wb.updateAll, disabled: Boolean(busy) || readyCount === 0, title: t('updateAll') }, t('updateAll') + (updatableCount ? ' (' + readyCount + '/' + updatableCount + ')' : '')) : null)),
+          h('nav', { style: S.nav, role: 'tablist', 'aria-label': t('navAria') },
+            tabs.map(tab => h('button', { key: tab[0], type: 'button', role: 'tab', 'aria-selected': view === tab[0], style: view === tab[0] ? { ...S.tab, ...S.tabActive } : S.tab, onClick: () => setView(tab[0]) }, t(tab[1])))),
+          notice ? h('p', { style: S.alert(noticeIsError ? 'error' : 'info'), role: noticeIsError ? 'alert' : 'status' }, notice) : null,
           data?.error ? h('p', { style: S.alert('error'), role: 'alert' }, t('errorPrefix') + data.error) : null,
-          h('div', { style: S.grid },
-            items.map(item => {
-              const info = statusInfo(item, busy);
-              const itemBusy = busy === ('update:' + item.id) || busy === ('toggle:' + item.id);
-              const installBusy = busy === ('install:' + item.id);
-              const canOpen = item.installed && item.enabled && (item.panelId || item.rightbar);
-              const sourceIsDev = typeof item.source === 'string' && item.source.startsWith('link:');
-              return h('article', { key: item.id, style: S.card, 'data-plugin-id': item.id },
-                h('div', { style: S.cardTop },
-                  h('div', { style: { minWidth: 0 } }, h('h2', { style: S.cardTitle }, item.title), h('p', { style: S.cardDesc }, item.description)),
-                  h('span', { style: S.badge(info.tone), 'aria-live': 'polite' }, info.key === 'checking' ? t('checking') : t(info.key))),
-                h('div', { style: S.metaGrid },
-                  h('span', { style: S.metaKey }, t('version')), h('span', { style: S.metaVal }, item.installed ? 'v' + item.version : t('notInstalled')),
-                  h('span', { style: S.metaKey }, t('latestLabel')), h('span', { style: S.metaVal }, item.latestVersion ? 'v' + item.latestVersion : '—'),
-                  h('span', { style: S.metaKey }, t('sourceRelease')), h('span', { style: S.metaVal }, item.installed ? (sourceIsDev ? t('sourceDev') : (item.source ? 'GitHub Release' : '—')) : '—')),
-                item.installed && !item.enabled ? h('p', { style: S.cardDesc }, t('disabled')) : null,
-                !item.installed ? h('p', { style: S.cardDesc }, t('notInstalledHint')) : null,
-                item.error ? h('p', { style: S.errorText }, t('errorPrefix') + item.error) : null,
-                h('div', { style: S.cardFoot },
-                  item.installed ? h('button', {
-                    className: 'wb-switch', role: 'switch', 'aria-checked': item.enabled, 'aria-label': (item.enabled ? t('disabled') : t('enabled')) + ' ' + item.title, title: item.enabled ? t('disabled') : t('enabled'),
-                    style: { ...S.sw, ...(item.enabled ? S.swOn : {}) }, disabled: Boolean(busy) || itemBusy, onClick: () => wb.toggle(item, !item.enabled),
-                  }, h('span', { style: S.swKnob(item.enabled), 'aria-hidden': true })) : null,
-                  !item.installed ? h('button', {
-                    className: 'wb-btn-primary', style: { ...S.btnPrimary, opacity: (!item.canInstall || busy || installBusy) ? 0.5 : 1 },
-                    disabled: !item.canInstall || Boolean(busy) || installBusy, onClick: () => wb.install(item.id),
-                  }, installBusy ? t('installing') : t('install')) : null,
-                  h('button', { className: 'wb-btn', style: { ...S.btn, opacity: canOpen ? 1 : 0.5 }, disabled: !canOpen || Boolean(busy), title: canOpen ? t('open') : t('openUnavailable'), onClick: () => wb.openItem(item) }, t('open')),
-                  h('span', { style: S.spacer }),
-                  item.needsUpdate && item.status !== 'restart-required' ? h('button', {
-                    className: 'wb-btn-primary', style: { ...S.btnPrimary, opacity: (!item.canUpdate || busy || itemBusy) ? 0.5 : 1 },
-                    disabled: !item.canUpdate || Boolean(busy) || itemBusy, onClick: () => wb.updateOne(item.id),
-                  }, itemBusy || busy === 'update:' + item.id ? t('updating') : (!item.downloaded ? (item.status === 'download-error' ? t('downloadError') : t('downloading')) : t('update'))) : null));
-            })),
-          items.length === 0 ? h('p', { style: S.sub }, t('noItems')) : null,
+          view === 'home' ? homeView() : view === 'overview' ? overviewView() : view === 'plugins' ? pluginsView() : view === 'app' ? appView() : diagnosticsView(),
           h('p', { style: S.footer }, t('note'))));
     }
 
