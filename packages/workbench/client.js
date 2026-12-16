@@ -39,7 +39,7 @@ window.__ModuleLoader__.load({
         fDefaults: '会话默认设置', fDefaultsD: '新会话默认模型与协作方式。',
         fDiagnostics: '诊断与运维', fDiagnosticsD: '引擎实测、故障恢复、进程与会话操作。',
         fPets: '像素办公室', fPetsD: '右栏像素动物办公室与会话导航。',
-        availableTag: '可用 →', unavailableTag: '需启用',
+        availableTag: '可用 →', unavailableTag: '需启用', yes: '是', no: '否',
         overviewTitle: '运行概览', overviewHint: '各插件提供自己的摘要；刷新可重新收集。', refreshOverview: '刷新摘要',
         noSummary: '还没有插件提供运行摘要。', providerError: '摘要读取失败：', generatedAt: '生成于',
         summaryRefresh: '刷新中…', summaryUpdated: '摘要已刷新。', summaryRefreshFailed: '刷新摘要失败：',
@@ -89,7 +89,7 @@ window.__ModuleLoader__.load({
         fDefaults: 'New-session defaults', fDefaultsD: 'Default model and collaboration mode for new sessions.',
         fDiagnostics: 'Diagnostics & operations', fDiagnosticsD: 'Probe engines, recover tasks, and operate processes or sessions.',
         fPets: 'Pixel office', fPetsD: 'Pixel animal office and session navigation in the right sidebar.',
-        availableTag: 'Open →', unavailableTag: 'Needs plugin',
+        availableTag: 'Open →', unavailableTag: 'Needs plugin', yes: 'Yes', no: 'No',
         overviewTitle: 'Runtime overview', overviewHint: 'Plugins contribute their own summaries; refresh to collect again.', refreshOverview: 'Refresh summaries',
         noSummary: 'No plugin has contributed a runtime summary yet.', providerError: 'Summary failed: ', generatedAt: 'Generated',
         summaryRefresh: 'Refreshing…', summaryUpdated: 'Summaries refreshed.', summaryRefreshFailed: 'Could not refresh summaries: ',
@@ -202,6 +202,31 @@ window.__ModuleLoader__.load({
       'collaboration': 'fCascade', 'game-sim': 'fCascade', 'rd-suite': 'fRd', 'harness': 'fEngines', 'engines': 'fEngines', 'work-pets': 'fPets',
     };
 
+    const clientSummaryProviders = new Map();
+    const clientSummaryRegistry = {
+      register(id, read) {
+        if (typeof id !== 'string' || !id || typeof read !== 'function') throw new TypeError('summary provider requires an id and a read function');
+        clientSummaryProviders.set(id, read);
+        return () => { if (clientSummaryProviders.get(id) === read) clientSummaryProviders.delete(id); };
+      },
+      async collect() {
+        const rows = await Promise.all([...clientSummaryProviders].map(async ([id, read]) => {
+          try { return { id, ok: true, data: (await read()) ?? null }; }
+          catch (error) { return { id, ok: false, error: error instanceof Error ? error.message : String(error) }; }
+        }));
+        return rows.sort((a, b) => a.id.localeCompare(b.id));
+      },
+    };
+
+    async function mergeOverview(hostOverview) {
+      let clientRows = [];
+      try { clientRows = await clientSummaryRegistry.collect(); } catch (error) { void error; }
+      const providers = Array.isArray(hostOverview?.providers) ? hostOverview.providers : [];
+      const merged = new Map(providers.map(provider => [provider.id, provider]));
+      for (const row of clientRows) if (!merged.has(row.id)) merged.set(row.id, row);
+      return { ...(hostOverview ?? {}), providers: [...merged.values()].sort((a, b) => String(a.id).localeCompare(String(b.id))) };
+    }
+
     function PanelIcon(props) {
       const size = props && props.size ? props.size : 18;
       const stroke = { stroke: 'currentColor', strokeWidth: 1.6, fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' };
@@ -290,7 +315,7 @@ window.__ModuleLoader__.load({
     }
 
     function formatSummaryValue(value, t) {
-      if (typeof value === 'boolean') return value ? t('healthOk') : t('disabled');
+      if (typeof value === 'boolean') return value ? t('yes') : t('no');
       if (typeof value === 'number') return String(value);
       if (typeof value === 'string') return value.length > 160 ? value.slice(0, 157) + '…' : value;
       if (Array.isArray(value)) return String(value.length);
@@ -339,7 +364,7 @@ window.__ModuleLoader__.load({
         if (!aliveRef.current) return;
         setOverviewLoading(true);
         try {
-          const next = await call('/overview');
+          const next = await mergeOverview(await call('/overview'));
           if (aliveRef.current) { setOverview(next); setOverviewError(''); }
         } catch (error) {
           if (aliveRef.current) setOverviewError(error instanceof Error ? error.message : String(error));
@@ -458,7 +483,7 @@ window.__ModuleLoader__.load({
       const refreshOverview = useCallback(async () => {
         setNotice(''); setOverviewLoading(true);
         try {
-          const next = await call('/overview');
+          const next = await mergeOverview(await call('/overview'));
           if (aliveRef.current) { setOverview(next); setOverviewError(''); setNotice(t('summaryUpdated')); }
         } catch (error) {
           if (aliveRef.current) {
@@ -650,6 +675,7 @@ window.__ModuleLoader__.load({
         } catch (error) { try { console.warn('[dsh-workbench] locale unavailable', error) } catch {} }
         pageContext = ctx;
         pageContext.__t = t;
+        try { if (typeof ctx.provide === 'function') ctx.provide('dshWorkbenchSummaries', clientSummaryRegistry); } catch (error) { try { console.warn('[dsh-workbench] client summary service unavailable', error) } catch {} }
 
         ctx.effect(() => {
           if (typeof window === 'undefined') return () => {};
