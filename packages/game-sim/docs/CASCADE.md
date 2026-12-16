@@ -26,9 +26,11 @@ node bin/cascade.js eval --cases arch-01,debt-02 --groups A,B,C
 | 面板 | `/cascade/panel/`，地址由 `/cascade/panel-url` 给出 |
 | 命令 | `/cascade <一句话>`、`/cascade.list`、`/cascade.show <taskId>` |
 | 工具 | `cascade_run`、`cascade_list`、`cascade_report`、`cascade_ask`、`cascade_eval`、`cascade_cancel` |
-| 侧边栏页签 | 「协同推演」，iframe 内嵌上述面板 |
+| 侧边栏页签 | 「多模型协作」，六个入口；协同推演、模型评测、历史由 iframe 内嵌上述面板并分别定位 `#/setup`、`#/eval`、`#/history` |
 
 `cordis.patch.yml` 里 `cascade: false` 可整体关闭。
+
+iframe 只按 hash 切换初始视图，面板自己的八个视图、任务与历史存储都原样保留，进入后仍可在 iframe 内切到其余视图。同题对比、智能分工与接力复核不走面板，由客户端 React UI 直接调 Harness owner RPC，说明见 [README](../README.md#多模型协作)。
 
 ## 级联规则
 
