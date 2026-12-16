@@ -1444,7 +1444,9 @@ window.__ModuleLoader__.load({
       const features = featureStore();
       React.useSyncExternalStore(features.subscribe, features.getSnapshot);
       const showQuick = features.isEnabled('quickPrompts');
-      const input = typeof useInput === 'function' ? useInput(function (snapshot) { return snapshot; }) : null;
+      const draft = typeof useInput === 'function'
+        ? useInput(function (snapshot) { return snapshot !== null && snapshot !== undefined && typeof snapshot.draft === 'string' ? snapshot.draft : ''; })
+        : '';
       const latestTurn = typeof useConversation === 'function'
         ? useConversation(function (snapshot) {
           const chat = snapshot !== null && snapshot !== undefined && snapshot.views !== undefined && typeof snapshot.views.get === 'function'
@@ -1456,15 +1458,19 @@ window.__ModuleLoader__.load({
         : null;
       const feedback = useComposerNotice();
 
-      React.useEffect(function () { studio.ensureLoaded(sessionId); }, [studio, sessionId]);
-      const quickPrompts = state.quickPromptsFor === sessionId && state.server !== null && typeof state.server === 'object'
-        ? (readQuickPrompts(state.server.quickPrompts) || [])
-        : [];
-      const draft = input !== null && typeof input.draft === 'string' ? input.draft : '';
-      const phase = input !== null && typeof input.phase === 'string' ? input.phase : 'plain';
+      // 等后台全局加载结束后补读本会话，避免首屏一直空。
+      React.useEffect(function () {
+        if (state.status !== 'error') studio.ensureLoaded(sessionId);
+      }, [studio, sessionId, state.status, state.quickPromptsFor]);
+      const loadedPrompts = state.quickPromptsFor === sessionId && state.server !== null && typeof state.server === 'object'
+        ? readQuickPrompts(state.server.quickPrompts)
+        : null;
+      const promptCache = React.useRef({ sessionId: '', prompts: [] });
+      if (loadedPrompts !== null) promptCache.current = { sessionId: sessionId, prompts: loadedPrompts };
+      const quickPrompts = promptCache.current.sessionId === sessionId ? promptCache.current.prompts : [];
       const isLatestClosedTurn = turn !== null && turn.status === 'closed'
         && latestTurn !== null && latestTurn !== undefined && Number(turn.turn) === Number(latestTurn);
-      if (!showQuick || quickPrompts.length === 0 || !isLatestClosedTurn || phase !== 'plain') return null;
+      if (!showQuick || quickPrompts.length === 0 || !isLatestClosedTurn) return null;
       const prevent = function (event) { event.preventDefault(); };
       const send = function (text) {
         const outcome = sendQuickPrompt(inputActions, draft, text);
@@ -2510,4 +2516,3 @@ window.__ModuleLoader__.load({
     };
   },
 });
-
