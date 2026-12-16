@@ -3,13 +3,29 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, writeFile, mkdir, rm, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { WorkbenchManager } from '../lib/manager.js'
 import { MANAGED_PLUGINS } from '../lib/catalog.js'
 
 const existing = (await import('node:fs')).existsSync
 
-function release(tag, asset, url) {
-  return { tag_name: tag, draft: false, assets: [{ name: asset, browser_download_url: url }] }
+function asset(name, url, overrides = {}) {
+  const bytes = Buffer.from('fake-tgz-' + url)
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  return { name, browser_download_url: url, size: bytes.length, digest: 'sha256:' + sha256, state: 'uploaded', ...overrides }
+}
+
+function release(tag, assetName, url) {
+  return releaseWithAssets(tag, [asset(assetName, url)])
+}
+
+function releaseWithAssets(tag, assets) {
+  return { tag_name: tag, draft: false, assets }
+}
+
+function engineAssets(version) {
+  return ['dsh-harness-bundle', 'dsh-harness', 'dsh-harness-engine-acp', 'dsh-harness-engine-claude', 'dsh-harness-engine-codex', 'dsh-harness-engine-pi']
+    .map(packageName => asset(`${packageName}-${version}.tgz`, `https://example.test/engines/${version}/${packageName}.tgz`))
 }
 
 class FakePluginManager {
@@ -60,7 +76,7 @@ function releaseList() {
     release('github-workflow-v0.1.0', 'dsh-github-workflow-0.1.0.tgz', 'https://example.test/github.tgz'),
     release('game-sim-v0.10.0', 'local-dsh-game-sim-0.10.0.tgz', 'https://example.test/game.tgz'),
     release('work-pets-v0.1.0', 'dsh-work-pets-0.1.0.tgz', 'https://example.test/pets.tgz'),
-    release('engines-v0.3.0-alpha.2', 'dsh-harness-bundle-0.3.0-alpha.2.tgz', 'https://example.test/engines.tgz'),
+    releaseWithAssets('engines-v0.3.0-alpha.2', engineAssets('0.3.0-alpha.2')),
   ]
 }
 
@@ -88,6 +104,8 @@ test('check downloads outdated assets and update applies current version', async
     assert.equal(input.needsUpdate, true)
     assert.equal(input.downloaded, true)
     assert.equal(input.status, 'ready')
+    assert.equal(Number.isSafeInteger(input.assetSize) && input.assetSize > 0, true)
+    assert.match(input.assetSha256, /^[0-9a-f]{64}$/)
     assert.equal(checked.items.find(item => item.id === 'github-workflow').action, 'conversation')
     assert.equal(existing(join(dir, 'downloads', 'input-studio', '0.2.0.tgz')), true)
     const out = await manager.update('input-studio')
@@ -332,6 +350,179 @@ test('an uninstalled managed plugin is downloaded and can be installed', async (
     const installed = out.state.items.find(entry => entry.id === 'work-pets')
     assert.equal(installed.installed, true)
     assert.equal(installed.enabled, true)
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('a corrupt cached asset is removed and never installed', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl: fakeFetch().impl, repository: 'X/test', timeoutMs: 1000 })
+    await manager.check()
+    const dest = join(dir, 'downloads', 'input-studio', '0.2.0.tgz')
+    const original = await readFile(dest)
+    const corrupt = Buffer.from(original)
+    corrupt[0] ^= 0xff
+    await writeFile(dest, corrupt)
+    assert.equal(corrupt.length, original.length, 'the tampered cache keeps the expected byte size')
+
+    const item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
+    assert.equal(item.downloaded, false)
+    assert.equal(item.canUpdate, false)
+    assert.match(item.error, /缓存校验失败/)
+    assert.equal(existing(dest), false, 'the corrupt cache is removed')
+
+    manager.fetchImpl = async () => { throw new Error('offline-after-corrupt') }
+    const out = await manager.update('input-studio')
+    assert.equal(out.results[0].ok, false)
+    assert.equal(pm.installs.length, 0, 'an invalid cache must never reach installBundle')
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('a downloaded asset with a mismatched SHA-256 digest is removed before install', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    const releases = releaseList()
+    releases.find(entry => entry.tag_name === 'input-studio-v0.2.0').assets[0].digest = 'sha256:' + '0'.repeat(64)
+    const fetchImpl = async (url) => url.includes('/releases?')
+      ? new Response(JSON.stringify(releases), { status: 200 })
+      : new Response(Buffer.from('fake-tgz-' + url), { status: 200 })
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl, repository: 'X/test', timeoutMs: 1000 })
+    const checked = await manager.check()
+    const input = checked.items.find(entry => entry.id === 'input-studio')
+    assert.equal(input.downloaded, false)
+    assert.equal(input.canUpdate, false)
+    assert.equal(input.status, 'download-error')
+    assert.match(input.error, /SHA-256 校验失败/)
+    const dest = join(dir, 'downloads', 'input-studio', '0.2.0.tgz')
+    assert.equal(existing(dest), false)
+    assert.equal(existing(dest + '.part'), false)
+
+    const out = await manager.update('input-studio')
+    assert.equal(out.results[0].ok, false)
+    assert.equal(pm.installs.length, 0, 'a failed digest check must never reach installBundle')
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('a downloaded asset with a mismatched byte size is removed before install', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    const releases = releaseList()
+    releases.find(entry => entry.tag_name === 'input-studio-v0.2.0').assets[0].size += 1
+    const fetchImpl = async (url) => url.includes('/releases?')
+      ? new Response(JSON.stringify(releases), { status: 200 })
+      : new Response(Buffer.from('fake-tgz-' + url), { status: 200 })
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl, repository: 'X/test', timeoutMs: 1000 })
+    const checked = await manager.check()
+    const input = checked.items.find(entry => entry.id === 'input-studio')
+    assert.equal(input.downloaded, false)
+    assert.equal(input.canUpdate, false)
+    assert.equal(input.status, 'download-error')
+    assert.match(input.error, /大小校验失败/)
+    const dest = join(dir, 'downloads', 'input-studio', '0.2.0.tgz')
+    assert.equal(existing(dest), false)
+    assert.equal(existing(dest + '.part'), false)
+
+    const out = await manager.update('input-studio')
+    assert.equal(out.results[0].ok, false)
+    assert.equal(pm.installs.length, 0, 'a failed size check must never reach installBundle')
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('assets without size or sha256 digest are rejected without fallback', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    const releases = releaseList()
+    delete releases.find(entry => entry.tag_name === 'input-studio-v0.2.0').assets[0].digest
+    releases.find(entry => entry.tag_name === 'rd-v2.1.0').assets[0].size = 0
+    const calls = []
+    const fetchImpl = async (url) => {
+      calls.push(url)
+      return url.includes('/releases?')
+        ? new Response(JSON.stringify(releases), { status: 200 })
+        : new Response(Buffer.from('fake-tgz-' + url), { status: 200 })
+    }
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl, repository: 'X/test', timeoutMs: 1000 })
+    const checked = await manager.check()
+    const input = checked.items.find(entry => entry.id === 'input-studio')
+    const rd = checked.items.find(entry => entry.id === 'rd')
+    assert.match(input.error, /size 或 sha256 digest/)
+    assert.match(rd.error, /size 或 sha256 digest/)
+    assert.equal(input.downloaded, false)
+    assert.equal(rd.downloaded, false)
+    assert.equal(input.canUpdate, false)
+    assert.equal(calls.includes('https://example.test/input.tgz'), false)
+    assert.equal(calls.includes('https://example.test/rd.tgz'), false)
+
+    const out = await manager.update('input-studio')
+    assert.equal(out.results[0].ok, false)
+    assert.equal(pm.installs.length, 0, 'legacy assets without digest metadata are not installed')
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('engine member assets require exact package-version names and verified hashes', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    const version = '0.3.0-alpha.3'
+    const tag = `engines-v${version}`
+    const brokenMembers = engineAssets(version)
+    brokenMembers[brokenMembers.length - 1] = {
+      ...brokenMembers[brokenMembers.length - 1],
+      name: `dsh-harness-engine-pi-0.3.0-alpha.2.tgz`,
+    }
+    let releases = [
+      ...releaseList().filter(entry => !entry.tag_name.startsWith('engines-v')),
+      releaseWithAssets(tag, brokenMembers),
+    ]
+    const fetchImpl = async (url) => url.includes('/releases?')
+      ? new Response(JSON.stringify(releases), { status: 200 })
+      : new Response(Buffer.from('fake-tgz-' + url), { status: 200 })
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl, repository: 'X/test', timeoutMs: 1000 })
+
+    let checked = await manager.check()
+    let engines = checked.items.find(entry => entry.id === 'engines')
+    assert.equal(engines.error, `Release ${tag} 缺少依赖资产 dsh-harness-engine-pi-${version}.tgz`)
+    assert.equal(engines.downloaded, false)
+    assert.equal(engines.canUpdate, false)
+    assert.equal(existing(join(dir, 'downloads', 'engines', version)), false)
+
+    releases = [
+      ...releaseList().filter(entry => !entry.tag_name.startsWith('engines-v')),
+      releaseWithAssets(tag, engineAssets(version)),
+    ]
+    checked = await manager.check()
+    engines = checked.items.find(entry => entry.id === 'engines')
+    assert.equal(engines.error, null)
+    assert.equal(engines.latestVersion, version)
+    assert.equal(engines.status, 'ready')
+    assert.equal(engines.downloaded, true)
+    assert.equal(manager.runtime.get('engines').extraAssets.length, 5)
+    for (const extra of manager.runtime.get('engines').extraAssets) {
+      assert.match(extra.sha256, /^[0-9a-f]{64}$/)
+      assert.equal(Number.isSafeInteger(extra.size) && extra.size > 0, true)
+    }
+    const versionDir = join(dir, 'downloads', 'engines', version)
+    for (const item of engineAssets(version)) assert.equal(existing(join(versionDir, item.name)), true)
+
+    const victim = join(versionDir, `dsh-harness-engine-pi-${version}.tgz`)
+    const original = await readFile(victim)
+    const corrupt = Buffer.from(original)
+    corrupt[0] ^= 0xff
+    await writeFile(victim, corrupt)
+    const after = (await manager.getState()).items.find(entry => entry.id === 'engines')
+    assert.equal(after.downloaded, false)
+    assert.equal(after.canUpdate, false)
+    assert.match(after.error, /缓存校验失败/)
+    for (const item of engineAssets(version)) assert.equal(existing(join(versionDir, item.name)), false)
+
+    manager.fetchImpl = async () => { throw new Error('offline-after-member-corrupt') }
+    const out = await manager.update('engines')
+    assert.equal(out.results[0].ok, false)
+    assert.equal(pm.installs.length, 0, 'a bad engine member must never reach installBundle')
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 

@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { MANAGED_PLUGINS, DEFAULT_REPOSITORY } from './catalog.js'
 import { fetchReleases, selectLatestRelease, selectReleaseAsset } from './github.js'
 import { isNewer } from './semver.js'
@@ -33,7 +34,8 @@ export class WorkbenchManager {
     this.installing = false
     this.error = null
     this.runtime = new Map(MANAGED_PLUGINS.map(meta => [meta.id, {
-      latestVersion: null, latestTag: null, assetName: null, assetUrl: null, extraAssets: [], downloadedPath: null,
+      latestVersion: null, latestTag: null, assetName: null, assetUrl: null, assetSize: null, assetSha256: null,
+      extraAssets: [], downloadedPath: null,
       downloading: false, downloadError: null, phase: 'idle', restartRequired: false, toggleRestartRequired: false,
       restartReason: null, toggleRestartReason: null, error: null,
     }]))
@@ -65,7 +67,7 @@ export class WorkbenchManager {
       const version = installed ? (bundle.version ?? null) : null
       const latestVersion = r.latestVersion
       const needsUpdate = Boolean(installed && latestVersion && isNewer(latestVersion, version))
-      const downloaded = this.cachedDownload(meta, r) !== null
+      const downloaded = (await this.cachedDownload(meta, r)) !== null
       const rows = (Array.isArray(bundle?.rows) ? bundle.rows : []).map(row => {
         const entry = row.entryId ? entriesById.get(row.entryId) || null : null
         const rowEnabled = installed && entry?.enabled === true
@@ -106,6 +108,7 @@ export class WorkbenchManager {
         pendingRestart: Boolean(r.restartRequired || r.toggleRestartRequired),
         restartReason: r.toggleRestartRequired ? r.toggleRestartReason : (r.restartRequired ? r.restartReason : null),
         latestVersion, latestTag: r.latestTag, assetName: r.assetName,
+        assetSize: r.assetSize, assetSha256: r.assetSha256,
         needsUpdate, downloaded, status,
         canUpdate: Boolean(installed && needsUpdate && downloaded && !this.updating && r.phase !== 'updating' && !r.restartRequired && !r.toggleRestartRequired),
         canInstall: Boolean(!installed && downloaded && !this.updating && !this.installing && r.phase !== 'installing'),
@@ -124,24 +127,97 @@ export class WorkbenchManager {
     return join(this.storageDir, 'downloads', meta.id, `${version}.tgz`)
   }
 
-  cachedDownload(meta, r) {
-    if (!r.latestVersion || !r.downloadedPath) return null
-    const expected = this.downloadPath(meta, r.latestVersion)
-    return r.downloadedPath === expected && existsSync(expected) ? expected : null
+  hasDigest(size, sha256) {
+    return Number.isSafeInteger(size) && size > 0 && typeof sha256 === 'string' && /^[0-9a-f]{64}$/.test(sha256)
   }
 
-  async fetchToFile(url, dest) {
+  assetExpected(asset) {
+    return this.hasDigest(asset?.size, asset?.sha256)
+  }
+
+  async verifyFile(path, expected) {
+    try {
+      const stat = await fsp.stat(path)
+      if (!stat.isFile() || stat.size !== expected.size) return false
+      const bytes = await fsp.readFile(path)
+      return bytes.length === expected.size && createHash('sha256').update(bytes).digest('hex') === expected.sha256
+    } catch { return false }
+  }
+
+  async removeCachedFiles(meta, r, main) {
+    const paths = [main]
+    for (const extra of r.extraAssets) {
+      if (typeof extra?.name === 'string' && extra.name !== '' && !extra.name.includes('/') && !extra.name.includes('\\')) paths.push(join(dirname(main), extra.name))
+    }
+    await Promise.allSettled(paths.map(path => fsp.rm(path, { force: true })))
+  }
+
+  async cachedDownload(meta, r) {
+    if (!r.latestVersion || !r.downloadedPath) return null
+    const expected = this.downloadPath(meta, r.latestVersion)
+    if (r.downloadedPath !== expected) return null
+    if (!this.hasDigest(r.assetSize, r.assetSha256)) { r.downloadedPath = null; return null }
+    let bad = null
+    if (!(await this.verifyFile(expected, { size: r.assetSize, sha256: r.assetSha256 }))) bad = basename(expected)
+    if (bad === null && meta.memberPackages) {
+      if (r.extraAssets.length !== meta.memberPackages.length) bad = '成员资产清单'
+      else for (const extra of r.extraAssets) {
+        if (!this.hasDigest(extra.size, extra.sha256) || typeof extra.name !== 'string') { bad = extra.name || '成员资产'; break }
+        if (!(await this.verifyFile(join(dirname(expected), extra.name), { size: extra.size, sha256: extra.sha256 }))) { bad = extra.name; break }
+      }
+    }
+    if (bad !== null) {
+      await this.removeCachedFiles(meta, r, expected)
+      r.downloadedPath = null
+      r.downloadError = `缓存校验失败（${bad}），已清理，请重新检查更新`
+      return null
+    }
+    return expected
+  }
+
+  async fetchToFile(url, dest, expected) {
+    if (!this.assetExpected(expected)) throw new Error('资产缺少有效的 size 或 sha256 digest，拒绝未校验下载')
     const dir = dirname(dest)
     await fsp.mkdir(dir, { recursive: true })
-    if (existsSync(dest)) return dest
+    if (existsSync(dest)) {
+      if (await this.verifyFile(dest, expected)) return dest
+      await fsp.rm(dest, { force: true })
+    }
     const tmp = `${dest}.part`
+    await fsp.rm(tmp, { force: true })
     try {
       const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(this.timeoutMs) : undefined
       const response = await this.fetchImpl(url, { headers: { 'user-agent': 'dsh-workbench' }, redirect: 'follow', signal })
       if (!response || !response.ok) throw new Error('下载更新包失败：HTTP ' + (response ? response.status : 'unknown'))
-      const bytes = Buffer.from(await response.arrayBuffer())
-      if (bytes.length === 0) throw new Error('下载到的更新包为空')
-      await fsp.writeFile(tmp, bytes)
+      const hash = createHash('sha256')
+      let received = 0
+      const file = await fsp.open(tmp, 'w')
+      try {
+        const reader = typeof response.body?.getReader === 'function' ? response.body.getReader() : null
+        if (reader !== null) {
+          for (;;) {
+            const { done, value } = await reader.read()
+            if (done) break
+            const chunk = Buffer.from(value)
+            received += chunk.length
+            if (received > expected.size) {
+              try { await reader.cancel() } catch {}
+              throw new Error(`下载大小校验失败：期望 ${expected.size} 字节，实际超过`)
+            }
+            hash.update(chunk)
+            await file.write(chunk)
+          }
+        } else {
+          const chunk = Buffer.from(await response.arrayBuffer())
+          received = chunk.length
+          if (received > expected.size) throw new Error(`下载大小校验失败：期望 ${expected.size} 字节，实际 ${received}`)
+          hash.update(chunk)
+          await file.write(chunk)
+        }
+      } finally { await file.close() }
+      const actual = hash.digest('hex')
+      if (received !== expected.size) throw new Error(`下载大小校验失败：期望 ${expected.size} 字节，实际 ${received}`)
+      if (actual !== expected.sha256) throw new Error(`下载 SHA-256 校验失败：期望 ${expected.sha256}，实际 ${actual}`)
       await fsp.rename(tmp, dest)
       return dest
     } catch (error) {
@@ -153,10 +229,16 @@ export class WorkbenchManager {
   async download(meta) {
     const r = this.runtime.get(meta.id)
     if (!r.latestVersion || !r.assetUrl) throw new Error('没有可下载的 Release 资产')
+    if (!this.hasDigest(r.assetSize, r.assetSha256)) throw new Error(`资产 ${r.assetName || ''} 缺少有效的 size 或 sha256 digest，拒绝未校验下载`)
     const dest = this.downloadPath(meta, r.latestVersion)
-    await this.fetchToFile(r.assetUrl, dest)
+    r.downloadedPath = null
+    await this.fetchToFile(r.assetUrl, dest, { size: r.assetSize, sha256: r.assetSha256 })
     if (meta.memberPackages) {
-      for (const extra of r.extraAssets) await this.fetchToFile(extra.url, join(dirname(dest), extra.name))
+      if (r.extraAssets.length !== meta.memberPackages.length) throw new Error('成员资产清单不完整，拒绝下载')
+      for (const extra of r.extraAssets) {
+        if (!this.assetExpected(extra) || typeof extra.url !== 'string') throw new Error(`成员资产 ${extra?.name || ''} 缺少有效的 size 或 sha256 digest，拒绝未校验下载`)
+        await this.fetchToFile(extra.url, join(dirname(dest), extra.name), { size: extra.size, sha256: extra.sha256 })
+      }
     }
     r.downloadedPath = dest
     return dest
@@ -173,9 +255,14 @@ export class WorkbenchManager {
         const r = this.runtime.get(meta.id)
         r.error = null
         r.downloadError = null
+        r.assetName = null
+        r.assetUrl = null
+        r.assetSize = null
+        r.assetSha256 = null
+        r.extraAssets = []
         const latest = selectLatestRelease(releases, meta.tagPrefix)
         if (!latest) {
-          r.latestVersion = null; r.latestTag = null; r.assetName = null; r.assetUrl = null; r.extraAssets = []
+          r.latestVersion = null; r.latestTag = null
           r.downloadedPath = null
           r.error = `未找到以 ${meta.tagPrefix} 开头的 GitHub Release`
           continue
@@ -185,20 +272,33 @@ export class WorkbenchManager {
         r.latestTag = latest.tagName
         if (previousLatestVersion !== latest.version) r.downloadedPath = null
         const release = releases.find(entry => entry.tag_name === latest.tagName)
-        const asset = selectReleaseAsset(release, meta.assetPrefix)
-        r.assetName = asset?.name ?? null
-        r.assetUrl = asset?.browser_download_url ?? null
-        if (!asset) { r.error = `Release ${latest.tagName} 中没有 ${meta.assetPrefix}*.tgz`; continue }
-        r.extraAssets = []
+        const asset = selectReleaseAsset(release, meta.assetPrefix, latest.version)
+        if (!asset) {
+          r.error = `Release ${latest.tagName} 中没有精确资产 ${meta.assetPrefix}${latest.version}.tgz`
+          r.downloadedPath = null
+          continue
+        }
+        if (!this.assetExpected(asset)) {
+          r.error = `Release ${latest.tagName} 的资产 ${asset.name} 缺少有效的 size 或 sha256 digest`
+          r.downloadedPath = null
+          continue
+        }
+        r.assetName = asset.name
+        r.assetUrl = asset.browser_download_url
+        r.assetSize = asset.size
+        r.assetSha256 = asset.sha256
         if (meta.memberPackages) {
           let missing = null
+          let invalid = null
           for (const packageName of meta.memberPackages) {
             const name = `${packageName}-${latest.version}.tgz`
-            const memberAsset = (release.assets ?? []).find(entry => entry.name === name)
-            if (!memberAsset || typeof memberAsset.browser_download_url !== 'string') { missing = name; break }
-            r.extraAssets.push({ packageName, name, url: memberAsset.browser_download_url })
+            const memberAsset = selectReleaseAsset(release, `${packageName}-`, latest.version)
+            if (!memberAsset) { missing = name; break }
+            if (!this.assetExpected(memberAsset)) { invalid = name; break }
+            r.extraAssets.push({ packageName, name: memberAsset.name, url: memberAsset.browser_download_url, size: memberAsset.size, sha256: memberAsset.sha256 })
           }
-          if (missing) { r.error = `Release ${latest.tagName} 缺少依赖资产 ${missing}`; continue }
+          if (missing) { r.error = `Release ${latest.tagName} 缺少依赖资产 ${missing}`; r.downloadedPath = null; continue }
+          if (invalid) { r.error = `Release ${latest.tagName} 的成员资产 ${invalid} 缺少有效的 size 或 sha256 digest`; r.downloadedPath = null; continue }
         }
         const bundle = bundles.get(meta.bundleName)
         if (bundle?.installed === true && bundle.version && isNewer(latest.version, bundle.version)) {
@@ -261,7 +361,7 @@ export class WorkbenchManager {
     if (!isNewer(item.latestVersion, item.version)) return { id: meta.id, ok: false, message: '已是最新版本' }
     r.phase = 'updating'
     try {
-      let dest = r.latestVersion === item.latestVersion ? this.cachedDownload(meta, r) : null
+      let dest = r.latestVersion === item.latestVersion ? await this.cachedDownload(meta, r) : null
       if (!dest) {
         r.downloading = true
         try { dest = await this.download(meta) } finally { r.downloading = false }
@@ -338,7 +438,7 @@ export class WorkbenchManager {
     if (!item.latestVersion) return { id: meta.id, ok: false, message: '请先检查更新' }
     r.phase = 'installing'
     try {
-      let dest = r.latestVersion === item.latestVersion ? this.cachedDownload(meta, r) : null
+      let dest = r.latestVersion === item.latestVersion ? await this.cachedDownload(meta, r) : null
       if (!dest) {
         r.downloading = true
         try { dest = await this.download(meta) } finally { r.downloading = false }
