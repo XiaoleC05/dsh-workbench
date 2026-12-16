@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Session control">
+  <rect width="64" height="64" rx="14" fill="#eef4ff"/>
+  <g fill="none" stroke="#2f66d0" stroke-width="4" stroke-linecap="round">
+    <path d="M14 20h17M43 20h7"/>
+    <path d="M14 32h7M33 32h17"/>
+    <path d="M14 44h21M47 44h3"/>
+  </g>
+  <g fill="#ffffff" stroke="#2f66d0" stroke-width="3.6">
+    <circle cx="37" cy="20" r="6"/>
+    <circle cx="27" cy="32" r="6"/>
+    <circle cx="41" cy="44" r="6"/>
+  </g>
+</svg>

@@ -1,0 +1,236 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+const hooks = { values: [], index: 0 }
+const React = {
+  createElement(type, props, ...children) { return { type, props: props ?? {}, children } },
+  useState(initial) {
+    const index = hooks.index++
+    if (!(index in hooks.values)) hooks.values[index] = typeof initial === 'function' ? initial() : initial
+    return [hooks.values[index], value => { hooks.values[index] = typeof value === 'function' ? value(hooks.values[index]) : value }]
+  },
+  useEffect() {},
+  useSyncExternalStore(_subscribe, snapshot) { return snapshot() },
+}
+let registration
+globalThis.window = { __ModuleLoader__: { load(value) { registration = value } } }
+await import('../src/client/panel.js')
+const plugin = registration.factory(name => { assert.equal(name, 'react'); return React })
+const { SessionControlPage, makeT, STRINGS, createNavigationStore, createValueBridge, createDefaultsStore } = plugin.__test
+const t = makeT(STRINGS.zh)
+
+function walk(node, visit) {
+  if (node === null || node === undefined) return
+  if (typeof node === "string" || typeof node === "number") { visit(node); return }
+  if (Array.isArray(node)) { for (const child of node) walk(child, visit); return }
+  if (typeof node !== "object") return
+  visit(node)
+  for (const child of node.children ?? []) walk(child, visit)
+}
+function textOf(node) {
+  let text = ""
+  walk(node, value => { if (typeof value === "string" || typeof value === "number") text += String(value) + " " })
+  return text
+}
+function findAll(node, predicate) {
+  const found = []
+  walk(node, value => { if (typeof value === "object" && value !== null && !Array.isArray(value) && predicate(value)) found.push(value) })
+  return found
+}
+function findButton(tree, label) {
+  return findAll(tree, node => node.type === "button" && textOf(node).includes(label))[0]
+}
+function render(props, reset = false) {
+  if (reset) hooks.values = []
+  hooks.index = 0
+  return SessionControlPage(props)
+}
+
+const MODES = [
+  { id: 'chat', label: 'Chat', description: '只对话与阅读，不改本机文件。' },
+  { id: 'plan', label: 'Plan', description: '先澄清需求，再输出可执行计划。' },
+  { id: 'debug', label: 'Debug', description: '复现问题、定位根因并验证。' },
+  { id: 'agent', label: 'Agent', description: '保留智能体的全部工具。' },
+]
+
+function fixture() {
+  const list = {
+    ids: ['s1'],
+    byId: {
+      s1: { id: 's1', displayTitle: '演示会话', running: false, retainedBy: { mainView: 1 }, projectionValues: { agentPreset: 'standard' } },
+    },
+    projectionsBySession: { s1: { values: { agentPreset: 'standard', agentTeam: { enabled: true, tasks: [] } } } },
+  }
+  let modeState = { status: 'ready', mode: 'agent', modes: MODES, canSwitch: true, reason: '', error: null, saving: false }
+  const selected = []
+  const session = {
+    getSnapshot: () => modeState,
+    subscribe: () => () => {},
+    load: async () => true,
+    select: async mode => { selected.push(mode); modeState = { ...modeState, mode }; return true },
+  }
+  const store = { forSession: () => session }
+  const teamCalls = []
+  const teamService = { setEnabled: async (id, enabled) => { teamCalls.push([id, enabled]); return { ok: true } } }
+  const teamBridge = createValueBridge()
+  teamBridge.set(teamService)
+  const presetBridge = createValueBridge()
+  const panelCalls = []
+  const sessions = { list: { getSnapshot: () => list, subscribe: () => () => {} }, subagentAddress: () => undefined }
+  const api = {
+    sessions, teamBridge, presetBridge, getListSnapshot: () => list,
+    openPanel: id => { panelCalls.push(id); return { ok: true } },
+    setTeamMode: async (id, enabled) => { teamCalls.push([id, enabled]); return { ok: true } },
+  }
+  const rpcCalls = []
+  let revision = 3
+  let collaboration = false
+  const doc = () => ({ engines: [], revision, providers: [], canOpenSwitch: false, sessionDefaults: { selection: { provider: 'deepseek', model: 'deepseek-flash', reasoningEffort: 'high' }, collaboration } })
+  const connection = { rpc: { async call(channel, method, data) {
+    rpcCalls.push({ channel, method, data })
+    if (method === 'load') return { ok: true, value: doc() }
+    if (method === 'save-session-defaults') { revision = data.revision + 1; collaboration = data.sessionDefaults.collaboration === true; return { ok: true, value: doc() } }
+    return { ok: false, error: { code: 'unexpected', message: 'unexpected' } }
+  } } }
+  const defaults = createDefaultsStore(connection)
+  const navigation = createNavigationStore()
+  return { list, selected, store, teamCalls, teamBridge, presetBridge, panelCalls, api, rpcCalls, defaults, navigation }
+}
+
+test('the main panel shows the three blocks, current session, preset, mode and team states from live snapshots', async () => {
+  const f = fixture()
+  await f.defaults.ensureLoaded()
+  const featureState = {
+    status: 'ready', error: '', pending: {},
+    features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [],
+  }
+  globalThis.window.__SESSION_CONTROL_FEATURES__ = {
+    getSnapshot: () => featureState, subscribe: () => () => {},
+    isEnabled: id => { const found = featureState.features.find(entry => entry.id === id); return found ? found.enabled : true },
+    isLocked: () => false, toggle: async () => ({ ok: true }), ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),
+  }
+  const props = { api: f.api, store: f.store, navigation: f.navigation, defaults: f.defaults, fallbackT: t, t, useSessions: select => select(f.list) }
+  const tree = render(props, true)
+  const text = textOf(tree)
+  assert.match(text, /工作预设/)
+  assert.match(text, /回答模式/)
+  assert.match(text, /协作方式/)
+  assert.match(text, /新会话默认/)
+  assert.match(text, /演示会话/)
+  assert.match(text, /当前 preset：standard/)
+  assert.match(text, /deepseek\/deepseek-flash · high/)
+  assert.match(text, /Harness/)
+
+  const radios = findAll(tree, node => node.props?.role === 'radio')
+  assert.equal(radios.length, 6, 'four mode choices plus two collaboration choices')
+  const chat = radios.find(node => textOf(node).includes('Chat'))
+  const agent = radios.find(node => textOf(node).includes('Agent'))
+  assert.equal(chat.props['aria-checked'], false)
+  assert.equal(agent.props['aria-checked'], true)
+  chat.props.onClick()
+  await Promise.resolve()
+  assert.deepEqual(f.selected, ['chat'])
+  const again = render(props)
+  assert.equal(findAll(again, node => node.props?.role === 'radio' && textOf(node).includes('Chat'))[0].props['aria-checked'], true)
+})
+
+test('mode choices disable while the session runs, and a child or missing team API is explained read-only', async () => {
+  const f = fixture()
+  await f.defaults.ensureLoaded()
+  const featureState = {
+    status: 'ready', error: '', pending: {},
+    features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [],
+  }
+  globalThis.window.__SESSION_CONTROL_FEATURES__ = {
+    getSnapshot: () => featureState, subscribe: () => () => {}, isEnabled: () => true, isLocked: () => false,
+    toggle: async () => ({ ok: true }), ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),
+  }
+  const props = { api: f.api, store: f.store, navigation: f.navigation, defaults: f.defaults, fallbackT: t, t, useSessions: select => select(f.list) }
+  f.list.byId.s1.running = true
+  let tree = render(props, true)
+  let radios = findAll(tree, node => node.props?.role === 'radio')
+  assert.ok(radios.filter(node => ['Chat', 'Plan', 'Debug', 'Agent'].some(label => textOf(node).startsWith(label) || textOf(node).includes(label))).every(node => node.props.disabled === true))
+  assert.match(textOf(tree), /等待本轮及子任务完成或停止回答后再切换模式/)
+  f.list.byId.s1.running = false
+
+  const checks = fixture()
+  await checks.defaults.ensureLoaded()
+  checks.api.sessions = { list: { getSnapshot: () => checks.list }, subagentAddress: () => ({ parentSessionId: 'root' }) }
+  tree = render({ api: checks.api, store: checks.store, navigation: checks.navigation, defaults: checks.defaults, fallbackT: t, t, useSessions: select => select(checks.list) }, true)
+  radios = findAll(tree, node => node.props?.role === 'radio')
+  const childTeamRadios = radios.filter(node => /单智能体|团队协作/.test(textOf(node)))
+  assert.equal(childTeamRadios.length, 2)
+  assert.ok(childTeamRadios.every(node => node.props.disabled === true))
+  assert.match(textOf(tree), /子代理/)
+
+  const noApi = fixture()
+  await noApi.defaults.ensureLoaded()
+  noApi.teamBridge.set(null)
+  tree = render({ api: noApi.api, store: noApi.store, navigation: noApi.navigation, defaults: noApi.defaults, fallbackT: t, t, useSessions: select => select(noApi.list) }, true)
+  radios = findAll(tree, node => node.props?.role === 'radio')
+  const teamSingle = radios.find(node => textOf(node).includes('单智能体'))
+  assert.equal(teamSingle.props.disabled, true)
+  assert.match(textOf(tree), /remote\.agentTeams/)
+})
+
+test('team, panel opening, defaults saving and feature switches call the real client APIs', async () => {
+  const f = fixture()
+  await f.defaults.ensureLoaded()
+  const featureState = {
+    status: 'ready', error: '', pending: {},
+    features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [],
+  }
+  const featureCalls = []
+  globalThis.window.__SESSION_CONTROL_FEATURES__ = {
+    getSnapshot: () => featureState, subscribe: () => () => {},
+    isEnabled: id => { const found = featureState.features.find(entry => entry.id === id); return found ? found.enabled : true },
+    isLocked: () => false,
+    toggle: async (id, enabled) => { featureCalls.push([id, enabled]); featureState.features = featureState.features.map(entry => entry.id === id ? { ...entry, enabled } : entry); return { ok: true } },
+    ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),
+  }
+  const props = { api: f.api, store: f.store, navigation: f.navigation, defaults: f.defaults, fallbackT: t, t, useSessions: select => select(f.list) }
+  const tree = render(props, true)
+
+  findButton(tree, '打开研发面板').props.onClick()
+  assert.deepEqual(f.panelCalls, ['rd-hub'])
+
+  const teamSingle = findAll(tree, node => node.props?.role === 'radio' && textOf(node).includes('单智能体'))[0]
+  teamSingle.props.onClick()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.deepEqual(f.teamCalls, [['s1', false]])
+
+  const defaultsToggle = findAll(tree, node => node.props?.role === 'switch' && textOf(node).includes('新会话默认开启团队协作'))[0]
+  defaultsToggle.props.onClick()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.deepEqual(f.rpcCalls.at(-1), {
+    channel: '/harness-settings', method: 'save-session-defaults',
+    data: { revision: 3, sessionDefaults: { selection: { provider: 'deepseek', model: 'deepseek-flash', reasoningEffort: 'high' }, collaboration: true } },
+  })
+  assert.equal(f.defaults.getSnapshot().doc.revision, 4)
+  const afterSave = render(props)
+  assert.match(textOf(afterSave), /新会话默认已保存/)
+
+  const grilling = findButton(tree, '拷问技能')
+  grilling.props.onClick()
+  await Promise.resolve()
+  assert.deepEqual(featureCalls, [['grilling', false]])
+})
+
+test('no current session renders the empty-state copy without enabling actions', async () => {
+  const f = fixture()
+  await f.defaults.ensureLoaded()
+  f.list.byId = {}
+  f.list.ids = []
+  f.list.projectionsBySession = {}
+  const featureState = { status: 'ready', error: '', pending: {}, features: [], catalog: [] }
+  globalThis.window.__SESSION_CONTROL_FEATURES__ = {
+    getSnapshot: () => featureState, subscribe: () => () => {}, isEnabled: () => true, isLocked: () => false,
+    toggle: async () => ({ ok: true }), ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),
+  }
+  const tree = render({ api: f.api, store: f.store, navigation: f.navigation, defaults: f.defaults, fallbackT: t, t, useSessions: select => select(f.list) }, true)
+  assert.match(textOf(tree), /没有当前会话/)
+  assert.ok(findAll(tree, node => node.props?.role === 'radio').every(node => node.props.disabled === true))
+  assert.match(textOf(tree), /缺少预设|没有可读的 preset 记录/)
+})
