@@ -54,7 +54,7 @@ test('apply 只为一个页签注册一对 sidebar.panellist 与 main', async ()
   const mod = await loadModule();
   const { plugin, slotNames, registrations } = applyModule(mod);
   assert.deepEqual(slotNames, ['sidebar.panellist', 'main']);
-  assert.equal(plugin.inject[0], 'slots');
+  assert.deepEqual(plugin.inject, ['slots', 'connection', 'remote', 'remote.models']);
   const list = registrations.find((item) => item.options.name === 'sidebar.panellist');
   const main = registrations.find((item) => item.options.name === 'main');
   assert.ok(list, '缺少 sidebar.panellist 注册');

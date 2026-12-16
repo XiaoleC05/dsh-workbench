@@ -643,7 +643,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots'],
+      inject: ['slots', 'connection', 'remote', 'remote.models'],
       apply(ctx) {
         const slots = ctx === null || ctx === undefined ? undefined : ctx.slots;
         if (slots === null || slots === undefined) return;
