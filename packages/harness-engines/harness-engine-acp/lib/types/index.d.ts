@@ -86,6 +86,11 @@ export interface Config {
     preset: string;
     /** Executable started for each Session's conversation. */
     command: string;
+    /**
+     * Antigravity `config.json` with `models.list`. Explicit path; when omitted, `antigravity` discovers it from
+     * CC Switch's `agyConfigDir` or `~/.gemini`. Route models are the fallback when the file is unavailable.
+     */
+    modelCatalogFile?: string;
     /** Arguments of the executable. */
     args?: string[];
     /** Model and effort arguments inserted into `args` at `insertAt`; `{model}` and `{effort}` are replaced. */

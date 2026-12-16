@@ -22,10 +22,28 @@
               - id: gemini-4-hydrogen
                 name: Gemini 4 Hydrogen
                 default: true
-                contextWindow: 1000000
+                contextWindow: 1048576
                 inputModalities: [text, image]
                 efforts: [low, medium, high, xhigh]
-                defaultEffort: high
+                defaultEffort: medium
+              - id: gemini-4-neon
+                name: Gemini 4 Neon
+                contextWindow: 1048576
+                inputModalities: [text, image]
+                efforts: [low, medium, high, xhigh]
+                defaultEffort: medium
+              - id: gemini-4-carbon
+                name: Gemini 4 Carbon
+                contextWindow: 1048576
+                inputModalities: [text, image]
+                efforts: [low, medium, high]
+                defaultEffort: medium
+              - id: gemini-4-argon
+                name: Gemini 4 Argon
+                contextWindow: 1048576
+                inputModalities: [text, image]
+                efforts: [low, medium, high]
+                defaultEffort: medium
     - id: harness-engine-grok-build
       name: 'dsh-harness-engine-acp'
       config:

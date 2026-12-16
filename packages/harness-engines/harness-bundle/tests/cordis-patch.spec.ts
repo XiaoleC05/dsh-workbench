@@ -24,7 +24,7 @@ describe('harness bundle routes', () => {
   it('enables image input for the models in the desktop template', () => {
     const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
     const rows = patch.split(/^ {4}- id: harness-engine-pi\s*$/mu)[0]!.split(/^ {14}- id: /mu).slice(1)
-    expect(rows).toHaveLength(11)
+    expect(rows).toHaveLength(14)
     for (const row of rows) expect(row).toMatch(/^ {16}inputModalities: \[text, image\]\s*$/mu)
   })
 
@@ -37,14 +37,21 @@ describe('harness bundle routes', () => {
 
   it('advertises the Antigravity model id without an effort suffix', () => {
     const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
-    expect(patch).toMatch(/^ {14}- id: gemini-4-hydrogen\s*$/mu)
+    const antigravity = patch.split(/^ {4}- id: harness-engine-grok-build\s*$/mu)[0]!
+    for (const id of ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-argon']) {
+      expect(antigravity).toMatch(new RegExp(`^ {14}- id: ${id}\\s*$`, 'mu'))
+    }
+    expect(antigravity).not.toContain('gemini-pro-orchestrator')
     expect(patch).not.toContain('gemini-4-hydrogen@effort')
   })
 
   it('sets a positive context window on every engine model', () => {
     const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
     expect(engineModelWindows(patch)).toEqual({
-      'gemini-4-hydrogen': 1_000_000,
+      'gemini-4-hydrogen': 1_048_576,
+      'gemini-4-neon': 1_048_576,
+      'gemini-4-carbon': 1_048_576,
+      'gemini-4-argon': 1_048_576,
       default: 256_000,
       'grok-4.7': 256_000,
       'claude-fable-5-2': 1_000_000,

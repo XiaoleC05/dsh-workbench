@@ -406,7 +406,7 @@ describe('harness binding', () => {
     expect(calls).toHaveLength(before + 1)
   })
 
-  it('applies and locks new-session defaults before the first model step', async () => {
+  it('applies new-session defaults as the initial selection and binds at the first model step', async () => {
     const { ctx, nativeRequests } = await harness({ config: { sessionDefaults: {
       selection: { provider: 'beta', model: 'b' }, collaboration: true,
     } } })
@@ -419,15 +419,24 @@ describe('harness binding', () => {
     await tick()
     const agent = await agentOn(ctx, 'defaults-start', 'standard', 'alpha', 'a')
     expect(agent.model.current()).toMatchObject({ provider: 'beta', model: 'b' })
-    expect(ctx.harness.bindingOf(agent.session)).toEqual({
-      engine: 'deepseek-harness', preset: 'standard', provider: 'beta', model: 'b',
-    })
+    expect(ctx.harness.bindingOf(agent.session)).toBeNull()
     expect(teams.isEnabled(agent)).toBe(true)
-    expect(() => agent.model.select({ provider: 'alpha', model: 'a' })).toThrow('已锁定')
-    await expect(teams.setEnabled(agent, false)).rejects.toMatchObject({ code: 'HARNESS_CONFIG_LOCKED' })
+    expect(() => agent.model.select({ provider: 'alpha', model: 'a' })).not.toThrow()
+    expect(agent.model.current()).toMatchObject({ provider: 'alpha', model: 'a' })
+    // Teamwork also stays editable until the Session binds.
+    await teams.setEnabled(agent, false)
+    expect(teams.isEnabled(agent)).toBe(false)
+    await teams.setEnabled(agent, true)
+    expect(teams.isEnabled(agent)).toBe(true)
+    agent.model.select({ provider: 'beta', model: 'b' })
     await send(agent, 'hello')
     expect(nativeRequests.at(-1)).toMatchObject({ provider: 'beta', model: 'b' })
     expect(assistantTexts(agent)).toEqual(['beta/b: hello'])
+    expect(ctx.harness.bindingOf(agent.session)).toEqual({
+      engine: 'deepseek-harness', preset: 'standard', provider: 'beta', model: 'b',
+    })
+    expect(() => agent.model.select({ provider: 'alpha', model: 'a' })).toThrow('已锁定')
+    await expect(teams.setEnabled(agent, false)).rejects.toMatchObject({ code: 'HARNESS_CONFIG_LOCKED' })
   })
 
   it('uses an engine-owned default with a validated effort and rejects unavailable defaults', async () => {
@@ -435,9 +444,13 @@ describe('harness binding', () => {
       selection: { provider: 'fake', model: 'm1', reasoningEffort: 'max' },
     } } })
     const engineAgent = await agentOn(configured.ctx, 'defaults-engine', 'harness-fake', 'alpha', 'a')
+    expect(configured.ctx.harness.bindingOf(engineAgent.session)).toBeNull()
+    expect(engineAgent.model.current()).toMatchObject({ provider: 'fake', model: 'm1', reasoningEffort: 'max' })
+    await send(engineAgent, 'hello')
     expect(configured.ctx.harness.bindingOf(engineAgent.session)).toEqual({
       engine: 'fake', preset: 'harness-fake', provider: 'fake', model: 'm1', reasoningEffort: 'max',
     })
+    expect(configured.log.opens[0]?.model).toBe('m1')
     expect(await configured.ctx.harness.validateSessionDefaults({
       selection: { provider: 'fake', model: 'm1', reasoningEffort: 'max' },
     })).toBe(true)
@@ -467,10 +480,14 @@ describe('harness binding', () => {
     await ctx.harness.reconcileSessionDefaults({
       selection: { provider: 'beta', model: 'b' }, collaboration: true,
     })
-    expect(ctx.harness.bindingOf(blank.session)).toMatchObject({ provider: 'beta', model: 'b' })
+    expect(ctx.harness.bindingOf(blank.session)).toBeNull()
+    expect(blank.model.current()).toMatchObject({ provider: 'beta', model: 'b' })
     expect(teams.isEnabled(blank)).toBe(true)
     expect(ctx.harness.bindingOf(started.session)).toMatchObject({ provider: 'alpha', model: 'a' })
+    expect(started.model.current()).toMatchObject({ provider: 'alpha', model: 'a' })
     expect(teams.isEnabled(started)).toBe(false)
+    await send(blank, 'hello')
+    expect(ctx.harness.bindingOf(blank.session)).toMatchObject({ provider: 'beta', model: 'b' })
   })
 })
 

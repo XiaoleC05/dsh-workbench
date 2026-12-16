@@ -4,9 +4,12 @@
  * configures one engine, such as Antigravity (`agy acp`) or Grok Build (`grok agent stdio`).
  * @module dsh-harness-engine-acp
  */
+import { watch } from 'node:fs';
+import { basename, dirname } from 'node:path';
 import z from '@deepseek-ai/schemastery';
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout';
 import { openAcpConversation } from "./conversation.js";
+import { invalidateAgyCatalog, readAgyCatalogFile, resolveAgyCatalogFile } from "./model-catalog.js";
 export const name = 'harness-engine-acp';
 export const inject = ['harness', 'subprocess'];
 const permissionMode = z.union(['allow', 'ask', 'reject']);
@@ -30,6 +33,7 @@ export const Config = z.object({
     displayName: z.string().min(1).required().description('Display name in lock and failure messages.'),
     preset: z.string().min(1).required().description('Agent preset whose sessions this engine serves.'),
     command: z.string().min(1).required().description('Executable started for each session\'s conversation.'),
+    modelCatalogFile: z.string().min(1).description('Antigravity config.json with models.list; explicit path. When omitted, antigravity discovers it from CC Switch agyConfigDir or ~/.gemini; route models are the fallback.'),
     args: z.array(z.string()).default([]).description('Arguments of the executable.'),
     modelArgs: z.union([z.object({
             insertAt: z.natural().required(),
@@ -65,33 +69,57 @@ export const Config = z.object({
  * @param routes - validated route configuration.
  * @returns harness route descriptions.
  */
-function harnessRoutes(routes) {
+function harnessRoutes(routes, read) {
     return Object.fromEntries(Object.entries(routes).map(([provider, route]) => [provider, {
             displayName: route.displayName,
             env: route.env ?? {},
             credentialEnv: route.credentialEnv ?? {},
-            models: route.models.map(model => ({
-                id: model.id,
-                name: model.name ?? model.id,
-                ...model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow },
-                ...model.efforts === undefined || model.efforts.length === 0 ? {} : { efforts: model.efforts },
-                ...model.defaultEffort === undefined ? {} : { defaultEffort: model.defaultEffort },
-                inputModalities: model.inputModalities ?? ['text'],
-            })),
+            get models() { return listedModels(read(route)); },
         }]));
+}
+function listedModels(models) {
+    return models.map(model => ({
+        id: model.id,
+        name: model.name ?? model.id,
+        ...model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow },
+        ...model.efforts === undefined || model.efforts.length === 0 ? {} : { efforts: model.efforts },
+        ...model.defaultEffort === undefined ? {} : { defaultEffort: model.defaultEffort },
+        inputModalities: model.inputModalities ?? ['text'],
+    }));
+}
+/** Map derived agy families onto route rows, retaining configured names and effort defaults. */
+function withPolicy(derived, fallback) {
+    const policy = fallback.find(model => model.default === true) ?? fallback[0];
+    return derived.map(row => {
+        const known = fallback.find(entry => entry.id === row.id);
+        const efforts = [...row.efforts.length > 0 ? row.efforts : (known?.efforts ?? policy?.efforts ?? [])];
+        const preferredEffort = row.defaultEffort ?? known?.defaultEffort ?? policy?.defaultEffort;
+        const defaultEffort = preferredEffort !== undefined && efforts.includes(preferredEffort) ? preferredEffort : undefined;
+        const contextWindow = row.contextWindow ?? known?.contextWindow ?? policy?.contextWindow;
+        const inputModalities = row.inputModalities.length > 0 ? [...row.inputModalities] : (known?.inputModalities ?? policy?.inputModalities ?? ['text']);
+        return {
+            id: row.id,
+            name: known?.name ?? row.name,
+            default: row.default,
+            ...contextWindow === undefined ? {} : { contextWindow },
+            ...efforts.length === 0 ? {} : { efforts },
+            ...defaultEffort === undefined ? {} : { defaultEffort },
+            inputModalities,
+        };
+    });
 }
 /**
  * The model a blank Session records when it switches to this engine: the first model marked `default`, else the
  * first model of the first route.
  */
-function defaultModel(engine, routes) {
+function selectionOf(engine, routes, read) {
     for (const [provider, route] of Object.entries(routes)) {
-        const marked = route.models.find(model => model.default === true);
+        const marked = read(route).find(model => model.default === true);
         if (marked !== undefined)
             return { provider, model: marked.id };
     }
     for (const [provider, route] of Object.entries(routes)) {
-        const first = route.models[0];
+        const first = read(route)[0];
         if (first !== undefined)
             return { provider, model: first.id };
     }
@@ -106,6 +134,25 @@ export function apply(ctx, config) {
     // Schemastery (Config) has already filled every defaulted field.
     const resolved = config;
     const permission = resolved.permission;
+    // Auto-discovery targets agy only; other ACP rows must opt in with modelCatalogFile.
+    const catalogFile = resolved.modelCatalogFile !== undefined
+        ? resolveAgyCatalogFile(resolved.modelCatalogFile)
+        : resolved.engine === 'antigravity' ? resolveAgyCatalogFile(undefined) : undefined;
+    let reportedFallback = false;
+    const read = (route) => {
+        if (catalogFile === undefined)
+            return route.models;
+        const derived = readAgyCatalogFile(catalogFile);
+        if (derived === undefined) {
+            if (!reportedFallback) {
+                reportedFallback = true;
+                ctx.logger.warn(`harness-engine-acp "${resolved.engine}": ${catalogFile} has no usable agy models; using configured models`);
+            }
+            return route.models;
+        }
+        reportedFallback = false;
+        return withPolicy(derived, route.models);
+    };
     const spec = {
         displayName: resolved.displayName,
         command: resolved.command,
@@ -123,19 +170,22 @@ export function apply(ctx, config) {
         spawn: request => ctx.subprocess.spawn(request),
         warn: (message, error) => { ctx.logger.warn(`harness-engine-acp "${resolved.engine}": ${message}: %o`, error); },
     };
+    const routes = harnessRoutes(resolved.routes, read);
     ctx.harness.registerEngine({
         id: resolved.engine,
         launch: { command: resolved.command, args: resolved.args },
         displayName: resolved.displayName,
         preset: resolved.preset,
-        routes: harnessRoutes(resolved.routes),
-        defaultModel: defaultModel(resolved.engine, resolved.routes),
+        routes,
+        get defaultModel() { return selectionOf(resolved.engine, resolved.routes, read); },
         ...resolved.auxiliaryRoute === undefined ? {} : { auxiliaryRoute: resolved.auxiliaryRoute },
         permission: { presets: permission.presets, fallback: permission.fallback },
         idleTimeoutMs: resolved.idleTimeoutMs,
         ...resolved.approvalTimeoutMs === undefined ? {} : { approvalTimeoutMs: resolved.approvalTimeoutMs },
         open: request => openAcpConversation(spec, request),
     });
+    if (catalogFile !== undefined)
+        watchCatalog(ctx, resolved.engine, catalogFile, routes);
     if (typeof ctx.harness.registerAcpFactory === 'function') {
         ctx.effect(() => ctx.harness.registerAcpFactory(({ id, name, command, args, model }) => {
             const custom = {
@@ -148,7 +198,7 @@ export function apply(ctx, config) {
             return {
                 id, displayName: name, preset: 'harness-' + id,
                 launch: { command, args },
-                routes: harnessRoutes({ [id]: { displayName: name, models: [{ id: model }] } }),
+                routes: harnessRoutes({ [id]: { displayName: name, models: [{ id: model }] } }, route => route.models),
                 defaultModel: { provider: id, model },
                 permission: { presets: {}, fallback: 'ask' },
                 idleTimeoutMs: resolved.idleTimeoutMs,
@@ -156,5 +206,50 @@ export function apply(ctx, config) {
             };
         }), 'harness-engine-acp factory');
     }
+}
+/** Reload the composer catalog when CC Switch or agy rewrites the effective config file. */
+function watchCatalog(ctx, engine, file, routes) {
+    const base = basename(file);
+    let previous = catalogKey(routes);
+    let timer;
+    let watcher;
+    try {
+        watcher = watch(dirname(file), { persistent: false }, (_event, filename) => {
+            if (filename != null && basename(filename.toString()) !== base)
+                return;
+            if (timer !== undefined)
+                clearTimeout(timer);
+            timer = setTimeout(() => {
+                timer = undefined;
+                invalidateAgyCatalog(file);
+                const next = catalogKey(routes);
+                if (next === previous)
+                    return;
+                previous = next;
+                for (const provider of Object.keys(routes))
+                    ctx.emit('llm/models-updated', provider);
+            }, 200);
+        });
+    }
+    catch (error) {
+        const detail = error instanceof Error ? error.message : 'watch failed';
+        ctx.logger.warn(`harness-engine-acp "${engine}": not watching ${file}: ${detail}`);
+        return;
+    }
+    watcher.on('error', (error) => {
+        ctx.logger.warn(`harness-engine-acp "${engine}": stopped watching ${file}: %o`, error);
+        if (timer !== undefined)
+            clearTimeout(timer);
+        timer = undefined;
+        watcher.close();
+    });
+    ctx.effect(() => () => {
+        if (timer !== undefined)
+            clearTimeout(timer);
+        watcher.close();
+    }, `harness-engine-acp "${engine}": catalog watch`);
+}
+function catalogKey(routes) {
+    return Object.entries(routes).map(([provider, route]) => `${provider}\n${route.models.map(model => `${model.id}\t${model.name}\t${model.contextWindow ?? ''}\t${model.defaultEffort ?? ''}\t${(model.efforts ?? []).join(',')}\t${(model.inputModalities ?? ['text']).join(',')}`).join('\n')}`).join('\n');
 }
 //# sourceMappingURL=index.js.map

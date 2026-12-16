@@ -50,6 +50,7 @@ kind: "package-reference"
 | `displayName` | 必填 | 锁定与失败消息中使用的名称 |
 | `preset` | 必填 | 本引擎服务的会话所用的 Agent preset |
 | `command`、`args` | 必填、`[]` | Agent 可执行文件及其参数 |
+| `modelCatalogFile` | `antigravity` 自动发现 | Antigravity 的 `config.json`，包含 `models.list` 与 `models.defaultModelId`。显式路径优先。省略时，`antigravity` 从 `~/.cc-switch/settings.json` 的 `agyConfigDir`（缺省为 `~/.gemini`）推导 `config/config.json`。只缓存派生模型元数据（绝不缓存凭据）；文件不可读或没有模型时回退到 `routes`，文件变化会在不重启 CLI 的情况下刷新目录 |
 | `modelArgs` | 无 | 在 `insertAt` 处插入 `args` 的参数；`{model}` 与 `{effort}` 取会话的模型与推理强度，没有推理强度时省略强度参数 |
 | `configOptions` | 无 | 接收模型 id（`model`）与推理强度（`effort`）的 ACP 会话配置项。Grok 2.x 忽略启动参数 `--reasoning-effort`，因此强度应映射到运行时的 `reasoning_effort` 配置项 |
 | `authenticate` | 无 | Agent 回答 `auth_required` 时使用一次的认证方式 |
@@ -64,6 +65,8 @@ kind: "package-reference"
 | `disposeEofGraceMs`、`disposeGraceMs` | `6000`、`3000` | stdin EOF 之后的宽限期，以及各终止层级之间的宽限期 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-harness-engine-acp)列出全部可接受字段。
+
+对于 `antigravity`，目录读取器把 `models.list` 中的变体（例如 `gemini-4-hydrogen-low` 与 `gemini-4-hydrogen-high`）归并为带有序 `efforts` 的模型族，并根据 `models.list` 与 `models.defaultModelId` 推导每族的上下文窗口、输入模态、默认标记与默认推理强度。ACP 内置的 `gemini-pro-orchestrator` 会被过滤；列出 CC Switch 的四个模型族。文件缺失或不可读时，路由的 `models` 仍作为静态回退。引擎默认模型跟随派生目录，并在文件变化时重新计算。
 
 ### 会话得到什么
 
@@ -88,6 +91,7 @@ kind: "package-reference"
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口：配置 schema 与引擎注册 |
+| [`src/model-catalog.ts`](src/model-catalog.ts) | 只读 Antigravity 模型目录读取器，以及 CC Switch/agy 配置发现 |
 | [`src/conversation.ts`](src/conversation.ts) | 单个会话的 ACP 进程、握手、会话重新打开、轮次、更新映射与清理 |
 
 ### 进程与清理
