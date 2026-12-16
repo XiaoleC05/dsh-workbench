@@ -1,5 +1,5 @@
 /** Ambient composer-dock Agent teamwork control. */
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
@@ -27,17 +27,7 @@ function TeamIcon(): ReactNode {
   )
 }
 
-function LockIcon(): ReactNode {
-  return (
-    <svg className={css.lock} viewBox="0 0 16 16" fill="none" stroke="currentColor"
-      strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
-      <rect x="3.5" y="7" width="9" height="6.5" rx="1.6" />
-      <path d="M5.5 7V5.1a2.5 2.5 0 0 1 5 0V7" />
-    </svg>
-  )
-}
-
-/** Toggle or read the Session's Agent teamwork below the composer without crowding its tool row. */
+/** Switch Agent teamwork directly in the composer dock; locked Sessions stay read-only. */
 export function CollaborationToggle({
   sessionId, useProjection, useSession, useSessions, setTeamMode, t,
 }: CollaborationToggleProps): ReactNode {
@@ -48,8 +38,7 @@ export function CollaborationToggle({
   const listed = useSessions(state => state.byId[sessionId]?.origin === 'subagent')
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<string>()
-  const lockDescriptionId = useId()
-  // Keep the last valid state across a transiently missing projection instead of collapsing the dock.
+  // 暂时缺投影时保留上一次有效状态。
   const lastValid = useRef<{ readonly enabled: boolean; readonly locked: boolean } | undefined>(undefined)
   if (team !== undefined) lastValid.current = { enabled: team.enabled === true, locked: lock?.selection != null }
   const stale = team === undefined && lastValid.current !== undefined
@@ -66,7 +55,7 @@ export function CollaborationToggle({
   }
   const { enabled, locked } = current
   const toggle = (): void => {
-    if (pending || locked || stale) return
+    if (pending || stale || locked) return
     setPending(true)
     setFailure(undefined)
     void setTeamMode(sessionId, !enabled).then((error) => {
@@ -75,32 +64,17 @@ export function CollaborationToggle({
       setFailure(reason instanceof Error ? reason.message : String(reason))
     }).finally(() => { setPending(false) })
   }
-  const content = enabled || locked ? (
-    <>
-      <TeamIcon />
-      <span className={css.label}>{t('team.label')}</span>
-      <span className={css.state}>{enabled ? t('team.stateOn') : t('team.stateOff')}</span>
-    </>
-  ) : <TeamIcon />
-  const control = locked ? (
-    <span className={css.badge} role="status" aria-busy={stale || undefined}
-      aria-label={t('team.toggleLocked', { state: enabled ? t('team.on') : t('team.off') })}
-      aria-describedby={lockDescriptionId} title={t('team.locked')}>
-      {content}<LockIcon />
-    </span>
-  ) : (
-    <button type="button" role="switch" className={css.toggle + (enabled ? '' : ' ' + css.iconOnly)}
-      aria-checked={enabled} aria-busy={pending || stale || undefined}
-      aria-label={t('team.toggle', { state: enabled ? t('team.on') : t('team.off') })}
-      disabled={pending || stale} title={stale ? t('team.loading') : enabled ? t('team.turnOff') : t('team.turnOn')}
-      onClick={toggle}>
-      {content}
-    </button>
-  )
   return (
     <span className={css.root} data-team-state={locked ? 'locked' : enabled ? 'on' : 'off'}>
-      {control}
-      {locked && <span id={lockDescriptionId} className={css.srOnly}>{t('team.locked')}</span>}
+      <button type="button" role="switch"
+        className={css.toggle + (enabled ? ' ' + css.on : '')}
+        aria-checked={enabled} aria-busy={pending || stale || undefined}
+        aria-label={t('team.toggle', { state: enabled ? t('team.on') : t('team.off') })}
+        disabled={pending || stale || locked}
+        title={locked ? t('team.locked') : stale ? t('team.loading') : enabled ? t('team.turnOff') : t('team.turnOn')}
+        onClick={toggle}>
+        <TeamIcon />
+      </button>
       {failure !== undefined && <span className={css.error} role="alert" title={t('team.failed', { message: failure })}>
         {t('team.failed', { message: failure })}
       </span>}

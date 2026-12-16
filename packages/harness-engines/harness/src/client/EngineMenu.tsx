@@ -13,15 +13,13 @@ import type { NS } from './locales.ts'
 import type {} from './projections.ts'
 import css from './EngineMenu.module.css'
 
-/** Catalog, selection, lock, and navigation callbacks supplied to the engine list. */
+/** Catalog, selection, and lock callbacks supplied to the engine list. */
 export interface EnginePaneInjected {
   hooks: { catalog: ObservableSnapshot<ModelCatalogSnapshot | null> }
   /** Record the chosen model. Null means success; otherwise the string is the failure. */
   selectEngine: (selection: RouteSelection) => Promise<string | null>
   /** Explicitly lock the displayed selection. Null means success; otherwise the string is the failure. */
   lockSelection: (selection: RouteSelection) => Promise<string | null>
-  /** Open a fresh Session in the current workspace. Null means success; otherwise the string is the failure. */
-  newSession: () => Promise<string | null>
 }
 
 /** Full props of the engine summary row. */
@@ -45,7 +43,7 @@ function LockMark(): ReactNode {
 
 /**
  * Show the current engine and its selection state, then open its list.
- * A Session-locked row stays reachable so its read-only pane and new-Session entry remain available.
+ * A Session-locked row stays reachable so its read-only engine list remains available.
  * @param props - roster, pane navigation, and locale.
  * @returns the row when the host published an engine roster.
  */
@@ -94,12 +92,12 @@ export function EngineRow({ useProjection, useCatalog, locked: hostLocked, openP
 
 /**
  * List engines, record the chosen engine's model, and explicitly lock the displayed route.
- * Once the Session is locked, the same pane is a read-only route summary with a new-Session entry.
+ * Once the Session is locked, the same pane lists every engine as read-only.
  * @param props - roster, catalog, selection, lock action, and locale.
  * @returns the pane when the host published an engine roster or a locked selection.
  */
 export function EnginePane({
-  useProjection, useCatalog, locked: hostLocked, dismiss, reportFailure, selectEngine, lockSelection, newSession, t,
+  useProjection, useCatalog, locked: hostLocked, dismiss, reportFailure, selectEngine, lockSelection, t,
 }: EnginePaneProps): ReactNode {
   const roster = useProjection('harnessEngines')
   const recorded = useProjection('modelSelection')?.next ?? null
@@ -142,13 +140,6 @@ export function EnginePane({
       reportFailure(t('error.lock', { message: error instanceof Error ? error.message : String(error) }))
     }).finally(() => { setPending(null) })
   }
-  const openNewSession = (): void => {
-    void newSession().then((failure) => {
-      if (failure !== null) reportFailure(t('error.newSession', { message: failure }))
-    }, (error: unknown) => {
-      reportFailure(t('error.newSession', { message: error instanceof Error ? error.message : String(error) }))
-    })
-  }
   const summary = selection === null ? null : (
     <dl className={css.details}>
       <div className={css.detailRow}>
@@ -168,20 +159,23 @@ export function EnginePane({
   if (sessionLocked) {
     return (
       <div className={css.pane} data-engine-state="locked">
-        <div className={css.paneHead}>
-          <span className={css.currentLabel}>{t('engine.current')}</span>
-          <span className={css.locked}>
-            <LockMark />{t('engine.locked')}
-          </span>
-        </div>
-        {summary}
-        <p className={css.note}>{t('panel.locked')}</p>
-        <div className={css.actions}>
-          <button type="button" className={css.primary} onClick={openNewSession}>
-            {t('engine.newSession')}
-          </button>
-        </div>
-        <p className={css.hint}>{t('engine.newSessionHint')}</p>
+        {engines.length > 0 ? (
+          <div className={css.list} role="menu" aria-label={t('engine.menu')}>
+            {engines.map(engine => (
+              <button
+                key={engine.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={engine.id === active?.id}
+                className={css.option}
+                disabled
+              >
+                <span className={css.name}>{engine.name}</span>
+                <span className={css.locked}><LockMark />{t('engine.locked')}</span>
+              </button>
+            ))}
+          </div>
+        ) : summary}
       </div>
     )
   }

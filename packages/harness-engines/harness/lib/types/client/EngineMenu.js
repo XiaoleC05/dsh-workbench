@@ -9,7 +9,7 @@ function LockMark() {
 }
 /**
  * Show the current engine and its selection state, then open its list.
- * A Session-locked row stays reachable so its read-only pane and new-Session entry remain available.
+ * A Session-locked row stays reachable so its read-only engine list remains available.
  * @param props - roster, pane navigation, and locale.
  * @returns the row when the host published an engine roster.
  */
@@ -35,11 +35,11 @@ export function EngineRow({ useProjection, useCatalog, locked: hostLocked, openP
 }
 /**
  * List engines, record the chosen engine's model, and explicitly lock the displayed route.
- * Once the Session is locked, the same pane is a read-only route summary with a new-Session entry.
+ * Once the Session is locked, the same pane lists every engine as read-only.
  * @param props - roster, catalog, selection, lock action, and locale.
  * @returns the pane when the host published an engine roster or a locked selection.
  */
-export function EnginePane({ useProjection, useCatalog, locked: hostLocked, dismiss, reportFailure, selectEngine, lockSelection, newSession, t, }) {
+export function EnginePane({ useProjection, useCatalog, locked: hostLocked, dismiss, reportFailure, selectEngine, lockSelection, t, }) {
     const roster = useProjection('harnessEngines');
     const recorded = useProjection('modelSelection')?.next ?? null;
     const lock = useProjection('modelSelectionLock');
@@ -87,17 +87,9 @@ export function EnginePane({ useProjection, useCatalog, locked: hostLocked, dism
             reportFailure(t('error.lock', { message: error instanceof Error ? error.message : String(error) }));
         }).finally(() => { setPending(null); });
     };
-    const openNewSession = () => {
-        void newSession().then((failure) => {
-            if (failure !== null)
-                reportFailure(t('error.newSession', { message: failure }));
-        }, (error) => {
-            reportFailure(t('error.newSession', { message: error instanceof Error ? error.message : String(error) }));
-        });
-    };
     const summary = selection === null ? null : (_jsxs("dl", { className: css.details, children: [_jsxs("div", { className: css.detailRow, children: [_jsx("dt", { children: t('engine.field.engine') }), _jsx("dd", { "data-engine-detail": "engine", children: engineName })] }), _jsxs("div", { className: css.detailRow, children: [_jsx("dt", { children: t('engine.field.model') }), _jsx("dd", { "data-engine-detail": "model", children: modelName })] }), _jsxs("div", { className: css.detailRow, children: [_jsx("dt", { children: t('engine.field.effort') }), _jsx("dd", { "data-engine-detail": "effort", children: effortName })] })] }));
     if (sessionLocked) {
-        return (_jsxs("div", { className: css.pane, "data-engine-state": "locked", children: [_jsxs("div", { className: css.paneHead, children: [_jsx("span", { className: css.currentLabel, children: t('engine.current') }), _jsxs("span", { className: css.locked, children: [_jsx(LockMark, {}), t('engine.locked')] })] }), summary, _jsx("p", { className: css.note, children: t('panel.locked') }), _jsx("div", { className: css.actions, children: _jsx("button", { type: "button", className: css.primary, onClick: openNewSession, children: t('engine.newSession') }) }), _jsx("p", { className: css.hint, children: t('engine.newSessionHint') })] }));
+        return (_jsx("div", { className: css.pane, "data-engine-state": "locked", children: engines.length > 0 ? (_jsx("div", { className: css.list, role: "menu", "aria-label": t('engine.menu'), children: engines.map(engine => (_jsxs("button", { type: "button", role: "menuitemradio", "aria-checked": engine.id === active?.id, className: css.option, disabled: true, children: [_jsx("span", { className: css.name, children: engine.name }), _jsxs("span", { className: css.locked, children: [_jsx(LockMark, {}), t('engine.locked')] })] }, engine.id))) })) : summary }));
     }
     return (_jsxs("div", { className: css.pane, "data-engine-state": selection === null ? 'unselected' : 'selected', children: [_jsxs("div", { className: css.paneHead, children: [_jsx("span", { className: css.currentLabel, children: t('engine.current') }), _jsx("span", { className: css.state, role: "status", children: selection === null ? t('engine.unselected') : t('engine.selected') })] }), summary ?? _jsx("p", { className: css.none, children: t('engine.none') }), engines.length > 0 && (_jsx("div", { className: css.list, role: "menu", "aria-label": t('engine.menu'), children: engines.map(engine => {
                     const selected = engine.id === active?.id;

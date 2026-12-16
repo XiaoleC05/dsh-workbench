@@ -21,10 +21,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { EnginePane, EngineRow, type EnginePaneInjected } from './EngineMenu.tsx'
 import { EnginePanelBody, EnginePanelFrame, EnginePanelIcon, PANEL_ID, type EnginePanelInjected } from './EnginePanel.tsx'
 import { CollaborationToggle, type CollaborationToggleInjected } from './CollaborationToggle.tsx'
-import { DockStatus, type DockStatusInjected } from './DockStatus.tsx'
 import { SessionRouteLabel, type SessionStatusInjected } from './SessionRouteLabel.tsx'
-import { observeProcesses, registerActivities } from './processes.ts'
-import { launchNewSession } from './session-launch.ts'
+import { registerActivities } from './processes.ts'
 import { registerContextReadings } from './context.ts'
 import { makeOperationsRequest } from './operation-request.ts'
 import { registerCatalogScope } from './catalog-scope.ts'
@@ -116,11 +114,6 @@ export function apply(ctx: Context): void {
       return error instanceof Error ? error.message : String(error)
     }
   }
-  // uiWorkspace is optional on hosts without the workspace UI; the locked route still reads its state.
-  const newSession = (sessionId: SessionId): Promise<string | null> => launchNewSession(ctx, sessionId).then(
-    failure => failure === 'unsupported' ? ctx.locale.bind(NS)('error.lockUnavailable') : failure,
-  )
-
   ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
     name: 'conversation.input.model.options',
     id: 'harness-engine',
@@ -135,9 +128,15 @@ export function apply(ctx: Context): void {
       hooks: { catalog },
       selectEngine: selection => selectEngine(sessionId, selection),
       lockSelection: selection => lockSelection(sessionId, selection),
-      newSession: () => newSession(sessionId),
     }),
   }, EnginePane))
+  // 菜单入口由外部按钮取代；隐藏宿主同名入口。
+  ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
+    name: 'conversation.input.model.options',
+    id: 'agent-team',
+    priority: -1,
+    locale: NS,
+  }, () => null))
   const sessionStatus = (): SessionStatusInjected => ({ hooks: { catalog } })
   ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
     name: 'conversation.session.header.actions',
@@ -150,22 +149,8 @@ export function apply(ctx: Context): void {
   registerActivities(ctx)
   ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
     name: 'conversation.composer.dock',
-    id: 'harness-status',
-    order: 2,
-    locale: NS,
-    inject: (sessionId): DockStatusInjected => {
-      const processes = observeProcesses(ctx, sessionId)
-      return {
-        hooks: { catalog, processes },
-        newSession: () => newSession(sessionId),
-        retryProcesses: () => { processes.refresh() },
-      }
-    },
-  }, DockStatus))
-  ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
-    name: 'conversation.composer.dock',
     id: 'harness-team',
-    order: 3,
+    order: 2,
     locale: NS,
     inject: (): CollaborationToggleInjected => ({ setTeamMode }),
   }, CollaborationToggle))
