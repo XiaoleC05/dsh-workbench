@@ -51,6 +51,6 @@
 ## 仍待或限制
 
 - 应用管理的重启按钮只在 `window.dshDesktop.lifecycle.restart` 存在时可用；当前宿主没暴露该桥，页面会明确禁用，不伪造入口。
-- 旧 `assist-suite` 的历史 metrics/audit 文件仍在 `storages/assist-suite/` 下；新插件不复用它们，但与新插件使用的 ASR/回答模式目录共存，未删除用户数据。
+- `storages/assist-suite/` 只保留新插件仍在复用的 `local-asr/` 与 `answer-modes/`；旧的 `metrics.json` 与 `audit.json` 已删除。
 - 侧栏 presence 仍是各客户端插件各自监听（P2 未做）。
 - 新包的独立 GitHub 仓库暂无 tag/Release；集成发布资产仍指向 monorepo 的 `dsh-workbench` Release。
