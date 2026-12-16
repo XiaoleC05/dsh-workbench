@@ -1,9 +1,9 @@
 /**
  * dsh-input-studio — 输入增强独立插件的宿主入口（行 id: input-studio）。
  *
- * 包装 pro-prompt：本地离线语音识别、转写润色、提示词优化与快捷提问。
- * 保留原 /pro-prompt/* 路由、proPrompt 配置段与 storages/assist-suite/local-asr
- * 模型缓存；独立拥有 /input-studio/features 三个开关，并补上识别进程的卸载清理。
+ * 包装 pro-prompt：提示词优化与快捷提问。离线语音已下线，但保留其源码、
+ * proPrompt 配置段与 storages/assist-suite/local-asr 模型缓存。
+ * 独立拥有 /input-studio/features 两个开关，并负责 pro-prompt 的卸载清理。
  */
 import z from '@deepseek-ai/schemastery'
 import * as proPrompt from './src/pro-prompt/index.js'
@@ -17,7 +17,7 @@ export const name = 'input-studio'
 /** The route surface needs the web server; llm/agents/sessions are read optionally. */
 export const inject = ['webServer']
 
-/** proPrompt keeps the old section shape; features only recognises its three ids. */
+/** proPrompt keeps the old section shape; features only recognises its two active ids. */
 export const Config = z.object({
   proPrompt: z.any(),
   features: z.any(),
@@ -65,14 +65,11 @@ export function apply(ctx, rawConfig) {
   const log = createModuleLogger(ctx, 'input-studio')
   const counters = createCallCounters()
   const observe = (event) => { counters.record(event) }
-  // Cached voice readiness for the synchronous Workbench summary getter.
-  const live = { voice: { ready: false, state: 'unknown', model: '' }, statusAt: 0, statusPending: null }
-
   let handle
   const mount = () => proPrompt.apply(ctx, promptConfig, { gate, observe })
   if (typeof ctx.effect === 'function') {
-    // pro-prompt.apply never wires its own dispose (it stops the ASR worker);
-    // own it here so plugin unload and reload release the child process.
+    // pro-prompt.apply never wires its own dispose; own it here so a future
+    // service teardown stays tied to the plugin effect.
     ctx.effect(() => {
       handle = mount()
       return () => {
@@ -86,33 +83,10 @@ export function apply(ctx, rawConfig) {
   }
 
   // The feature route stays even when proPrompt.enabled=false so the page can
-  // report the three switches as locked-off instead of silently missing.
+  // report both switches as locked-off instead of silently missing.
   mountFeatureRoutes(ctx, gate, { observe })
 
-  const refreshVoice = () => {
-    const asr = handle?.asr
-    if (!asr || typeof asr.status !== 'function') return
-    if (live.statusPending !== null) return
-    const now = Date.now()
-    if (now - live.statusAt < 2000) return
-    live.statusAt = now
-    live.statusPending = Promise.resolve()
-      .then(() => asr.status())
-      .then((status) => {
-        live.voice = {
-          ready: status?.ready === true,
-          state: typeof status?.state === 'string' ? status.state : 'unknown',
-          model: typeof status?.model === 'string' ? status.model : '',
-        }
-      })
-      .catch(() => {})
-      .finally(() => { live.statusPending = null })
-  }
-  refreshVoice()
-
   const getSummary = () => {
-    refreshVoice()
-    const voice = gate('voice')
     const optimize = gate('optimize')
     const quickPrompts = gate('quickPrompts')
     const calls = counters.snapshot()
@@ -122,32 +96,22 @@ export function apply(ctx, rawConfig) {
       id: 'input-studio',
       title: '输入增强',
       version: VERSION,
-      headline: '语音' + (live.voice.ready ? '已就绪' : '未就绪')
-        + ' · 语音' + (voice ? '开' : '关')
-        + ' · 优化' + (optimize ? '开' : '关')
+      headline: '优化' + (optimize ? '开' : '关')
         + ' · 快捷提问' + (quickPrompts ? '开' : '关'),
-      voiceReady: live.voice.ready === true,
       optimize,
       quickPrompts,
-      voice,
       defaultMode,
       optimizeCalls: calls.optimize,
-      voiceCalls: calls.voice,
       lastCallAt: calls.lastAt === null ? '' : new Date(calls.lastAt).toISOString(),
-      voiceState: live.voice.state,
       quickPromptCount,
-      features: { voice, optimize, quickPrompts },
+      features: { optimize, quickPrompts },
       recentCalls: {
         optimize: calls.optimize,
-        voice: calls.voice,
-        modelPrepare: calls.modelPrepare,
         total: calls.total,
         lastKind: calls.lastKind,
         lastAt: calls.lastAt,
       },
-      text: '语音' + (live.voice.ready ? '已就绪' : '未就绪')
-        + ' · 优化调用 ' + calls.optimize + ' 次'
-        + ' · 语音调用 ' + calls.voice + ' 次'
+      text: '优化调用 ' + calls.optimize + ' 次'
         + ' · 默认模式 ' + (defaultMode || '未设置'),
     }
   }

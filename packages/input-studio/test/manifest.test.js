@@ -50,7 +50,8 @@ test('cordis.patch.yml inserts the input-studio row with proPrompt and features 
   assert.match(text, /- id: input-studio\b/);
   assert.match(text, /name: 'dsh-input-studio'/);
   assert.match(text, /proPrompt: \{\}/);
-  assert.match(text, /features:\n\s+voice: true\n\s+optimize: true\n\s+quickPrompts: true/);
+  assert.match(text, /features:\n\s+optimize: true\n\s+quickPrompts: true/);
+  assert.equal(/^\s+voice:/m.test(text), false, 'the retired voice switch is not shipped in the patch sample');
   assert.equal(text.includes('assist-core'), false, 'the old fused loader row is not reused');
   assert.equal(/^\s+- id:/m.test(text.replace('- id: input-studio', '')), false, 'the patch inserts exactly one row');
 });
@@ -95,6 +96,23 @@ test('client.js is the single dsh-input-studio module and no longer depends on t
   assert.equal(client.includes('dsh-assist-suite'), false);
   assert.ok(client.includes('input-studio-quick-prompts'));
   assert.ok(client.includes('input-studio-actions'));
+  assert.ok(client.includes('pp-quick-confirm-send'), 'the inline quick-prompt confirmation UI is in the bundle');
+});
+
+test('the host entry no longer imports the preserved voice modules', () => {
+  const entry = readFileSync(join(root, 'src', 'pro-prompt', 'index.js'), 'utf8');
+  const imports = entry.split(/\r?\n/).filter(line => /^import\s/.test(line)).join('\n');
+  assert.equal(/LocalAsrClient|VoiceService|lib\/(?:local-asr|voice)/.test(imports), false, 'voice services are not imported or constructed by the host entry');
+  const routes = readFileSync(join(root, 'src', 'pro-prompt', 'lib', 'routes.js'), 'utf8');
+  for (const retired of ['/voice/process', '/voice-settings', '/local-asr/prepare']) {
+    assert.equal(routes.includes(retired), false, retired + ' is not registered');
+  }
+  for (const kept of ['voice.js', 'local-asr.js', 'asr-worker.js']) {
+    assert.ok(existsSync(join(root, 'src', 'pro-prompt', 'lib', kept)), kept + ' stays in the source tree for recovery');
+  }
+  assert.ok(routes.includes("name: 'status'") && routes.includes("name: 'optimize'") && routes.includes("name: 'default-mode'"));
+  assert.equal(/context\.gate\('voice'\)/.test(routes), false);
+  assert.equal(/asr|voice/.test(routes.slice(routes.indexOf('function buildStatus'), routes.indexOf('/** Methods one route answers'))), false, 'status carries no voice fields');
 });
 
 test('runtime sources only import files that exist inside this package', () => {

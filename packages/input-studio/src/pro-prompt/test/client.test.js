@@ -97,15 +97,45 @@ function localStatus(patch = {}) {
   };
 }
 
+// Mirrors the Chat-owned TurnLocation data the turnTail slot receives.
+function answerTurn(turn, options = {}) {
+  const closing = options.closing === undefined
+    ? {
+        finalNode: { messageId: 'msg-' + turn, seq: 100 + turn },
+        blocks: [{ kind: 'text', text: options.text === undefined ? '第 ' + turn + ' 轮原回答' : options.text }],
+      }
+    : options.closing;
+  const data = options.data === undefined
+    ? { get(key) { return key === 'turn-tail' ? { turn, seq: 100 + turn, closing } : undefined; } }
+    : options.data;
+  return { turn, status: options.status === undefined ? 'closed' : options.status, data };
+}
+
+const browserT = (key, params) => {
+  let text = browser.STRINGS[key] || key;
+  if (params !== null && typeof params === 'object') {
+    text = text.replace(/\{(\w+)\}/g, (match, name) => Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match);
+  }
+  return text;
+};
+
 test('the browser half keeps the Chinese copy and the host constraint titles in sync', () => {
   assert.equal(captured.id, 'dsh-input-studio');
   assert.equal(browser.STRINGS.panelName, '输入增强');
-  assert.deepEqual(browser.NAV_VIEWS, ['overview', 'voice', 'optimize', 'quickPrompts']);
-  assert.deepEqual(Object.keys(browser.FEATURE_KEYS), ['voice', 'optimize', 'quickPrompts']);
+  assert.deepEqual(browser.NAV_VIEWS, ['overview', 'optimize', 'quickPrompts']);
+  assert.deepEqual(Object.keys(browser.FEATURE_KEYS), ['optimize', 'quickPrompts']);
   assert.match(browser.STRINGS.featureQuickPromptsDesc, /草稿/);
   assert.match(browser.STRINGS.featureQuickPromptsDesc, /发送/);
-  assert.match(browser.STRINGS.quickPromptsDesc, /插入光标处/);
+  assert.match(browser.STRINGS.featureQuickPromptsDesc, /每条已完成回答/);
+  assert.match(browser.STRINGS.featureQuickPromptsDesc, /确认/);
+  assert.match(browser.STRINGS.quickPromptsDesc, /每条已完成回答/);
+  assert.match(browser.STRINGS.quickPromptsDesc, /只插入/);
+  assert.match(browser.STRINGS.quickPromptsDesc, /确认/);
   assert.equal(browser.STRINGS.featureQuickPromptsDesc.includes('输入框为空时出现'), false, 'the switch description no longer hides draft insertion');
+  assert.equal(browser.STRINGS.featureQuickPromptsDesc.includes('最新回答'), false, 'the switch description covers every completed answer');
+  assert.match(browser.STRINGS.quickConfirmLabel, /引用第 \{turn\} 轮回答/);
+  assert.equal(browser.STRINGS.quickConfirmSend, '引用并发送');
+  assert.equal(browser.STRINGS.quickConfirmCancel, '取消');
   assert.equal(browser.STRINGS.panelTitle, '输入增强');
   assert.equal(browser.STRINGS.sectionVoice, '离线语音');
   assert.equal(browser.STRINGS.voicePrepare, '下载并校验模型');
@@ -278,15 +308,18 @@ test('apply registers the input-studio main panel, sidebar entry, right tab, com
   assert.equal(registrations[4].definition.inject('a').sessionId, 'a');
 
   assert.equal(typeof provided.inputStudioNavigation.open, 'function');
-  assert.deepEqual(provided.inputStudioNavigation.views, ['overview', 'voice', 'optimize', 'quickPrompts']);
-  provided.inputStudioNavigation.open('voice');
-  assert.equal(provided.inputStudioNavigation.getView(), 'voice');
+  assert.deepEqual(provided.inputStudioNavigation.views, ['overview', 'optimize', 'quickPrompts']);
+  provided.inputStudioNavigation.open('quickPrompts');
+  assert.equal(provided.inputStudioNavigation.getView(), 'quickPrompts');
   assert.deepEqual(selected, ['input-studio']);
+  provided.inputStudioNavigation.open('voice');
+  assert.equal(provided.inputStudioNavigation.getView(), 'overview', 'the retired voice view falls back to overview');
+  assert.deepEqual(selected, ['input-studio', 'input-studio']);
   provided.inputStudioNavigation.open('not-a-view');
   assert.equal(provided.inputStudioNavigation.getView(), 'overview');
 });
 
-test('the main panel overview renders the feature switches plus voice, mode and optimize cards', async () => {
+test('the main panel overview renders only the two switches, mode and optimize cards', async () => {
   globalThis.fetch = async () => jsonResponse({
     ok: true,
     data: localStatus({
@@ -299,7 +332,7 @@ test('the main panel overview renders the feature switches plus voice, mode and 
   const studio = browser.createStudio();
   await studio.refresh();
   const nav = browser.createNavigationStore('overview');
-  const t = key => browser.STRINGS[key] || key;
+  const t = browserT;
   const render = () => {
     resetHooks();
     const tree = ReactStub.createElement(browser.InputStudioPage, { studio, nav, t });
@@ -312,20 +345,17 @@ test('the main panel overview renders the feature switches plus voice, mode and 
   const cardTitles = nodes => nodes
     .filter(node => node.type === 'h2' && node.props.className === 'pp-card-title')
     .map(node => node.children.join(''));
-  assert.deepEqual(cardTitles(view.elements), ['功能开关', '离线语音', '优化模式', '提示词优化']);
+  assert.deepEqual(cardTitles(view.elements), ['功能开关', '优化模式', '提示词优化']);
   const tabs = view.elements.filter(node => node.type === 'button' && node.props.role === 'tab');
-  assert.deepEqual(tabs.map(node => node.children.join('')), ['总览', '语音', '优化', '快捷提问']);
+  assert.deepEqual(tabs.map(node => node.children.join('')), ['总览', '优化', '快捷提问']);
   const switches = view.elements.filter(node => node.type === 'button' && node.props.role === 'switch');
-  assert.deepEqual(switches.map(node => node.props['aria-label']), ['语音输入', '提示词优化', '快捷提问']);
-  assert.ok(view.texts.includes('本地离线 · SenseVoiceSmall int8'));
-  assert.ok(view.texts.includes('模型已就绪'));
-  assert.ok(view.texts.includes('手动设置语音输入'), 'the manual voice settings are one disclosure away');
+  assert.deepEqual(switches.map(node => node.props['aria-label']), ['提示词优化', '快捷提问']);
   assert.ok(view.texts.includes('deepseek/deepseek-v4.1'), 'the optimize card names the conversation model');
-  assert.ok(view.texts.some(text => /不保存语音历史/.test(text)));
+  assert.equal(view.texts.some(text => /语音|SenseVoice|麦克风/.test(text)), false, 'no voice entry is rendered in the panel');
 
   nav.open('voice');
   view = render();
-  assert.deepEqual(cardTitles(view.elements), ['离线语音']);
+  assert.deepEqual(cardTitles(view.elements), ['功能开关', '优化模式', '提示词优化'], 'the retired voice view falls back to overview');
   nav.open('optimize');
   view = render();
   assert.deepEqual(cardTitles(view.elements), ['优化模式', '提示词优化']);
@@ -336,7 +366,7 @@ test('the main panel overview renders the feature switches plus voice, mode and 
   assert.ok(view.texts.includes('给一个具体例子，说明它怎么用。'));
   nav.open('overview');
   view = render();
-  assert.deepEqual(cardTitles(view.elements), ['功能开关', '离线语音', '优化模式', '提示词优化']);
+  assert.deepEqual(cardTitles(view.elements), ['功能开关', '优化模式', '提示词优化']);
   assert.equal(view.elements.some(node => node.type === 'input'), false, 'no credential input is rendered');
   assert.equal(view.texts.some(text => /SiliconFlow|密钥/.test(text)), false);
 });
@@ -356,13 +386,13 @@ test('trimSilence drops dead air around a sentence and never cuts short speech',
   assert.equal(browser.trimSilence(new Float32Array(rate), rate).trimmedMs, 0, 'pure silence is returned as is');
 });
 
-test('the composer hides a control whose switch is off', () => {
+test('the composer shows only optimize and hides it when its switch is off', () => {
   const studio = browser.createStudio();
   const labels = () => {
     resetHooks();
     const tree = ReactStub.createElement(browser.ComposerButton, {
       studio,
-      t: key => browser.STRINGS[key] || key,
+      t: browserT,
       useInput: selector => selector({ draft: '' }),
       inputActions: {},
       sessionId: 'sess-1',
@@ -374,50 +404,85 @@ test('the composer hides a control whose switch is off', () => {
   const previous = globalThis.window.__INPUT_STUDIO_FEATURES__;
   try {
     delete globalThis.window.__INPUT_STUDIO_FEATURES__;
-    assert.ok(labels().includes(browser.STRINGS.composerVoice), 'without the shared store every control shows');
+    const visible = labels();
+    assert.ok(visible.some(label => label.startsWith('优化输入')), 'without the shared store the optimize control shows');
+    assert.equal(visible.some(label => label.startsWith('语音输入') || label.includes('麦克风')), false, 'no voice control is rendered');
+    assert.equal(visible.length, 1, 'optimize is the only composer control');
     globalThis.window.__INPUT_STUDIO_FEATURES__ = {
-      getSnapshot: () => ({ features: [{ id: 'voice', enabled: false }], pending: {} }),
+      getSnapshot: () => ({ features: [{ id: 'optimize', enabled: false }, { id: 'voice', enabled: true }], pending: {} }),
       subscribe: () => () => {},
-      isEnabled: id => id !== 'voice',
+      isEnabled: id => id !== 'optimize',
     };
-    const hidden = labels();
-    assert.equal(hidden.includes(browser.STRINGS.composerVoice), false);
-    assert.ok(hidden.some(label => label.startsWith('优化输入')), 'the other controls stay');
+    assert.deepEqual(labels(), [], 'the retired voice switch cannot bring a control back');
   } finally {
     if (previous === undefined) delete globalThis.window.__INPUT_STUDIO_FEATURES__;
     else globalThis.window.__INPUT_STUDIO_FEATURES__ = previous;
   }
 });
 
-test('a preset prompt is sent on an empty draft and never sends a live draft', async () => {
-  const replaced = [];
-  const submitted = [];
-  const empty = {
-    setDraft(value) { replaced.push(value); },
-    submit() { submitted.push(true); },
+test('quick prompt helpers quote the answer, insert the prompt and submit only through sendQuickPrompt', async () => {
+  const answer = { turn: 3, messageId: 'msg-3', seq: 103, text: '第一行回答\n第二行回答' };
+  const t = browserT;
+  const calls = [];
+  const actions = {
+    insertQuote(text, summary) { calls.push(['insertQuote', text, summary]); return true; },
+    captureInsertion() { calls.push(['captureInsertion']); return { start: 12, end: 12, draftRev: 7 }; },
+    insertText(text, span) { calls.push(['insertText', text, span.start]); return true; },
+    setDraft(value) { calls.push(['setDraft', value]); },
+    submit() { calls.push(['submit']); },
   };
-  assert.equal(browser.sendQuickPrompt(empty, '', '没有看懂你的回答，用大白话直观的语言再讲一遍。'), 'sent');
-  assert.deepEqual(replaced, ['没有看懂你的回答，用大白话直观的语言再讲一遍。']);
+  assert.equal(browser.insertQuickPrompt(actions, answer, ' 给个例子 ', t), 'inserted');
+  assert.deepEqual(calls.map(call => call[0]), ['insertQuote', 'captureInsertion', 'insertText']);
+  assert.equal(calls[0][1], '第一行回答\n第二行回答');
+  assert.equal(calls[0][2].label, '原回答');
+  assert.equal(calls[0][2].title, '第 3 轮回答');
+  assert.equal(calls[0][2].detail, 'msg-3');
+  assert.match(calls[0][2].body, /第一行回答/);
+  assert.equal(calls[2][1], '给个例子');
+  assert.equal(calls[2][2], 12);
   await new Promise(resolve => setTimeout(resolve, 5));
-  assert.equal(submitted.length, 1, 'submit runs after the draft is written');
+  assert.equal(calls.some(call => call[0] === 'submit'), false, 'insertQuickPrompt never submits');
 
-  const inserted = [];
-  const busyDraft = {
-    setDraft(value) { inserted.push(value); },
-    captureInsertion() { return { start: 2, end: 2 }; },
-    insertText(text, span) { inserted.push(text + '@' + span.start); return true; },
-    submit() { submitted.push(true); },
+  calls.length = 0;
+  assert.equal(browser.sendQuickPrompt(actions, answer, '给个例子', t), 'sent');
+  assert.deepEqual(calls.map(call => call[0]), ['insertQuote', 'captureInsertion', 'insertText'], 'submit waits for the write');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(calls.map(call => call[0]), ['insertQuote', 'captureInsertion', 'insertText', 'submit'], 'sendQuickPrompt submits once');
+  assert.equal(calls.some(call => call[0] === 'setDraft'), false, 'the empty-draft path writes through the editor, not setDraft');
+
+  const quoteFailCalls = [];
+  const quoteFail = {
+    insertQuote() { return false; }, captureInsertion() { quoteFailCalls.push('captureInsertion'); return {}; },
+    insertText() { quoteFailCalls.push('insertText'); return true; }, setDraft() { quoteFailCalls.push('setDraft'); }, submit() { quoteFailCalls.push('submit'); },
   };
-  assert.equal(browser.sendQuickPrompt(busyDraft, '我自己的半句话', '给个例子'), 'inserted');
-  assert.deepEqual(inserted, ['给个例子@2']);
-  assert.equal(submitted.length, 1, 'a live draft is never submitted');
+  assert.equal(browser.insertQuickPrompt(quoteFail, answer, '给个例子', t), 'quote-failed');
+  assert.deepEqual(quoteFailCalls, [], 'a failed quote writes nothing');
+  assert.equal(browser.sendQuickPrompt(quoteFail, answer, '给个例子', t), 'quote-failed');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(quoteFailCalls, [], 'a failed quote never submits or clears the draft');
 
-  assert.equal(browser.sendQuickPrompt(empty, '', '   '), 'failed');
-  assert.equal(browser.sendQuickPrompt(null, '', '给个例子'), 'failed');
+  const textFailCalls = [];
+  const textFail = {
+    insertQuote() { textFailCalls.push('insertQuote'); return true; }, captureInsertion() { return { draftRev: 1 }; },
+    insertText() { textFailCalls.push('insertText'); return false; }, setDraft(value) { textFailCalls.push('setDraft:' + value); }, submit() { textFailCalls.push('submit'); },
+  };
+  assert.equal(browser.insertQuickPrompt(textFail, answer, '给个例子', t), 'text-failed');
+  assert.equal(browser.sendQuickPrompt(textFail, answer, '给个例子', t), 'failed');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(textFailCalls, ['insertQuote', 'insertText', 'insertQuote', 'insertText', 'setDraft:'], 'a failed prompt insert rolls the empty baseline back and never submits');
+
+  assert.equal(browser.sendQuickPrompt(actions, answer, '   ', t), 'failed');
+  assert.equal(browser.sendQuickPrompt(null, answer, '给个例子', t), 'failed');
   assert.equal(browser.STRINGS.quickSuggestions, '快捷追问');
+
+  const longCalls = [];
+  const longAnswer = { turn: 4, messageId: 'msg-4', seq: 104, text: '长'.repeat(2100) };
+  browser.insertQuickPrompt({ insertQuote(text) { longCalls.push(text); return true; }, captureInsertion() { return { draftRev: 1 }; }, insertText() { return true; } }, longAnswer, '继续', t);
+  assert.equal(longCalls[0].length, 2001, 'long answers are capped before quoting');
+  assert.equal(longCalls[0].endsWith('…'), true);
 });
 
-test('quick suggestions stay under the latest closed turn through drafts and phase changes', async () => {
+test('every completed formal answer keeps its own chips, not just the latest turn', async () => {
   const prompts = [
     { label: '给个例子', text: '给一个具体例子，说明它怎么用。' },
     { label: '拷问我', text: '用 grill-me 拷问这个方案。' },
@@ -425,7 +490,7 @@ test('quick suggestions stay under the latest closed turn through drafts and pha
   globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: prompts }) });
   const studio = browser.createStudio();
   await studio.ensureLoaded('sess-quick');
-  const t = key => browser.STRINGS[key] || key;
+  const t = browserT;
   const actions = { setDraft() {}, submit() {} };
   const render = (options = {}) => {
     resetHooks();
@@ -435,11 +500,8 @@ test('quick suggestions stay under the latest closed turn through drafts and pha
       t,
       sessionId: 'sess-quick',
       inputActions: actions,
-      turn: options.turn === undefined ? { turn: 2, status: 'closed' } : options.turn,
+      turn: options.turn === undefined ? answerTurn(2) : options.turn,
       useInput: selector => selector(input),
-      useConversation: options.useConversation === undefined
-        ? selector => selector({ views: { get: key => key === 'chat' ? { timeline: { turnOrder: [1, 2] } } : undefined } })
-        : options.useConversation,
     });
     const nodes = [];
     walk(tree, node => nodes.push(node));
@@ -448,19 +510,28 @@ test('quick suggestions stay under the latest closed turn through drafts and pha
   const labels = nodes => nodes
     .filter(node => node.type === 'button' && typeof node.props.className === 'string' && node.props.className.includes('pp-suggestion'))
     .map(node => node.children.filter(child => child !== null && child !== undefined).join(''));
+  const group = nodes => nodes.find(node => node.type === 'div' && node.props.className === 'pp-suggestions');
   const previous = globalThis.window.__INPUT_STUDIO_FEATURES__;
   try {
     delete globalThis.window.__INPUT_STUDIO_FEATURES__;
     assert.deepEqual(labels(render()), ['给个例子', '拷问我']);
-    assert.equal(labels(render({ turn: { turn: 1, status: 'closed' } })).length, 0, 'older turns keep no suggestions');
-    assert.equal(labels(render({ turn: { turn: 2, status: 'open' } })).length, 0, 'an open turn has no trailing suggestions');
+    assert.deepEqual(labels(render({ turn: answerTurn(1) })), ['给个例子', '拷问我'], 'an older completed answer keeps its chips');
+    const older = group(render({ turn: answerTurn(1) }));
+    assert.equal(older.props['data-answer-turn'], '1');
+    assert.equal(older.props['data-answer-message-id'], 'msg-1');
+    assert.equal(labels(render({ turn: answerTurn(2, { status: 'open' }) })).length, 0, 'an open turn has no formal answer yet');
+    assert.equal(labels(render({ turn: answerTurn(2, { closing: null }) })).length, 0, 'a turn without a closing answer has no chips');
+    assert.equal(labels(render({ turn: answerTurn(2, { closing: { finalNode: { seq: 9 }, blocks: [{ kind: 'text', text: '中断 partial' }] } }) })).length, 0, 'an interruption fallback without a durable messageId is not a formal answer');
+    assert.equal(labels(render({ turn: answerTurn(2, { text: '   ' }) })).length, 0, 'whitespace-only answer text has no chips');
+    assert.equal(labels(render({ turn: answerTurn(2, { closing: { finalNode: { messageId: 'm-tool', seq: 9 }, blocks: [{ kind: 'tool' }] } }) })).length, 0, 'non-text assistant blocks are not a formal answer');
+    assert.equal(labels(render({ turn: answerTurn(2, { data: null }) })).length, 0, 'a turn without turn-tail data has no chips');
+    assert.equal(labels(render({ turn: answerTurn(2, { data: { get() { throw new Error('not ready'); } } }) })).length, 0, 'a failing data reader hides chips instead of throwing');
     assert.deepEqual(labels(render({ input: { draft: '继续写' } })), ['给个例子', '拷问我'], 'an ordinary draft keeps suggestions');
     assert.deepEqual(labels(render({ input: { draft: '继续写', draftRev: 9, occurrences: [] } })), ['给个例子', '拷问我'], 'editor updates keep suggestions');
     assert.deepEqual(labels(render({ input: { attachmentIds: ['a1'] } })), ['给个例子', '拷问我'], 'attachments keep suggestions');
     assert.deepEqual(labels(render({ input: { draft: '继续写', phase: 'claimed' } })), ['给个例子', '拷问我'], 'a claimed input keeps suggestions');
-    assert.deepEqual(labels(render({ input: { draft: '继续写', phase: 'submitting' } })), ['给个例子', '拷问我'], 'submitting keeps suggestions until the next turn opens');
-    assert.deepEqual(labels(render({ input: { draft: '继续写', phase: 'sending' } })), ['给个例子', '拷问我'], 'sending keeps suggestions until the next turn opens');
-    assert.equal(labels(render({ useConversation: selector => selector({ views: { get: () => undefined } }) })).length, 0, 'without a chat timeline there is no latest-turn anchor');
+    assert.deepEqual(labels(render({ input: { draft: '继续写', phase: 'submitting' } })), ['给个例子', '拷问我'], 'submitting keeps suggestions');
+    assert.deepEqual(labels(render({ input: { draft: '继续写', phase: 'sending' } })), ['给个例子', '拷问我'], 'sending keeps suggestions');
 
     globalThis.window.__INPUT_STUDIO_FEATURES__ = {
       getSnapshot: () => ({ features: [{ id: 'quickPrompts', enabled: false }], pending: {} }),
@@ -474,93 +545,203 @@ test('quick suggestions stay under the latest closed turn through drafts and pha
   }
 });
 
-test('clicking a quick suggestion with a draft only inserts at the cursor and keeps the chips', async () => {
+test('clicking a chip with a draft or attachments quotes the answer and inserts without sending', async () => {
   const prompts = [{ label: '先说结论', text: '先给结论，再给理由，控制在五行以内。' }];
   globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: prompts }) });
   const studio = browser.createStudio();
   await studio.ensureLoaded('sess-draft');
+  const t = browserT;
   const calls = [];
   const actions = {
-    setDraft(value) { calls.push(['setDraft', value]); },
-    captureInsertion() { return { start: 3, end: 3, draftRev: 4 }; },
+    insertQuote(text, summary) { calls.push(['insertQuote', text, summary]); return true; },
+    captureInsertion() { calls.push(['captureInsertion']); return { start: 3, end: 3, draftRev: 4 }; },
     insertText(text, span) { calls.push(['insertText', text, span.start]); return true; },
+    setDraft(value) { calls.push(['setDraft', value]); },
     submit() { calls.push(['submit']); },
   };
-  const render = input => {
+  const render = (input, turn = answerTurn(1)) => {
     resetHooks();
     const tree = ReactStub.createElement(browser.QuickSuggestions, {
-      studio,
-      t: key => browser.STRINGS[key] || key,
-      sessionId: 'sess-draft',
-      inputActions: actions,
-      turn: { turn: 1, status: 'closed' },
+      studio, t, sessionId: 'sess-draft', inputActions: actions, turn,
       useInput: selector => selector(input),
-      useConversation: selector => selector({ views: { get: () => ({ timeline: { turnOrder: [1] } }) } }),
     });
     const nodes = [];
     walk(tree, node => nodes.push(node));
     return nodes;
   };
-  const labels = nodes => nodes
-    .filter(node => node.type === 'button' && typeof node.props.className === 'string' && node.props.className.includes('pp-suggestion'))
-    .map(node => node.children.filter(child => child !== null && child !== undefined).join(''));
-  const realSetTimeout = globalThis.setTimeout;
-  globalThis.setTimeout = (callback, delay, ...args) => realSetTimeout(callback, delay > 100 ? 0 : delay, ...args);
-  try {
-    const nodes = render({ draft: '我的草稿', phase: 'plain', attachmentIds: [], draftRev: 4 });
-    assert.deepEqual(labels(nodes), ['先说结论'], 'an existing draft keeps the chips visible');
-    const chip = nodes.find(node => node.type === 'button' && node.props.className === 'pp-suggestion');
-    assert.ok(chip);
-    chip.props.onClick();
-    assert.deepEqual(calls, [['insertText', prompts[0].text, 3]], 'the prompt is inserted at the captured cursor');
-    await new Promise(resolve => realSetTimeout(resolve, 5));
-    assert.equal(calls.some(call => call[0] === 'submit'), false, 'a live draft is never submitted');
-    assert.equal(calls.some(call => call[0] === 'setDraft'), false, 'the whole draft is not replaced');
-    const after = render({ draft: '我的' + prompts[0].text + '草稿', phase: 'plain', attachmentIds: [], draftRev: 5 });
-    assert.deepEqual(labels(after), ['先说结论'], 'the chips stay after insertion and the editor update');
-  } finally {
-    globalThis.setTimeout = realSetTimeout;
-  }
+  const chipOf = nodes => nodes.find(node => node.type === 'button' && node.props.className === 'pp-suggestion');
+  const hasConfirm = nodes => nodes.some(node => node.type === 'button' && String(node.props.className).includes('pp-quick-confirm-send'));
+  const draftNodes = render({ draft: '我的草稿', phase: 'plain', attachmentIds: [], draftRev: 4 });
+  chipOf(draftNodes).props.onClick();
+  assert.deepEqual(calls.map(call => call[0]), ['insertQuote', 'captureInsertion', 'insertText'], 'a draft path quotes and inserts at the captured cursor');
+  assert.equal(calls[0][1], '第 1 轮原回答');
+  assert.equal(calls[0][2].title, '第 1 轮回答');
+  assert.deepEqual(calls[2], ['insertText', prompts[0].text, 3]);
+  assert.equal(hasConfirm(draftNodes), false, 'a draft path never arms a send');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(calls.some(call => call[0] === 'submit'), false, 'a live draft is never submitted');
+  assert.equal(calls.some(call => call[0] === 'setDraft'), false, 'the whole draft is not replaced');
+
+  calls.length = 0;
+  const attachmentNodes = render({ draft: '', phase: 'plain', attachmentIds: ['a1'] });
+  chipOf(attachmentNodes).props.onClick();
+  assert.deepEqual(calls.map(call => call[0]), ['insertQuote', 'captureInsertion', 'insertText'], 'attachments take the insert-only path too');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(calls.some(call => call[0] === 'submit'), false);
+  assert.equal(hasConfirm(attachmentNodes), false);
+
+  calls.length = 0;
+  const busyNodes = render({ draft: '', phase: 'sending', attachmentIds: [] });
+  chipOf(busyNodes).props.onClick();
+  assert.deepEqual(calls, [], 'a non-plain composer refuses the click before editing');
+  assert.equal(hasConfirm(busyNodes), false);
 });
 
-test('clicking a quick suggestion fills and submits the empty composer, then collapses once the next turn opens', async () => {
+test('an empty idle draft arms inline confirmation, then quotes, inserts and submits once', async () => {
   const prompts = [{ label: '先说结论', text: '先给结论，再给理由，控制在五行以内。' }];
   globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: prompts }) });
   const studio = browser.createStudio();
   await studio.ensureLoaded('sess-send');
-  const replaced = [];
-  const submitted = [];
-  const actions = { setDraft(value) { replaced.push(value); }, submit() { submitted.push(true); } };
-  const render = (input, turn) => {
-    resetHooks();
+  const t = browserT;
+  const calls = [];
+  const actions = {
+    insertQuote(text, summary) { calls.push(['insertQuote', text, summary]); return true; },
+    captureInsertion() { calls.push(['captureInsertion']); return { start: 0, end: 0, draftRev: 1 }; },
+    insertText(text, span) { calls.push(['insertText', text, span.start]); return true; },
+    setDraft(value) { calls.push(['setDraft', value]); },
+    submit() { calls.push(['submit']); },
+  };
+  const idle = { draft: '', phase: 'plain', attachmentIds: [] };
+  const turn = answerTurn(1);
+  resetHooks();
+  const mount = (input = idle, answer = turn) => {
+    hooks.index = 0;
     const tree = ReactStub.createElement(browser.QuickSuggestions, {
-      studio,
-      t: key => browser.STRINGS[key] || key,
-      sessionId: 'sess-send',
-      inputActions: actions,
-      turn,
+      studio, t, sessionId: 'sess-send', inputActions: actions, turn: answer,
       useInput: selector => selector(input),
-      useConversation: selector => selector({ views: { get: () => ({ timeline: { turnOrder: turn.turn === 1 ? [1] : [1, 2] } }) } }),
     });
     const nodes = [];
     walk(tree, node => nodes.push(node));
     return nodes;
   };
-  const labels = nodes => nodes
-    .filter(node => node.type === 'button' && typeof node.props.className === 'string' && node.props.className.includes('pp-suggestion'))
-    .map(node => node.children.filter(child => child !== null && child !== undefined).join(''));
-  const closed = { turn: 1, status: 'closed' };
-  const nodes = render({ draft: '', phase: 'plain', attachmentIds: [] }, closed);
-  const chip = nodes.find(node => node.type === 'button' && node.props.className === 'pp-suggestion');
-  assert.ok(chip);
-  chip.props.onClick();
-  assert.deepEqual(replaced, ['先给结论，再给理由，控制在五行以内。']);
-  assert.deepEqual(labels(render({ draft: '先给结论，再给理由，控制在五行以内。', phase: 'plain', attachmentIds: [] }, closed)), ['先说结论'], 'the written draft keeps the chips after submit');
+  const chipOf = nodes => nodes.find(node => node.type === 'button' && node.props.className === 'pp-suggestion');
+  const sendOf = nodes => nodes.find(node => node.type === 'button' && node.props.className === 'pp-quick-confirm-send');
+  const first = mount();
+  assert.ok(chipOf(first));
+  chipOf(first).props.onClick();
+  assert.deepEqual(calls, [], 'the first click on an empty draft only arms a confirmation');
+  const armed = mount();
+  assert.ok(sendOf(armed), 'the inline confirmation row renders');
+  assert.ok(armed.some(node => node.type === 'span' && node.props.className === 'pp-quick-confirm-text' && node.children.join('') === '引用第 1 轮回答并发送「先说结论」？'));
+  const send = sendOf(armed);
+  send.props.onClick();
+  send.props.onClick();
+  assert.deepEqual(calls.map(call => call[0]), ['insertQuote', 'captureInsertion', 'insertText'], 'confirm quotes and inserts before the submit tick');
+  assert.equal(calls[0][1], '第 1 轮原回答');
+  assert.equal(calls[2][1], prompts[0].text);
   await new Promise(resolve => setTimeout(resolve, 5));
-  assert.equal(submitted.length, 1);
-  assert.deepEqual(labels(render({ draft: '先给结论，再给理由，控制在五行以内。', phase: 'sending', attachmentIds: [] }, closed)), ['先说结论'], 'the chips wait for the next turn instead of vanishing on phase change');
-  assert.equal(labels(render({ draft: '', phase: 'plain', attachmentIds: [] }, { turn: 2, status: 'open' })).length, 0, 'the new open turn replaces the closed tail');
-  assert.deepEqual(labels(render({ draft: '', phase: 'plain', attachmentIds: [] }, { turn: 2, status: 'closed' })), ['先说结论'], 'the chips return under the next completed answer');
+  assert.deepEqual(calls.map(call => call[0]), ['insertQuote', 'captureInsertion', 'insertText', 'submit'], 'a duplicated confirm event still submits exactly once');
+  assert.equal(calls.some(call => call[0] === 'setDraft'), false);
+  const after = mount();
+  assert.equal(sendOf(after), undefined, 'the confirmation closes after sending');
+  assert.ok(chipOf(after), 'the completed answer keeps its chips after sending');
+  assert.ok(chipOf(mount(idle, answerTurn(2))), 'another completed answer renders its own chips');
+});
+
+test('confirmation rechecks draft, phase and draftRev; cancel and failed writes never submit', async () => {
+  const prompts = [{ label: '给个例子', text: '给一个具体例子，说明它怎么用。' }];
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: prompts }) });
+  const studio = browser.createStudio();
+  await studio.ensureLoaded('sess-race');
+  const t = browserT;
+  const idle = { draft: '', phase: 'plain', attachmentIds: [] };
+  const turn = answerTurn(1);
+  const makeMount = actions => {
+    const mount = (input = idle) => {
+      hooks.index = 0;
+      const tree = ReactStub.createElement(browser.QuickSuggestions, {
+        studio, t, sessionId: 'sess-race', inputActions: actions, turn,
+        useInput: selector => selector(input),
+      });
+      const nodes = [];
+      walk(tree, node => nodes.push(node));
+      return nodes;
+    };
+    return mount;
+  };
+  const chipOf = nodes => nodes.find(node => node.type === 'button' && node.props.className === 'pp-suggestion');
+  const sendOf = nodes => nodes.find(node => node.type === 'button' && node.props.className === 'pp-quick-confirm-send');
+  const cancelOf = nodes => nodes.find(node => node.type === 'button' && node.props.className === 'pp-quick-confirm-cancel');
+
+  const calls = [];
+  const actions = {
+    insertQuote(text) { calls.push(['insertQuote', text]); return true; },
+    captureInsertion() { calls.push(['captureInsertion']); return { draftRev: 2 }; },
+    insertText(text, span) { calls.push(['insertText', text, span.draftRev]); return true; },
+    setDraft(value) { calls.push(['setDraft', value]); },
+    submit() { calls.push(['submit']); },
+  };
+  resetHooks();
+  let mount = makeMount(actions);
+  mount();
+  chipOf(mount()).props.onClick();
+  const staleSend = sendOf(mount());
+  assert.ok(staleSend);
+  mount({ draft: '刚输入的字', phase: 'plain', attachmentIds: [] });
+  assert.equal(sendOf(mount({ draft: '刚输入的字', phase: 'plain', attachmentIds: [] })), undefined, 'a changed draft hides the confirmation');
+  staleSend.props.onClick();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(calls.some(call => call[0] === 'submit'), false, 'a stale confirm must never send after the user typed');
+  assert.equal(calls[0][0], 'insertQuote');
+  assert.equal(calls.some(call => call[0] === 'setDraft'), false);
+
+  calls.length = 0;
+  resetHooks();
+  mount = makeMount(actions);
+  mount();
+  chipOf(mount()).props.onClick();
+  const cancel = cancelOf(mount());
+  assert.ok(cancel);
+  cancel.props.onClick();
+  assert.deepEqual(calls, [], 'cancel writes nothing');
+  assert.equal(sendOf(mount()), undefined, 'cancel clears the armed confirmation');
+
+  calls.length = 0;
+  resetHooks();
+  const failing = {
+    insertQuote(text) { calls.push(['insertQuote', text]); return true; },
+    captureInsertion() { calls.push(['captureInsertion']); return { draftRev: 3 }; },
+    insertText() { calls.push(['insertText']); return false; },
+    setDraft(value) { calls.push(['setDraft', value]); },
+    submit() { calls.push(['submit']); },
+  };
+  mount = makeMount(failing);
+  mount();
+  chipOf(mount()).props.onClick();
+  sendOf(mount()).props.onClick();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(calls.map(call => call[0]), ['insertQuote', 'captureInsertion', 'insertText', 'setDraft'], 'a failed prompt insert restores the empty baseline');
+  assert.deepEqual(calls[3], ['setDraft', '']);
+  assert.equal(calls.some(call => call[0] === 'submit'), false);
+  assert.ok(mount().some(node => node.type === 'div' && node.props.className.includes('pp-toast') && node.children.join('') === t('quickFailed')));
+
+  calls.length = 0;
+  resetHooks();
+  const noQuote = {
+    insertQuote(text) { calls.push(['insertQuote', text]); return false; },
+    captureInsertion() { calls.push(['captureInsertion']); return { draftRev: 1 }; },
+    insertText() { calls.push(['insertText']); return true; },
+    setDraft(value) { calls.push(['setDraft', value]); },
+    submit() { calls.push(['submit']); },
+  };
+  mount = makeMount(noQuote);
+  mount();
+  chipOf(mount()).props.onClick();
+  sendOf(mount()).props.onClick();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(calls.map(call => call[0]), ['insertQuote'], 'a failed quote writes nothing else');
+  assert.equal(calls.some(call => call[0] === 'submit'), false);
+  assert.ok(mount().some(node => node.type === 'div' && node.props.className.includes('pp-toast') && node.children.join('') === t('quickQuoteFailed')));
 });
 
 test('a status refresh keeps the last valid quick prompts except for valid arrays, which replace or clear them', async () => {
@@ -574,12 +755,11 @@ test('a status refresh keeps the last valid quick prompts except for valid array
     resetHooks();
     const tree = ReactStub.createElement(browser.QuickSuggestions, {
       studio,
-      t: key => browser.STRINGS[key] || key,
+      t: browserT,
       sessionId: 'sess-refresh',
       inputActions: { setDraft() {}, submit() {} },
-      turn: { turn: 1, status: 'closed' },
+      turn: answerTurn(1),
       useInput: selector => selector({ draft: '', phase: 'plain', attachmentIds: [] }),
-      useConversation: selector => selector({ views: { get: () => ({ timeline: { turnOrder: [1] } }) } }),
     });
     const nodes = [];
     walk(tree, node => nodes.push(node));
@@ -666,12 +846,11 @@ test('quick prompts are scoped to the loaded session and never reuse another ses
     resetHooks();
     const tree = ReactStub.createElement(browser.QuickSuggestions, {
       studio,
-      t: key => browser.STRINGS[key] || key,
+      t: browserT,
       sessionId,
       inputActions: { setDraft() {}, submit() {} },
-      turn: { turn: 1, status: 'closed' },
+      turn: answerTurn(1),
       useInput: selector => selector({ draft: '', phase: 'plain', attachmentIds: [] }),
-      useConversation: selector => selector({ views: { get: () => ({ timeline: { turnOrder: [1] } }) } }),
     });
     const nodes = [];
     walk(tree, node => nodes.push(node));
@@ -721,12 +900,11 @@ test('quick prompts survive an unrelated background status load and later replac
     hooks.index = 0;
     const tree = ReactStub.createElement(browser.QuickSuggestions, {
       studio,
-      t: key => browser.STRINGS[key] || key,
+      t: browserT,
       sessionId: 'sess-keep',
       inputActions: { setDraft() {}, submit() {} },
-      turn: { turn: 1, status: 'closed' },
+      turn: answerTurn(1),
       useInput: selector => selector({ draft: '正在输入', phase: 'plain', attachmentIds: [] }),
-      useConversation: selector => selector({ views: { get: () => ({ timeline: { turnOrder: [1] } }) } }),
     });
     const nodes = [];
     walk(tree, node => nodes.push(node));
@@ -748,14 +926,14 @@ test('quick prompts survive an unrelated background status load and later replac
   assert.deepEqual(labels(), [], 'a valid empty list still clears the chips');
 });
 
-test('composer actions render only optimize and voice on the right, and keep disabled controls readable', async () => {
+test('composer actions render only optimize on the right, and keep disabled controls readable', async () => {
   globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus() });
   const studio = browser.createStudio();
   await studio.ensureLoaded();
   resetHooks();
   const tree = ReactStub.createElement(browser.ComposerActions, {
     studio,
-    t: key => browser.STRINGS[key] || key,
+    t: browserT,
     useInput: selector => selector({ draft: '' }),
     inputActions: {},
     sessionId: 'sess-actions',
@@ -765,9 +943,9 @@ test('composer actions render only optimize and voice on the right, and keep dis
   const actions = nodes.find(node => node.type === 'span' && node.props.className === 'pp-composer-actions');
   assert.ok(actions);
   const buttons = nodes.filter(node => node.type === 'button');
-  assert.equal(buttons.length, 2);
+  assert.equal(buttons.length, 1, 'voice and its recording controls are no longer rendered');
   assert.ok(buttons.some(node => String(node.props['aria-label']).startsWith('优化输入')));
-  assert.equal(buttons.some(node => String(node.props['aria-label']).startsWith('语音输入')), true);
+  assert.equal(buttons.some(node => String(node.props['aria-label']).startsWith('语音输入')), false);
   assert.equal(nodes.some(node => node.props.role === 'menu' || node.props['aria-haspopup'] === 'menu'), false, 'no quick prompt dropdown remains in the toolbar');
   assert.ok(browser.CSS.includes('.pp-composer-actions'));
   assert.ok(browser.CSS.includes('.pp-suggestion'));

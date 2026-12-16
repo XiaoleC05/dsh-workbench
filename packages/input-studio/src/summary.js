@@ -3,16 +3,14 @@
 
 const KINDS = Object.freeze({
   optimize: 'optimize',
-  'voice.process': 'voice',
-  'model.download': 'modelPrepare',
 })
 
 /**
  * Simple counters fed by the host's observe callback.
- * @returns {{record: (event: unknown) => void, snapshot: () => {optimize: number, voice: number, modelPrepare: number, total: number, lastKind: string, lastAt: number|null}, reset: () => void}}
+ * @returns {{record: (event: unknown) => void, snapshot: () => {optimize: number, total: number, lastKind: string, lastAt: number|null}, reset: () => void}}
  */
 export function createCallCounters() {
-  const counts = { optimize: 0, voice: 0, modelPrepare: 0, total: 0 }
+  const counts = { optimize: 0, total: 0 }
   let lastKind = ''
   let lastAt = null
   return {
@@ -30,8 +28,6 @@ export function createCallCounters() {
     },
     reset() {
       counts.optimize = 0
-      counts.voice = 0
-      counts.modelPrepare = 0
       counts.total = 0
       lastKind = ''
       lastAt = null

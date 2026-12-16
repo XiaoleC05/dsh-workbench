@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Input studio",
-    "description": "Local offline voice input, transcript polish, prompt optimization and quick prompts in the composer. Installs independently and reuses the existing local ASR model cache.",
+    "description": "Prompt optimization and quick prompts on every completed answer. Offline voice is retired; its source and local model cache are preserved.",
     "detail": "docs/DETAIL.md"
   }
 }

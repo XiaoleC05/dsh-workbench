@@ -4,14 +4,11 @@
   "author": "XiaoleC05",
   "license": "MIT",
   "type": "module",
-  "description": "输入增强：本地离线语音识别、转写润色、提示词优化与快捷提问，独立于对话助手安装。",
+  "description": "输入增强：提示词优化与每条已完成回答的快捷提问；离线语音已下线，源码与模型缓存保留。",
   "keywords": [
     "dsh-plugin",
     "deepseek-harness",
     "dsh",
-    "voice-input",
-    "offline-asr",
-    "sensevoice",
     "prompt-optimize",
     "quick-prompts"
   ],

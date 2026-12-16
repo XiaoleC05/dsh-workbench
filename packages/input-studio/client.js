@@ -175,9 +175,8 @@ window.__ModuleLoader__.load({
     const API_BASE = '/pro-prompt';
     const STYLE_ID = PLUGIN_ID + '/client.css';
     const VERSION = '0.1.0';
-    const NAV_VIEWS = ['overview', 'voice', 'optimize', 'quickPrompts'];
+    const NAV_VIEWS = ['overview', 'optimize', 'quickPrompts'];
     const FEATURE_KEYS = {
-      voice: ['featureVoice', 'featureVoiceDesc'],
       optimize: ['featureOptimize', 'featureOptimizeDesc'],
       quickPrompts: ['featureQuickPrompts', 'featureQuickPromptsDesc'],
     };
@@ -225,9 +224,9 @@ window.__ModuleLoader__.load({
     const STRINGS = {
       "tabTitle": "增强",
       "tabGuideTitle": "输入增强",
-      "tabGuideDesc": "本地离线语音输入与提示词优化",
+      "tabGuideDesc": "提示词优化与每条回答下的快捷提问",
       "panelTitle": "输入增强",
-      "panelSubtitle": "本地离线语音与提示词优化",
+      "panelSubtitle": "提示词优化与快捷提问",
       "refresh": "刷新",
       "retry": "重试",
       "cancel": "取消",
@@ -237,7 +236,7 @@ window.__ModuleLoader__.load({
       "statusModelMissing": "本地识别模型未准备",
       "statusError": "服务状态不可用",
       "sectionMode": "优化模式",
-      "sectionModeDesc": "两种模式同时作用于提示词优化和语音润色；选择后立即生效。",
+      "sectionModeDesc": "两种模式作用于提示词优化；选择后立即生效。",
       "defaultMode": "默认模式",
       "defaultModeValue": "默认模式：{mode}",
       "setDefault": "将当前模式设为默认",
@@ -297,11 +296,20 @@ window.__ModuleLoader__.load({
       "modelReady": "可用",
       "modelMissing": "不可用",
       "constraintsSummary": "查看 {n} 条约束",
-      "privacy": "提示词不存储；语音不保存音频或识别历史。",
+      "privacy": "提示词不存储。",
       "version": "版本 {v}",
       "quickSuggestions": "快捷追问",
-      "quickInserted": "输入框已有内容，快捷追问已插入光标处",
+      "quickConfirmLabel": "引用第 {turn} 轮回答并发送「{label}」？",
+      "quickConfirmSend": "引用并发送",
+      "quickConfirmCancel": "取消",
+      "quickQuotedInserted": "已引用原回答并把快捷追问插入光标处，请确认后发送",
+      "quickInserted": "已插入快捷追问，请确认后发送",
+      "quickQuoteFailed": "无法引用原回答，快捷追问未发送",
+      "quickWriteFailed": "未能写入快捷追问，未发送",
+      "quickBusy": "输入框正在处理中，请稍后再试",
       "quickFailed": "快捷追问发送失败，请手动输入",
+      "quickQuoteLabel": "原回答",
+      "quickQuoteTitle": "第 {turn} 轮回答",
       "composerOptimizeTitle": "优化输入（{mode}）",
       "composerOptimizeModel": "优化输入（{mode} · {model}）",
       "composerOptimizeCancel": "正在优化，点击取消（{seconds}s）",
@@ -353,12 +361,12 @@ window.__ModuleLoader__.load({
       "featureOptimize": "提示词优化",
       "featureOptimizeDesc": "输入框右侧 ✦ 按钮：用当前对话模型优化并替换输入。",
       "featureQuickPrompts": "快捷提问",
-      "featureQuickPromptsDesc": "最新回答下方的问题胶囊：输入框为空时点击直接发送，已有草稿时插入光标处。",
+      "featureQuickPromptsDesc": "每条已完成回答下方的问题胶囊：空草稿先确认再引用原回答发送，已有草稿时只插入光标处。",
       "featureLocked": "已在配置中关闭",
       "featureSaveFailed": "功能开关保存失败",
       "featurePending": "保存中…",
       "sectionQuickPrompts": "快捷提问",
-      "quickPromptsDesc": "最新回答下方显示的问题胶囊；点击后空草稿会直接发送，已有草稿则插入光标处。仅最新一轮回答结束后显示。",
+      "quickPromptsDesc": "每条已完成回答下方显示的问题胶囊；点击会把原回答作为引用插入。空草稿需再确认后发送；已有草稿或附件时只插入，不自动发送。",
       "quickPromptsEmpty": "当前没有可用的快捷提问。",
       "quickPromptsConfigHint": "快捷提问来自 input-studio 配置里的 proPrompt.quickPrompts（最多 6 条）。",
       "quickPromptsCount": "共 {n} 条"
@@ -1140,29 +1148,131 @@ window.__ModuleLoader__.load({
       return true;
     }
 
-    /**
-     * Send one preset prompt from the composer.
-     *
-     * An empty draft is replaced and submitted; a non-empty draft is left alone
-     * (never sent by accident) and the prompt is inserted at the cursor.
-     * @returns {'sent'|'inserted'|'failed'}
-     */
-    function sendQuickPrompt(inputActions, currentDraft, text) {
-      const prompt = typeof text === 'string' ? text.trim() : '';
-      if (prompt === '') return 'failed';
-      if (inputActions === undefined || inputActions === null) return 'failed';
-      const draft = typeof currentDraft === 'string' ? currentDraft : '';
-      const canReplaceAndSend = draft.trim() === ''
-        && typeof inputActions.setDraft === 'function'
-        && typeof inputActions.submit === 'function';
-      if (canReplaceAndSend) {
-        inputActions.setDraft(prompt);
-        setTimeout(function () {
-          try { inputActions.submit(); } catch { /* submission phases may refuse */ }
-        }, 0);
-        return 'sent';
+    const QUICK_ANSWER_TEXT_LIMIT = 2000;
+    const QUICK_INPUT_IDLE = 'pec';
+
+    /** Concatenate the visible assistant text blocks (matches the host's assistantText). */
+    function assistantAnswerText(blocks) {
+      if (!Array.isArray(blocks)) return '';
+      let text = '';
+      for (const block of blocks) {
+        if (block !== null && typeof block === 'object' && block.kind === 'text' && typeof block.text === 'string') text += block.text;
       }
-      return applyComposerText(inputActions, draft, prompt, 'insert') ? 'inserted' : 'failed';
+      return text;
+    }
+
+    /**
+     * Durable closing formal answer of one completed Turn, or null.
+     * Reads the Chat-owned turn-tail data from the TurnLocation passed to the slot.
+     */
+    function formalAnswerOfTurn(turn) {
+      try {
+        if (turn === null || typeof turn !== 'object' || turn.status !== 'closed') return null;
+        if (turn.data === null || typeof turn.data !== 'object' || typeof turn.data.get !== 'function') return null;
+        const tail = turn.data.get('turn-tail');
+        const closing = tail !== null && typeof tail === 'object' ? tail.closing : null;
+        if (closing === null || typeof closing !== 'object') return null;
+        const finalNode = closing.finalNode;
+        const messageId = finalNode !== null && typeof finalNode === 'object' && typeof finalNode.messageId === 'string' ? finalNode.messageId : '';
+        if (messageId === '') return null;
+        const text = assistantAnswerText(closing.blocks).trim();
+        if (text === '') return null;
+        const turnValue = typeof turn.turn === 'number' ? turn.turn
+          : tail !== null && typeof tail === 'object' && typeof tail.turn === 'number' ? tail.turn : 0;
+        const seq = finalNode !== null && typeof finalNode === 'object' && typeof finalNode.seq === 'number' ? finalNode.seq
+          : tail !== null && typeof tail === 'object' && typeof tail.seq === 'number' ? tail.seq : 0;
+        return { turn: turnValue, messageId: messageId, seq: seq, text: text };
+      } catch {
+        return null;
+      }
+    }
+
+    /** Primitive selector value for the composer state a quick prompt cares about. */
+    function quickInputStatus(snapshot) {
+      const plain = snapshot === null || typeof snapshot !== 'object' || snapshot.phase === undefined || snapshot.phase === 'plain';
+      const draft = snapshot !== null && typeof snapshot === 'object' && typeof snapshot.draft === 'string' ? snapshot.draft : '';
+      const attachments = snapshot !== null && typeof snapshot === 'object' && Array.isArray(snapshot.attachmentIds) ? snapshot.attachmentIds.length : 0;
+      return (plain ? 'p' : 'b') + (draft.trim() === '' ? 'e' : 'd') + (attachments === 0 ? 'c' : 'a');
+    }
+
+    function decodeQuickInputStatus(status) {
+      const value = typeof status === 'string' && status.length === 3 ? status : QUICK_INPUT_IDLE;
+      return {
+        plain: value[0] === 'p',
+        empty: value[1] === 'e',
+        attachmentsEmpty: value[2] === 'c',
+        idle: value === QUICK_INPUT_IDLE,
+      };
+    }
+
+    function quickQuoteText(answer) {
+      const text = typeof answer.text === 'string' ? answer.text.replace(/\r\n?/g, '\n').trim() : '';
+      if (text.length <= QUICK_ANSWER_TEXT_LIMIT) return text;
+      return text.slice(0, QUICK_ANSWER_TEXT_LIMIT).replace(/\s+$/u, '') + '…';
+    }
+
+    function quickQuoteSummary(answer, t) {
+      const localize = typeof t === 'function' ? t : function (key, params) {
+        const fallback = { quickQuoteLabel: '原回答', quickQuoteTitle: '第 {turn} 轮回答' };
+        let text = fallback[key] || key;
+        if (params !== null && typeof params === 'object') text = text.replace(/\{(\w+)\}/g, function (m, k) { return params[k] !== undefined ? String(params[k]) : m; });
+        return text;
+      };
+      const compact = answer.text.replace(/\s+/g, ' ').trim();
+      const body = compact.length > 40 ? compact.slice(0, 40) + '…' : compact;
+      return { label: localize('quickQuoteLabel'), title: localize('quickQuoteTitle', { turn: answer.turn }), detail: answer.messageId, body: body };
+    }
+
+    /**
+     * Insert the original answer as a native quote followed by the prompt at the cursor.
+     * Never sends and never replaces a draft.
+     * @returns {'inserted'|'quote-failed'|'text-failed'|'failed'}
+     */
+    function insertQuickPrompt(inputActions, answer, text, t) {
+      const prompt = typeof text === 'string' ? text.trim() : '';
+      if (prompt === '' || answer === null || typeof answer !== 'object') return 'failed';
+      if (inputActions === null || typeof inputActions !== 'object') return 'failed';
+      if (typeof inputActions.insertQuote !== 'function' || typeof inputActions.captureInsertion !== 'function' || typeof inputActions.insertText !== 'function') return 'quote-failed';
+      const quote = quickQuoteText(answer);
+      if (quote === '') return 'quote-failed';
+      try {
+        if (!inputActions.insertQuote(quote, quickQuoteSummary(answer, t))) return 'quote-failed';
+      } catch {
+        return 'quote-failed';
+      }
+      let span;
+      try {
+        span = inputActions.captureInsertion();
+      } catch {
+        return 'text-failed';
+      }
+      try {
+        if (inputActions.insertText(prompt, span) !== true) return 'text-failed';
+      } catch {
+        return 'text-failed';
+      }
+      return 'inserted';
+    }
+
+    /**
+     * Empty-draft path only: quote the answer, insert the question, then submit once.
+     * The caller must have confirmed an idle composer; a text failure restores the empty draft.
+     * @returns {'sent'|'quote-failed'|'failed'}
+     */
+    function sendQuickPrompt(inputActions, answer, text, t) {
+      const prompt = typeof text === 'string' ? text.trim() : '';
+      if (prompt === '' || inputActions === null || typeof inputActions !== 'object' || typeof inputActions.submit !== 'function') return 'failed';
+      const outcome = insertQuickPrompt(inputActions, answer, prompt, t);
+      if (outcome === 'quote-failed') return 'quote-failed';
+      if (outcome === 'text-failed') {
+        try { if (typeof inputActions.setDraft === 'function') inputActions.setDraft(''); } catch { /* editor may be busy */ }
+        return 'failed';
+      }
+      if (outcome !== 'inserted') return 'failed';
+      setTimeout(function () {
+        try { inputActions.submit(); } catch { /* submission phases may refuse */ }
+      }, 0);
+      return 'sent';
     }
     // ------------------------------------------------------------------
     // composer hooks
@@ -1460,7 +1570,6 @@ window.__ModuleLoader__.load({
       const features = featureStore();
       React.useSyncExternalStore(features.subscribe, features.getSnapshot);
       const showOptimize = features.isEnabled('optimize');
-      const showVoice = features.isEnabled('voice');
       const draft = typeof useInput === 'function'
         ? useInput(function (snapshot) { return snapshot.draft; })
         : '';
@@ -1473,29 +1582,6 @@ window.__ModuleLoader__.load({
       // The model an optimize call would use belongs to this conversation.
       React.useEffect(function () { studio.ensureLoaded(sessionId); }, [studio, sessionId]);
       const optimize = useOptimizeController({ studio, t, flash, inputActions, draftRef, sessionId });
-      const voice = useVoiceController({ studio, t, flash, inputActions, draftRef, sessionId });
-
-      React.useEffect(function () {
-        if (voice.phase !== 'recording') return undefined;
-        const onKey = function (event) {
-          if (event.key !== 'Escape') return;
-          event.preventDefault();
-          voice.cancel();
-        };
-        document.addEventListener('keydown', onKey);
-        return function () { document.removeEventListener('keydown', onKey); };
-      }, [voice.phase, voice.cancel]);
-
-      const recording = voice.phase === 'recording';
-      const voiceBusy = voice.phase === 'requesting' || voice.phase === 'processing';
-      const modelMissing = state.status === 'ready' && state.server.asrReady !== true;
-      const voiceTitle = modelMissing
-        ? t('composerModelMissing')
-        : recording
-          ? t('composerVoiceStop')
-          : voiceBusy
-            ? (voice.phase === 'requesting' ? t('requesting') : t('processing'))
-            : t('composerVoice');
       const model = state.server !== null && typeof state.server === 'object' && state.server.model !== null && typeof state.server.model === 'object'
         ? state.server.model
         : null;
@@ -1508,10 +1594,10 @@ window.__ModuleLoader__.load({
             ? t('composerOptimizeModel', { mode: modeName(state.mode), model: modelName })
             : t('composerOptimizeTitle', { mode: modeName(state.mode) });
 
-      if (!showOptimize && !showVoice) return null;
+      if (!showOptimize) return null;
       const prevent = function (event) { event.preventDefault(); };
       return h('span', { className: 'pp-composer-actions' },
-        showOptimize ? h('button', {
+        h('button', {
           type: 'button',
           className: clsx('pp-composer-btn', optimize.busy ? 'pp-composer-btn-busy' : ''),
           'aria-label': optimizeTitle,
@@ -1520,40 +1606,7 @@ window.__ModuleLoader__.load({
           // A running rewrite stays clickable: the second click cancels it.
           onMouseDown: prevent,
           onClick: optimize.busy ? optimize.cancel : optimize.run,
-        }, optimize.busy ? h(Spinner, { small: true }) : h(SparklesIcon, { size: 16 })) : null,
-        showVoice ? h('button', {
-          type: 'button',
-          className: clsx('pp-composer-btn', recording ? 'pp-composer-btn-recording' : ''),
-          'aria-label': voiceTitle,
-          title: voiceTitle,
-          'aria-pressed': recording,
-          'aria-busy': voiceBusy,
-          disabled: voiceBusy,
-          onMouseDown: prevent,
-          onClick: voice.toggle,
-        },
-          voiceBusy
-            ? h(Spinner, { small: true })
-            : recording
-              ? h(StopIcon, { size: 16 })
-              : h(MicIcon, { size: 16 }),
-        ) : null,
-        showVoice && recording
-          ? h('span', { className: 'pp-rec-label', role: 'status', 'aria-live': 'polite' },
-            h('span', { className: 'pp-rec-dot' }),
-            formatElapsed(voice.elapsed),
-          )
-          : null,
-        showVoice && voiceBusy
-          ? h('span', { className: 'pp-voice-status', role: 'status' },
-            voice.phase === 'requesting' ? t('requestingShort') : t('processingShort'),
-            h('button', {
-              type: 'button',
-              className: 'pp-linkbtn',
-              onClick: voice.cancel,
-            }, t('cancel')),
-          )
-          : null,
+        }, optimize.busy ? h(Spinner, { small: true }) : h(SparklesIcon, { size: 16 })),
         notice !== null
           ? h('div', {
             className: clsx('pp-toast', notice.kind === 'error' ? 'pp-toast-error' : ''),
@@ -1569,7 +1622,6 @@ window.__ModuleLoader__.load({
       const studio = props.studio;
       const t = typeof props.t === 'function' ? props.t : function (key) { return key; };
       const useInput = props.useInput;
-      const useConversation = props.useConversation;
       const inputActions = props.inputActions;
       const sessionId = typeof props.sessionId === 'string' ? props.sessionId : '';
       const turn = props.turn !== null && typeof props.turn === 'object' ? props.turn : null;
@@ -1577,41 +1629,102 @@ window.__ModuleLoader__.load({
       const features = featureStore();
       React.useSyncExternalStore(features.subscribe, features.getSnapshot);
       const showQuick = features.isEnabled('quickPrompts');
-      const draft = typeof useInput === 'function'
-        ? useInput(function (snapshot) { return snapshot !== null && snapshot !== undefined && typeof snapshot.draft === 'string' ? snapshot.draft : ''; })
-        : '';
-      const latestTurn = typeof useConversation === 'function'
-        ? useConversation(function (snapshot) {
-          const chat = snapshot !== null && snapshot !== undefined && snapshot.views !== undefined && typeof snapshot.views.get === 'function'
-            ? snapshot.views.get('chat')
-            : null;
-          const order = chat !== null && chat !== undefined && chat.timeline !== undefined ? chat.timeline.turnOrder : null;
-          return Array.isArray(order) && order.length > 0 ? order[order.length - 1] : null;
-        })
-        : null;
+      // Select only the primitive gate so a long history does not re-render on every keystroke.
+      const inputStatus = typeof useInput === 'function'
+        ? useInput(function (snapshot) { return quickInputStatus(snapshot); })
+        : QUICK_INPUT_IDLE;
+      const gate = decodeQuickInputStatus(inputStatus);
+      const gateRef = React.useRef(gate);
+      gateRef.current = gate;
       const feedback = useComposerNotice();
+      const [confirming, setConfirming] = React.useState(null);
+      const confirmLockRef = React.useRef(null);
 
       // 等后台全局加载结束后补读本会话，避免首屏一直空。
       React.useEffect(function () {
         if (state.status !== 'error') studio.ensureLoaded(sessionId);
       }, [studio, sessionId, state.status, state.quickPromptsFor]);
+      React.useEffect(function () {
+        setConfirming(null);
+        confirmLockRef.current = null;
+      }, [inputStatus, sessionId]);
+
       const loadedPrompts = state.quickPromptsFor === sessionId && state.server !== null && typeof state.server === 'object'
         ? readQuickPrompts(state.server.quickPrompts)
         : null;
       const promptCache = React.useRef({ sessionId: '', prompts: [] });
       if (loadedPrompts !== null) promptCache.current = { sessionId: sessionId, prompts: loadedPrompts };
       const quickPrompts = promptCache.current.sessionId === sessionId ? promptCache.current.prompts : [];
-      const isLatestClosedTurn = turn !== null && turn.status === 'closed'
-        && latestTurn !== null && latestTurn !== undefined && Number(turn.turn) === Number(latestTurn);
-      if (!showQuick || quickPrompts.length === 0 || !isLatestClosedTurn) return null;
+      const answer = formalAnswerOfTurn(turn);
+      if (!showQuick || quickPrompts.length === 0 || answer === null) return null;
+      const effective = gate.idle && confirming !== null && quickPrompts[confirming] !== undefined ? confirming : null;
       const prevent = function (event) { event.preventDefault(); };
-      const send = function (text) {
-        const outcome = sendQuickPrompt(inputActions, draft, text);
-        if (outcome === 'failed') feedback.flash(t('quickFailed'), 'error');
-        else if (outcome === 'inserted') feedback.flash(t('quickInserted'), 'info');
+      const insertOnly = function (entry) {
+        const outcome = insertQuickPrompt(inputActions, answer, entry.text, t);
+        if (outcome === 'inserted') {
+          feedback.flash(t('quickQuotedInserted'), 'info');
+          return;
+        }
+        // A host without quote insertion may still accept the question at the cursor;
+        // never replace the draft from this path.
+        const cursorOnly = outcome === 'quote-failed'
+          && inputActions !== null && typeof inputActions === 'object'
+          && typeof inputActions.captureInsertion === 'function' && typeof inputActions.insertText === 'function'
+          && applyComposerText(inputActions, '', entry.text, 'insert');
+        if (cursorOnly) feedback.flash(t('quickInserted'), 'info');
+        else feedback.flash(t(outcome === 'text-failed' ? 'quickWriteFailed' : 'quickFailed'), 'error');
       };
+      const pick = function (index) {
+        const entry = quickPrompts[index];
+        if (entry === undefined) return;
+        confirmLockRef.current = null;
+        const current = gateRef.current;
+        if (!current.plain) {
+          setConfirming(null);
+          feedback.flash(t('quickBusy'), 'error');
+          return;
+        }
+        if (!current.empty || !current.attachmentsEmpty) {
+          setConfirming(null);
+          insertOnly(entry);
+          return;
+        }
+        // An empty idle draft only arms this answer's inline confirmation.
+        setConfirming(index);
+      };
+      const cancel = function () {
+        confirmLockRef.current = null;
+        setConfirming(null);
+      };
+      const confirm = function (index) {
+        const entry = quickPrompts[index];
+        if (entry === undefined) { cancel(); return; }
+        // A duplicated confirm event before React removes the row must not submit twice.
+        if (confirmLockRef.current === index) return;
+        const current = gateRef.current;
+        if (!current.plain) {
+          cancel();
+          feedback.flash(t('quickBusy'), 'error');
+          return;
+        }
+        if (!current.empty || !current.attachmentsEmpty) {
+          cancel();
+          insertOnly(entry);
+          return;
+        }
+        confirmLockRef.current = index;
+        const outcome = sendQuickPrompt(inputActions, answer, entry.text, t);
+        setConfirming(null);
+        if (outcome === 'sent') return;
+        if (outcome === 'quote-failed') feedback.flash(t('quickQuoteFailed'), 'error');
+        else feedback.flash(t('quickFailed'), 'error');
+      };
+      const confirmingEntry = effective !== null ? quickPrompts[effective] : null;
       return h(React.Fragment, null,
-        h('div', { className: 'pp-suggestions', role: 'group', 'aria-label': t('quickSuggestions') },
+        h('div', {
+          className: 'pp-suggestions', role: 'group', 'aria-label': t('quickSuggestions'),
+          'data-answer-turn': String(answer.turn), 'data-answer-message-id': answer.messageId,
+        },
           quickPrompts.map(function (entry, index) {
             return h('button', {
               key: String(index),
@@ -1619,9 +1732,24 @@ window.__ModuleLoader__.load({
               className: 'pp-suggestion',
               title: entry.text,
               onMouseDown: prevent,
-              onClick: function () { send(entry.text); },
+              onClick: function () { pick(index); },
             }, entry.label);
           })),
+        confirmingEntry !== null
+          ? h('div', { className: 'pp-quick-confirm', role: 'group', 'aria-label': t('quickConfirmLabel', { turn: answer.turn, label: confirmingEntry.label }) },
+            h('span', { className: 'pp-quick-confirm-text' }, t('quickConfirmLabel', { turn: answer.turn, label: confirmingEntry.label })),
+            h('button', {
+              type: 'button',
+              className: 'pp-quick-confirm-send',
+              onClick: function () { confirm(effective); },
+            }, t('quickConfirmSend')),
+            h('button', {
+              type: 'button',
+              className: 'pp-quick-confirm-cancel',
+              onClick: cancel,
+            }, t('quickConfirmCancel')),
+          )
+          : null,
         feedback.notice !== null
           ? h('div', {
             className: 'pp-toast pp-toast-error',
@@ -2017,7 +2145,6 @@ window.__ModuleLoader__.load({
             )
             : null,
           h('div', { className: 'pp-grid' },
-            h(VoiceCard, { t, studio, state, server, flash }),
             h(ModeCard, { t, studio, state, server, flash }),
             h(OptimizeCard, { t, state, server }),
           ),
@@ -2039,7 +2166,7 @@ window.__ModuleLoader__.load({
       return h(SparklesIcon, { size });
     }
 
-    /** Three switches backed by the input-studio feature store. */
+    /** Two switches backed by the input-studio feature store. */
     function FeatureSwitches(props) {
       const t = props.t;
       const features = featureStore();
@@ -2136,7 +2263,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    /** The input-studio main panel: four views over the same studio store. */
+    /** The input-studio main panel: three views over the same studio store. */
     function InputStudioPage(props) {
       const studio = props.studio;
       const t = panelT(props);
@@ -2161,18 +2288,16 @@ window.__ModuleLoader__.load({
         return function () { if (toastTimer.current !== null) clearTimeout(toastTimer.current); };
       }, [studio]);
       const tone = statusTone(state);
-      const views = [['overview', 'viewOverview'], ['voice', 'viewVoice'], ['optimize', 'viewOptimize'], ['quickPrompts', 'viewQuickPrompts']];
-      const voiceCard = h(VoiceCard, { t, studio, state, server, flash });
+      const views = [['overview', 'viewOverview'], ['optimize', 'viewOptimize'], ['quickPrompts', 'viewQuickPrompts']];
       const modeCard = h(ModeCard, { t, studio, state, server, flash });
       const optimizeCard = h(OptimizeCard, { t, state, server });
       let body;
-      if (view === 'voice') body = h('div', { className: 'pp-grid' }, voiceCard);
-      else if (view === 'optimize') body = h('div', { className: 'pp-grid' }, modeCard, optimizeCard);
+      if (view === 'optimize') body = h('div', { className: 'pp-grid' }, modeCard, optimizeCard);
       else if (view === 'quickPrompts') body = h(QuickPromptsCard, { t, state, server });
       else {
         body = h(React.Fragment, null,
           h(FeatureSwitches, { t }),
-          h('div', { className: 'pp-grid' }, voiceCard, modeCard, optimizeCard),
+          h('div', { className: 'pp-grid' }, modeCard, optimizeCard),
         );
       }
       return h('section', { className: 'pp-panel pp-studio', 'data-plugin': PLUGIN_ID, 'data-status': tone, 'data-view': view },
@@ -2302,6 +2427,11 @@ window.__ModuleLoader__.load({
 .pp-account-refresh { border: 0.5px solid var(--dsw-alias-border-l2, #3a3f47); background: transparent; color: inherit; border-radius: 6px; padding: 0 6px; line-height: 18px; cursor: pointer; font-size: 11.5px; }
 .pp-account-refresh:disabled { opacity: 0.58; cursor: default; }
 .pp-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; margin: 2px 0 4px; }
+.pp-quick-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 12px; color: var(--dsw-alias-label-secondary, #8a8f98); }
+.pp-quick-confirm-send, .pp-quick-confirm-cancel { min-height: 26px; padding: 0 9px; border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.28)); border-radius: 7px; background: transparent; color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
+.pp-quick-confirm-send { border-color: var(--pp-accent); color: var(--pp-accent); }
+.pp-quick-confirm-send:hover { background: var(--dsw-alias-interactive-bg-hover-solid, rgba(127,127,127,.1)); }
+.pp-quick-confirm-send:focus-visible, .pp-quick-confirm-cancel:focus-visible { outline: 2px solid var(--pp-accent); outline-offset: 2px; }
 .pp-suggestion { display: inline-flex; align-items: center; justify-content: center; height: 28px; max-width: 100%; padding: 0 11px; border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.28)); border-radius: 999px; background: transparent; color: var(--dsw-alias-label-primary, #1f2328); font: inherit; font-size: 12px; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
 .pp-suggestion:hover { background: var(--dsw-alias-interactive-bg-hover-solid, rgba(127,127,127,.1)); }
 .pp-suggestion:focus-visible { outline: 2px solid var(--pp-accent); outline-offset: 2px; }
@@ -2456,6 +2586,11 @@ window.__ModuleLoader__.load({
         arrayBufferToBase64,
         applyComposerText,
         sendQuickPrompt,
+        insertQuickPrompt,
+        assistantAnswerText,
+        formalAnswerOfTurn,
+        quickInputStatus,
+        decodeQuickInputStatus,
         VoiceRecorder,
         blobToVoiceAudio,
         trimSilence,
