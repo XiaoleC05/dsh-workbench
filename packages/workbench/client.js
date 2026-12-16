@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
     const STRINGS = {
       zh: {
         panelName: '自研插件工作台', title: '自研插件工作台', subtitle: '统一管理自研 DSH 插件的入口、版本、开关与更新。',
-        check: '检查更新', updateAll: '更新全部', open: '打开', enabled: '已启用', disabled: '已停用',
+        check: '检查更新', updateAll: '更新全部', back: '返回对话', open: '打开', enabled: '已启用', disabled: '已停用',
         installed: '已安装', latest: '已是最新', needsUpdate: '需要更新', update: '一键更新', updating: '更新中…',
         checking: '正在检查并下载更新…', unknown: '尚未检查', notInstalled: '未安装', noRelease: '未找到发布版',
         downloadError: '下载失败', error: '检查失败', restart: '已更新，重启生效', refresh: '刷新状态',
@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
       },
       en: {
         panelName: 'Workbench', title: 'Self-developed plugin workbench', subtitle: 'One place for entry buttons, versions, switches and updates.',
-        check: 'Check updates', updateAll: 'Update all', open: 'Open', enabled: 'Enabled', disabled: 'Disabled',
+        check: 'Check updates', updateAll: 'Update all', back: 'Back to chat', open: 'Open', enabled: 'Enabled', disabled: 'Disabled',
         installed: 'Installed', latest: 'Up to date', needsUpdate: 'Update available', update: 'Update', updating: 'Updating…',
         checking: 'Checking and downloading updates…', unknown: 'Not checked', notInstalled: 'Not installed', noRelease: 'No release found',
         downloadError: 'Download failed', error: 'Check failed', restart: 'Updated; restart required', refresh: 'Refresh',
@@ -216,6 +216,7 @@ window.__ModuleLoader__.load({
               h('h1', { style: S.h1 }, t('title')),
               h('p', { style: S.sub }, t('subtitle'))),
             h('div', { style: S.headerActions },
+              h('button', { className: 'wb-btn', style: S.btnQuiet, onClick: () => { try { ctx.layout.selectPanel(null) } catch {} }, title: t('back') }, '← ' + t('back')),
               h('button', { className: 'wb-btn', style: S.btn, onClick: wb.check, disabled: Boolean(busy), title: t('check') }, busy === 'check' ? h('span', null, h('span', { style: S.spinner }), t('checking')) : t('check')),
               h('button', { className: 'wb-btn-primary', style: { ...S.btnPrimary, opacity: (!updatableCount || busy) ? 0.5 : 1 }, onClick: wb.updateAll, disabled: Boolean(busy) || readyCount === 0, title: t('updateAll') }, t('updateAll') + (updatableCount ? ' (' + readyCount + '/' + updatableCount + ')' : '')))),
           h('div', { style: S.summaryRow },
@@ -224,7 +225,7 @@ window.__ModuleLoader__.load({
             h('div', { style: S.spacer }),
             h('div', { style: S.stat, title: data?.checkedAt || '' }, h('span', null, t('lastChecked') + '：' + (data?.checkedAt ? new Date(data.checkedAt).toLocaleString() : t('neverChecked')))),
             data?.runtimeVersion ? h('div', { style: S.stat, title: 'DSH runtime' }, 'DSH ' + data.runtimeVersion) : null,
-            h('div', { style: S.stat, title: 'Workbench version' }, 'Workbench ' + (data?.workbenchVersion || '0.1.0'))),
+            h('div', { style: S.stat, title: 'Workbench version' }, 'Workbench ' + (data?.workbenchVersion || '0.1.1'))),
           notice ? h('p', { style: S.alert(notice.startsWith(t('actionFailed')) || notice.startsWith(t('toggleFailed')) ? 'error' : 'info'), role: 'status' }, notice) : null,
           data?.error ? h('p', { style: S.alert('error'), role: 'alert' }, t('errorPrefix') + data.error) : null,
           h('div', { style: S.grid },
