@@ -1,6 +1,27 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 06:37（Asia/Shanghai）。
+时间：2026-12-17 07:07（Asia/Shanghai）。
+
+## 第三轮全插件自检与修复
+
+- PR #63（`09d8a40`）会话控制：主面板回答模式在忙碌结束/功能开关变化后强制刷新；side、rewind、历史 fork 不再被当作子代理；协作方式读取 `modelSelectionLock` 并禁用解释；面板挂载刷新新会话默认；更正“只影响之后新建的会话”的说明。
+- PR #64（`3a054b3`）工作台：已下载缓存按当前版本精确匹配，版本变化/下载失败不再复用旧 tgz；`check()` 保留更新与安装的待重启标记；插件事件同时刷新运行概览；`fiberPhase` 纳入健康与部分启用判断；插件管理可按共享 action 打开 GitHub 等 conversation 插件；运行概览过滤 id/title/version 元字段。
+- PR #65（`6c5381b`）输入增强：`LocalAsrClient` 启动前检查 `sherpa-onnx-node` 可解析，依赖缺失时状态不再误报 ready、接口返回 503 并给明确提示；`polishModel` 加入退役在线字段；新增真实依赖烟测；重建客户端并更新快捷提问说明。
+- PR #66（`c38df8f`）多模型协作：`resolveWorkspace` 读取 `workingDirectory` 与 `session.header.cwd`，命令、工具、评测、面板与存储根统一按会话工作区；`/cascade-list`、`/cascade-show` 改为宿主合法命令名；根客户端只硬注入 slots，connection/remote/remote.models 改可选并支持迟到服务；相对 storageRoot 基于工作区解析；透传 `standaloneGraceMs`；`cascade_eval` 文案按真实 32 例生成。
+- PR #67（`267d603`）研发模式：S2/S8/§7 对 confluence_*、repo-map 等不总存在的工具改为条件分支；preset-rd 从缺失的旧 PTC 执行器迁到宿主 0.3.0-rc.3 的 `tool-registry-ptc`，仍保留 512/8 额度；README/DESIGN/DETAIL/自检同步 Workbench 入口与 PTC 说明；新增只读 `rd-suite` 工作台摘要。
+- PR #68（`18d24d4`）GitHub 交付：`pr_status`/`merge_pr` 统一接受整数、字符串或 URL 的 PR 目标；共享 readiness（OPEN、非 draft、MERGEABLE、评审已满足、无失败/待定检查）用于 guidance 与合并守卫，未就绪返回 `PR_NOT_READY`；precheck 选中的 remoteName 贯穿 rev-list、fetch、prepare_branch、push 与 open_pr；release 新增 verify 参数并修正不一致提示。
+- PR #71（`384eb17`）依赖：用 `pnpm.patchedDependencies` 为 `@deepseek-ai/schemastery@3.19.0` 增加仅 re-export `lib/index.mjs` 默认导出的根 `index.js` 与文件声明，后续 `pnpm install` 自动保留 DSH 加载器所需入口。
+
+## 第三轮验证与限制
+
+- 根 `node scripts/test-all.mjs`：10 组，1210 通过 / 6 跳过；`node scripts/check-all.mjs` 通过。
+- 依赖恢复：`pnpm install --force --frozen-lockfile` 从空目录恢复真实的 schemastery 3.19.0 与 sherpa-onnx-node 1.13.8；随后普通 `pnpm install --frozen-lockfile` 保留 patched 入口。语音 worker 用 1 秒静音 WAV 实测返回 `{ok:true}`；未做真人麦克风录音回归。
+- 运行时：`plugin_manager list_plugins` 共 284 行、254 active、0 diagnostic；本轮涉及的 input-studio/session-control/github-workflow/github-issue-first-workflow/cascade/workbench/preset-rd/work-pets/context7 行均 active。work-pets 经 `set_bundle` 启用后，Workbench 首页显示 8/8 已启用；实机右栏可见“办公室”像素办公室界面。
+- 实机：新会话页（选择研发模式）输入框可见 ✦ 与麦克风按钮；Workbench 运行概览显示 6 个摘要提供方（新增“研发模式”），输入增强卡片不再显示 id/title/version 元字段；输入增强面板显示“本地识别已就绪”；通过插件自身“将当前模式设为默认”保存两次，恢复默认 `structure` 并从当前 profile 的 input-studio 行清除了全部退役字段（含 apiKey），未在对话或日志输出密钥值；`dsh-purge-community` 未改动、未启用。
+- 工具级：新 `github_workflow pr_status(pr: 68)`（整数）返回 PR #68 的 MERGED 状态与“不要调用 merge_pr”的 guidance；`cascade_list` 可正常调用。
+- 未重启 DSH Desktop：部分已加载的客户端文本（如快捷提问开关说明）在当前窗口仍是旧缓存，构建产物与测试已是新文本，待下次重开应用生效。
+- `context7`（4.7.3）插件行 active，但其 Node 子进程 fetch 未走 Windows 系统代理，调用仍会 `fetch failed`；需要在 profile 为 context7-mcp 提供 `HTTPS_PROXY`/`HTTP_PROXY` 与 `NODE_USE_ENV_PROXY=1`（本机代理 127.0.0.1:7890）后重载，本仓库没有写死本机代理地址。
+- 应用管理“重启应用”仍受宿主缺少 `dshDesktop.lifecycle.restart` 限制，按钮保持禁用说明；旧密钥虽已从当前 profile 行移除，迁移备份文件仍含旧值，需另行轮换/吊销并清理备份。
 
 ## 第二轮交互精简
 
@@ -53,19 +74,19 @@
   - 应用管理读不到 DSH 运行时版本 → `readRuntimeVersion` 增加 `process.resourcesPath` 回退（PR #32，单测覆盖）。
 - **重启 DSH 后已复验**：Workbench 首页显示 `DSH 0.3.0-rc.3` 与 8 已启用/8 已安装；运行概览显示 5 个摘要提供方（协同推演、GitHub 交付、输入增强、个性化、回答模式）；插件管理 8 已安装/0 待更新且全部“已是最新”；运行诊断 8 项正常、无错误；多模型协作模型目录正常列出模型（含 DeepSeek Harness），目标会话可选；协同推演与历史 iframe 正常加载；研发工作台显示新文案与 2.0.3/107 轮；应用管理显示 DSH 运行时 `0.3.0-rc.3`。
 
-## 自动验证
+## 自动验证（第三轮）
 
-根 `node scripts/test-all.mjs` 通过（10 组，1183 通过 / 6 跳过）；`node scripts/check-all.mjs` 通过：
+根 `node scripts/test-all.mjs` 通过（10 组，1210 通过 / 6 跳过）；`node scripts/check-all.mjs` 通过：
 
 | 包 | 通过 | 跳过 |
 |---|---:|---:|
-| workbench | 20 | 0 |
-| input-studio | 106 | 0 |
+| workbench | 24 | 0 |
+| input-studio | 110 | 0 |
 | personalization | 37 | 0 |
-| session-control | 85 | 0 |
-| rd-suite | 323 | 0 |
-| github-workflow | 113 | 0 |
-| game-sim | 206 | 1 |
+| session-control | 88 | 0 |
+| rd-suite | 329 | 0 |
+| github-workflow | 120 | 0 |
+| game-sim | 209 | 1 |
 | work-pets | 63 | 0 |
 | harness-engines | 218 | 5 |
 | mcp-config | 12 | 0 |
