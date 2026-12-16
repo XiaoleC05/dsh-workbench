@@ -413,7 +413,7 @@ test('a preset prompt is sent on an empty draft and never sends a live draft', a
   assert.equal(browser.STRINGS.quickSuggestions, '快捷追问');
 });
 
-test('quick suggestions appear only under the latest closed turn while the input is empty', async () => {
+test('quick suggestions stay under the latest closed turn through ordinary drafts and hide once sending starts', async () => {
   const prompts = [
     { label: '给个例子', text: '给一个具体例子，说明它怎么用。' },
     { label: '拷问我', text: '用 grill-me 拷问这个方案。' },
@@ -450,8 +450,11 @@ test('quick suggestions appear only under the latest closed turn while the input
     assert.deepEqual(labels(render()), ['给个例子', '拷问我']);
     assert.equal(labels(render({ turn: { turn: 1, status: 'closed' } })).length, 0, 'older turns keep no suggestions');
     assert.equal(labels(render({ turn: { turn: 2, status: 'open' } })).length, 0, 'an open turn has no trailing suggestions');
-    assert.equal(labels(render({ input: { draft: '继续写' } })).length, 0, 'a non-empty draft hides suggestions');
-    assert.equal(labels(render({ input: { attachmentIds: ['a1'] } })).length, 0, 'attachments hide suggestions');
+    assert.deepEqual(labels(render({ input: { draft: '继续写' } })), ['给个例子', '拷问我'], 'an ordinary draft keeps suggestions');
+    assert.deepEqual(labels(render({ input: { draft: '继续写', draftRev: 9, occurrences: [] } })), ['给个例子', '拷问我'], 'editor updates keep suggestions');
+    assert.deepEqual(labels(render({ input: { attachmentIds: ['a1'] } })), ['给个例子', '拷问我'], 'attachments keep suggestions');
+    assert.equal(labels(render({ input: { phase: 'sending' } })).length, 0, 'sending collapses suggestions');
+    assert.equal(labels(render({ input: { phase: 'submitting' } })).length, 0, 'a claimed submission collapses suggestions');
     assert.equal(labels(render({ useConversation: selector => selector({ views: { get: () => undefined } }) })).length, 0, 'without a chat timeline there is no latest-turn anchor');
 
     globalThis.window.__INPUT_STUDIO_FEATURES__ = {
@@ -466,7 +469,56 @@ test('quick suggestions appear only under the latest closed turn while the input
   }
 });
 
-test('clicking a quick suggestion fills and submits the empty composer', async () => {
+test('clicking a quick suggestion with a draft only inserts at the cursor and keeps the chips', async () => {
+  const prompts = [{ label: '先说结论', text: '先给结论，再给理由，控制在五行以内。' }];
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: prompts }) });
+  const studio = browser.createStudio();
+  await studio.ensureLoaded();
+  const calls = [];
+  const actions = {
+    setDraft(value) { calls.push(['setDraft', value]); },
+    captureInsertion() { return { start: 3, end: 3, draftRev: 4 }; },
+    insertText(text, span) { calls.push(['insertText', text, span.start]); return true; },
+    submit() { calls.push(['submit']); },
+  };
+  const render = input => {
+    resetHooks();
+    const tree = ReactStub.createElement(browser.QuickSuggestions, {
+      studio,
+      t: key => browser.STRINGS[key] || key,
+      sessionId: 'sess-draft',
+      inputActions: actions,
+      turn: { turn: 1, status: 'closed' },
+      useInput: selector => selector(input),
+      useConversation: selector => selector({ views: { get: () => ({ timeline: { turnOrder: [1] } }) } }),
+    });
+    const nodes = [];
+    walk(tree, node => nodes.push(node));
+    return nodes;
+  };
+  const labels = nodes => nodes
+    .filter(node => node.type === 'button' && typeof node.props.className === 'string' && node.props.className.includes('pp-suggestion'))
+    .map(node => node.children.filter(child => child !== null && child !== undefined).join(''));
+  const realSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (callback, delay, ...args) => realSetTimeout(callback, delay > 100 ? 0 : delay, ...args);
+  try {
+    const nodes = render({ draft: '我的草稿', phase: 'plain', attachmentIds: [], draftRev: 4 });
+    assert.deepEqual(labels(nodes), ['先说结论'], 'an existing draft keeps the chips visible');
+    const chip = nodes.find(node => node.type === 'button' && node.props.className === 'pp-suggestion');
+    assert.ok(chip);
+    chip.props.onClick();
+    assert.deepEqual(calls, [['insertText', prompts[0].text, 3]], 'the prompt is inserted at the captured cursor');
+    await new Promise(resolve => realSetTimeout(resolve, 5));
+    assert.equal(calls.some(call => call[0] === 'submit'), false, 'a live draft is never submitted');
+    assert.equal(calls.some(call => call[0] === 'setDraft'), false, 'the whole draft is not replaced');
+    const after = render({ draft: '我的' + prompts[0].text + '草稿', phase: 'plain', attachmentIds: [], draftRev: 5 });
+    assert.deepEqual(labels(after), ['先说结论'], 'the chips stay after insertion and the editor update');
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
+});
+
+test('clicking a quick suggestion fills and submits the empty composer, then collapses once sending starts', async () => {
   const prompts = [{ label: '先说结论', text: '先给结论，再给理由，控制在五行以内。' }];
   globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: prompts }) });
   const studio = browser.createStudio();
@@ -474,24 +526,99 @@ test('clicking a quick suggestion fills and submits the empty composer', async (
   const replaced = [];
   const submitted = [];
   const actions = { setDraft(value) { replaced.push(value); }, submit() { submitted.push(true); } };
-  resetHooks();
-  const tree = ReactStub.createElement(browser.QuickSuggestions, {
-    studio,
-    t: key => browser.STRINGS[key] || key,
-    sessionId: 'sess-send',
-    inputActions: actions,
-    turn: { turn: 1, status: 'closed' },
-    useInput: selector => selector({ draft: '', phase: 'plain', attachmentIds: [] }),
-    useConversation: selector => selector({ views: { get: () => ({ timeline: { turnOrder: [1] } }) } }),
-  });
-  const nodes = [];
-  walk(tree, node => nodes.push(node));
+  const render = (input, turn) => {
+    resetHooks();
+    const tree = ReactStub.createElement(browser.QuickSuggestions, {
+      studio,
+      t: key => browser.STRINGS[key] || key,
+      sessionId: 'sess-send',
+      inputActions: actions,
+      turn,
+      useInput: selector => selector(input),
+      useConversation: selector => selector({ views: { get: () => ({ timeline: { turnOrder: turn.turn === 1 ? [1] : [1, 2] } }) } }),
+    });
+    const nodes = [];
+    walk(tree, node => nodes.push(node));
+    return nodes;
+  };
+  const labels = nodes => nodes
+    .filter(node => node.type === 'button' && typeof node.props.className === 'string' && node.props.className.includes('pp-suggestion'))
+    .map(node => node.children.filter(child => child !== null && child !== undefined).join(''));
+  const closed = { turn: 1, status: 'closed' };
+  const nodes = render({ draft: '', phase: 'plain', attachmentIds: [] }, closed);
   const chip = nodes.find(node => node.type === 'button' && node.props.className === 'pp-suggestion');
   assert.ok(chip);
   chip.props.onClick();
   assert.deepEqual(replaced, ['先给结论，再给理由，控制在五行以内。']);
+  assert.deepEqual(labels(render({ draft: '先给结论，再给理由，控制在五行以内。', phase: 'plain', attachmentIds: [] }, closed)), ['先说结论'], 'the written draft keeps the chips until submit starts');
   await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(submitted.length, 1);
+  assert.equal(labels(render({ draft: '先给结论，再给理由，控制在五行以内。', phase: 'sending', attachmentIds: [] }, closed)).length, 0, 'sending collapses the chips');
+  assert.equal(labels(render({ draft: '', phase: 'plain', attachmentIds: [] }, { turn: 2, status: 'open' })).length, 0, 'the new open turn replaces the closed tail');
+  assert.deepEqual(labels(render({ draft: '', phase: 'plain', attachmentIds: [] }, { turn: 2, status: 'closed' })), ['先说结论'], 'the chips return under the next completed answer');
+});
+
+test('a status refresh keeps the last valid quick prompts through loading, errors and empty payloads', async () => {
+  const first = [{ label: '给个例子', text: '给一个具体例子，说明它怎么用。' }];
+  const next = [{ label: '先说结论', text: '先给结论，再给理由。' }];
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: first }) });
+  const studio = browser.createStudio();
+  await studio.ensureLoaded();
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, first);
+  const labels = () => {
+    resetHooks();
+    const tree = ReactStub.createElement(browser.QuickSuggestions, {
+      studio,
+      t: key => browser.STRINGS[key] || key,
+      sessionId: 'sess-refresh',
+      inputActions: { setDraft() {}, submit() {} },
+      turn: { turn: 1, status: 'closed' },
+      useInput: selector => selector({ draft: '', phase: 'plain', attachmentIds: [] }),
+      useConversation: selector => selector({ views: { get: () => ({ timeline: { turnOrder: [1] } }) } }),
+    });
+    const nodes = [];
+    walk(tree, node => nodes.push(node));
+    return nodes
+      .filter(node => node.type === 'button' && typeof node.props.className === 'string' && node.props.className.includes('pp-suggestion'))
+      .map(node => node.children.filter(child => child !== null && child !== undefined).join(''));
+  };
+  assert.deepEqual(labels(), ['给个例子']);
+
+  let hold = null;
+  globalThis.fetch = () => new Promise(resolve => { hold = resolve; });
+  const pending = studio.refresh('sess-refresh');
+  assert.equal(studio.getSnapshot().status, 'loading');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, first, 'loading keeps the last valid list');
+  assert.deepEqual(labels(), ['给个例子'], 'chips stay rendered while the refresh is in flight');
+  hold(jsonResponse({ ok: true, data: localStatus({ quickPrompts: next }) }));
+  await pending;
+  assert.equal(studio.getSnapshot().status, 'ready');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, next);
+  assert.deepEqual(labels(), ['先说结论']);
+
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: [] }) });
+  await studio.refresh('sess-refresh');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, next, 'an empty list does not erase the last valid list');
+
+  const withoutPrompts = localStatus();
+  delete withoutPrompts.quickPrompts;
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: withoutPrompts });
+  await studio.refresh('sess-refresh');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, next, 'a payload without prompts does not erase the last valid list');
+
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: { ...localStatus(), quickPrompts: [{ label: '空的', text: '   ' }, 42, null] } });
+  await studio.refresh('sess-refresh');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, next, 'invalid entries do not erase the last valid list');
+
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: { ...localStatus(), quickPrompts: [null, { label: '保留这条', text: '只看有效条目。' }, { label: '空白', text: '   ' }] } });
+  await studio.refresh('sess-refresh');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, [{ label: '保留这条', text: '只看有效条目。' }], 'valid entries replace the previous list and invalid ones are dropped');
+
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, error: { code: 'DOWN', message: '服务暂不可用' } }), { status: 503, headers: { 'content-type': 'application/json' } });
+  await studio.refresh('sess-refresh');
+  assert.equal(studio.getSnapshot().status, 'error');
+  assert.deepEqual(studio.getSnapshot().server.quickPrompts, [{ label: '保留这条', text: '只看有效条目。' }], 'a failed refresh keeps the last valid list');
+  assert.deepEqual(labels(), ['保留这条'], 'chips stay visible after a failed refresh');
 });
 
 test('composer actions render only optimize and voice on the right, and keep disabled controls readable', async () => {

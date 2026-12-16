@@ -358,7 +358,7 @@ window.__ModuleLoader__.load({
       "featureSaveFailed": "功能开关保存失败",
       "featurePending": "保存中…",
       "sectionQuickPrompts": "快捷提问",
-      "quickPromptsDesc": "最新回答下方显示的问题胶囊；点击会把整句写入并发送。只在输入框为空、且最新一轮回答已结束时出现。",
+      "quickPromptsDesc": "最新回答下方显示的问题胶囊；输入框为空时点击直接发送，有草稿时只插入光标处。只在最新一轮回答已结束且不在发送中时出现。",
       "quickPromptsEmpty": "当前没有可用的快捷提问。",
       "quickPromptsConfigHint": "快捷提问来自 input-studio 配置里的 proPrompt.quickPrompts（最多 6 条）。",
       "quickPromptsCount": "共 {n} 条"
@@ -525,6 +525,17 @@ window.__ModuleLoader__.load({
       };
     }
 
+    /** 有效快捷预设；没有可用条目时返回 null。 */
+    function readQuickPrompts(value) {
+      if (!Array.isArray(value)) return null;
+      const valid = value.filter(function (entry) {
+        return entry !== null && typeof entry === 'object'
+          && typeof entry.label === 'string' && typeof entry.text === 'string'
+          && entry.text.trim() !== '';
+      });
+      return valid.length > 0 ? valid : null;
+    }
+
     function createStudio() {
       let state = {
         status: 'idle',
@@ -540,6 +551,7 @@ window.__ModuleLoader__.load({
       const listeners = new Set();
       let loading = null;
       let loadedFor = '';
+      let lastQuickPrompts = [];
 
       function emit() {
         listeners.forEach(function (listener) { listener(); });
@@ -614,6 +626,8 @@ window.__ModuleLoader__.load({
 
       function applyStatus(data) {
         const source = data !== null && typeof data === 'object' ? data : {};
+        const incomingQuickPrompts = readQuickPrompts(source.quickPrompts);
+        if (incomingQuickPrompts !== null) lastQuickPrompts = incomingQuickPrompts;
         const defaultMode = source.defaultMode === 'structure' ? 'structure' : 'faithful';
         const defaultPersisted = source.defaultPersisted !== false;
         const asr = source.asr !== null && typeof source.asr === 'object'
@@ -632,6 +646,7 @@ window.__ModuleLoader__.load({
             asrReady: source.asrReady === true || asr.ready === true,
             modelState: typeof source.modelState === 'string' ? source.modelState : asr.state,
             model,
+            quickPrompts: lastQuickPrompts,
           },
           defaultMode,
           defaultPersisted,
@@ -1564,20 +1579,18 @@ window.__ModuleLoader__.load({
       const feedback = useComposerNotice();
 
       React.useEffect(function () { studio.ensureLoaded(sessionId); }, [studio, sessionId]);
-      const quickPrompts = state.status === 'ready' && state.server !== null && typeof state.server === 'object'
+      const quickPrompts = state.server !== null && typeof state.server === 'object'
         && Array.isArray(state.server.quickPrompts)
         ? state.server.quickPrompts.filter(function (entry) {
           return entry !== null && typeof entry === 'object'
-            && typeof entry.label === 'string' && typeof entry.text === 'string' && entry.text !== '';
+            && typeof entry.label === 'string' && typeof entry.text === 'string' && entry.text.trim() !== '';
         })
         : [];
       const draft = input !== null && typeof input.draft === 'string' ? input.draft : '';
       const phase = input !== null && typeof input.phase === 'string' ? input.phase : 'plain';
-      const attachmentIds = input !== null && Array.isArray(input.attachmentIds) ? input.attachmentIds : [];
       const isLatestClosedTurn = turn !== null && turn.status === 'closed'
         && latestTurn !== null && latestTurn !== undefined && Number(turn.turn) === Number(latestTurn);
-      const inputEmpty = draft.trim() === '' && phase === 'plain' && attachmentIds.length === 0;
-      if (!showQuick || quickPrompts.length === 0 || !isLatestClosedTurn || !inputEmpty) return null;
+      if (!showQuick || quickPrompts.length === 0 || !isLatestClosedTurn || phase !== 'plain') return null;
       const prevent = function (event) { event.preventDefault(); };
       const send = function (text) {
         const outcome = sendQuickPrompt(inputActions, draft, text);
