@@ -37,6 +37,16 @@ function routeText(route) {
         ? `${route.provider}/${route.model}`
         : `${route.provider}/${route.model} (${route.reasoningEffort})`;
 }
+/** The lock view published for a recorded binding. */
+function selectionLock(binding) {
+    return {
+        selection: {
+            provider: binding.provider,
+            model: binding.model,
+            ...binding.reasoningEffort === undefined ? {} : { reasoningEffort: binding.reasoningEffort },
+        },
+    };
+}
 /**
  * The `ctx.harness` service: engine registry, Session binding, and the model-route lock. Every Session binds at its
  * first admitted model step; the binding then refuses Session model selections and fails model steps that name
@@ -215,6 +225,53 @@ export class HarnessService extends Service {
         return this.bindingHandle.stateOf(session)?.binding ?? null;
     }
     /**
+     * Explicitly lock an unbound Session to its currently selected route before the first model step.
+     * The durable binding is the same record the first step writes, so the step guard, the `model.select`
+     * wrapper and the Agent teamwork guard keep applying without another lock path.
+     * @param agent - live Agent whose Session should be bound.
+     * @param requested - route shown by the caller; when given it must match the Agent's current selection.
+     * @returns the recorded binding in the client `modelSelectionLock` shape.
+     */
+    async lockSelection(agent, requested) {
+        const current = agent.model.current();
+        if (!current)
+            throw new Error('invalid');
+        const desired = requested === undefined
+            ? {
+                provider: String(current.provider),
+                model: String(current.model),
+                ...current.reasoningEffort === undefined ? {} : { reasoningEffort: String(current.reasoningEffort) },
+            }
+            : {
+                provider: requested.provider,
+                model: requested.model,
+                ...requested.reasoningEffort === undefined ? {} : { reasoningEffort: requested.reasoningEffort },
+            };
+        if (!sameSelection(current, desired))
+            throw new Error('invalid');
+        const existing = this.bindingOf(agent.session);
+        if (existing !== null) {
+            if (!sameSelection(existing, desired)) {
+                throw new HarnessEngineError(this.refusal(agent, desired)?.reason ?? '当前会话已锁定。请带历史新建会话来切换。', 'HARNESS_MODEL_LOCKED');
+            }
+            return selectionLock(existing);
+        }
+        if (!(await this.selectionAvailable(desired)))
+            throw new Error('invalid');
+        const settled = this.bindingOf(agent.session);
+        if (settled !== null) {
+            if (!sameSelection(settled, desired)) {
+                throw new HarnessEngineError(this.refusal(agent, desired)?.reason ?? '当前会话已锁定。请带历史新建会话来切换。', 'HARNESS_MODEL_LOCKED');
+            }
+            return selectionLock(settled);
+        }
+        const latest = agent.model.current();
+        if (!latest || !sameSelection(latest, desired))
+            throw new Error('invalid');
+        this.bind(agent, desired);
+        return selectionLock(desired);
+    }
+    /**
      * Register one external engine for the calling plugin's lifetime: its provider routes join `ctx.llm`, and its
      * preset's Sessions run their model steps as engine turns. Disposal releases the routes and closes every
      * conversation of the engine.
@@ -350,6 +407,11 @@ export class HarnessService extends Service {
             sessionId: validate.string().min(1).max(512).optional(),
             id: validate.string().min(1).max(256).optional(),
             value: validate.string().trim().max(16000).optional(),
+            selection: validate.object({
+                provider: validate.string().min(1).max(512),
+                model: validate.string().min(1).max(512),
+                reasoningEffort: validate.string().min(1).max(256).optional(),
+            }).optional(),
         }).parse(typeof payload === 'string' ? { sessionId: payload } : payload);
         if (method === 'overview') {
             const tasks = ctx.agents.list().flatMap(agent => {
@@ -373,6 +435,8 @@ export class HarnessService extends Service {
         const agent = ctx.agents.get(brandString(data.sessionId));
         if (!agent)
             throw new Error('no-process');
+        if (method === 'lock')
+            return await this.lockSelection(agent, data.selection);
         if (method === 'probe') {
             const label = validate.string().trim().min(1).max(256);
             const target = validate.object({ provider: label, model: label }).parse(payload);

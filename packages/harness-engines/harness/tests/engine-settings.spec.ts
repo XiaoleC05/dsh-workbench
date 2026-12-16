@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import { configuredEngine, modelRows, mountEngineSettings, validPreferences } from '../src/engine-settings.ts'
+import { HarnessEngineError } from '../src/error.ts'
 import type { HarnessEngine } from '../src/types.ts'
 import type { EnginePreferences } from '../src/preferences.ts'
 import { readSwitch, switchEnvironment } from '../src/switch.ts'
@@ -56,6 +57,52 @@ it('waits for both connection and webServer before mounting the settings RPC', (
   expect(registration).toEqual(['connection', 'webServer'])
   expect(handle).toHaveBeenCalledOnce()
   expect(handle.mock.calls[0]?.[0]).toBe('/harness-settings')
+})
+
+it('forwards explicit lock operations and keeps model-lock guard messages in the RPC failure', async () => {
+  type Handler = (method: string, payload: unknown, signal: AbortSignal, peer: unknown) => Promise<unknown>
+  let handler: Handler | undefined
+  const ctx = {
+    fiber: { entry: { options: { id: 'harness' } } },
+    inject: (names: string[], callback: (scope: unknown) => void) => {
+      if (names.includes('connection')) callback({
+        connection: { rpc: { handle: (_channel: string, fn: Handler) => { handler = fn } } },
+      })
+    },
+  } as unknown as Context
+  const operate = vi.fn(async (): Promise<unknown> => {
+    throw new HarnessEngineError('当前会话已锁定为 DeepSeek Harness · alpha/a。', 'HARNESS_MODEL_LOCKED')
+  })
+  const source = {
+    processStatus: () => null,
+    roster: () => ({ engines: [] }),
+    read: () => ({ engines: [] }),
+    validate: async () => true,
+    validateSessionDefaults: async () => true,
+    reconcileSessionDefaults: async () => {},
+    preferences: () => [],
+    sessionDefaults: () => undefined,
+    custom: () => [],
+    canAdd: () => false,
+    operate,
+  }
+  mountEngineSettings(ctx, source as never)
+  const signal = new AbortController().signal
+  const peer = { principal: { kind: 'owner' } }
+  const request = { sessionId: 's', selection: { provider: 'alpha', model: 'a' } }
+  const refused = await handler!('lock', request, signal, peer)
+  expect(operate).toHaveBeenCalledWith('lock', request, signal)
+  expect(refused).toEqual({
+    ok: false,
+    error: {
+      code: 'HARNESS_MODEL_LOCKED',
+      message: '当前会话已锁定为 DeepSeek Harness · alpha/a。',
+      details: {},
+    },
+  })
+  operate.mockResolvedValueOnce({ selection: { provider: 'alpha', model: 'a' } })
+  const locked = await handler!('lock', { sessionId: 's' }, signal, peer)
+  expect(locked).toEqual({ ok: true, value: { selection: { provider: 'alpha', model: 'a' } } })
 })
 
 it('reads only CC Switch names and local selection, with safe fallbacks for unavailable data', async () => {

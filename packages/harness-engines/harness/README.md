@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Each Session keeps the engine and model selected for its first model step. The provider determines the engine. The Agent preset controls the mode independently. External engines register on `ctx.harness` and answer each Session through a persistent conversation.
+Each Session keeps the engine and model selected for its first model step or confirmed explicitly beforehand. The provider determines the engine. The Agent preset controls the mode independently. External engines register on `ctx.harness` and answer each Session through a persistent conversation.
 
 ## Table of Contents
 
@@ -42,26 +42,28 @@ Mount the service on the Host beside the Agent loop, the Session projection regi
 
 ### Choosing a harness and a model
 
-A new Session keeps its mode in the preset selector. This package's client plugin adds an Engine row to the composer model menu, ahead of the model row, and a session header that reads Engine · Model · effort. The row lists DeepSeek Harness and each registered engine, such as Antigravity, Grok Build, Claude Code, or Codex. Choosing an engine keeps the current model when that engine lists it, and otherwise records the engine's default model. The composer model list and the /model menu then show that engine's provider groups; DeepSeek Harness shows the groups no engine owns. Each listed model offers the reasoning efforts it advertises. The mode stays the Session's preset.
+A new Session keeps its mode in the preset selector. This package's client plugin adds an Engine row to the composer model menu's options area and a session header that reads Engine · Model · effort. The row lists DeepSeek Harness and each registered engine, such as Antigravity, Grok Build, Claude Code, or Codex. Choosing an engine keeps the current model when that engine lists it, and otherwise records the engine's default model. The composer model list and the /model menu then show that engine's provider groups; DeepSeek Harness shows the groups no engine owns. Each listed model offers the reasoning efforts it advertises. The mode stays the Session's preset. The Engine row marks the route Selected or Not selected. Its pane shows the current engine, model, and reasoning effort and offers Lock current selection. Before locking the route stays changeable; once locked the pane becomes a read-only summary with the engine, model, reasoning effort, a Locked state, and a New session entry.
 
 ### New-session defaults
 
 The **New session defaults** card at the top of **Engines & models** in the sidebar Engines console saves the default engine, model, reasoning effort, and Agent teamwork mode to `harness.config.sessionDefaults`. A blank root Session applies these defaults once when it is created, reused, or resumed: teamwork is applied first, then the model selection is recorded and the Session is bound immediately. A Session with a default model is therefore locked to that route from creation. Saving defaults also reconciles live blank Sessions. Without a default model, binding still happens at the first model step. Sessions with history, forks, and subagents do not receive the defaults; an unavailable model is skipped with a warning.
 
-The lightweight **Teamwork** control in the dock below the composer calls `remote.agentTeams.setEnabled` for the current Session. While off and unlocked it is an icon-only button; while on it shows the state; once locked it becomes a read-only badge with a lock glyph and readable neutral text (no dimmed disabled styling), and it hides when off and locked. A failure is shown on one line with an ellipsis, while its full text stays in the `role="alert"` content and `title`. It no longer occupies the composer tool row, keeping the native model seat from collapsing to an icon-only trigger.
+The dock below the composer carries this package's route summary and lightweight **Teamwork** control. The summary shows the active engine, model, and reasoning effort: Selected before locking, and a read-only Locked state plus New session once locked. The control calls `remote.agentTeams.setEnabled` for the current Session. While off and unlocked it is an icon-only button; while on it shows the state; once locked it becomes a read-only badge with a lock glyph and readable neutral text for either state (Off is shown too instead of disappearing). A missing projection holds a same-height placeholder, and a transiently missing projection keeps the last valid state read-only. A failure is shown on one line with an ellipsis, while its full text stays in the `role="alert"` content and `title`; the next click retries. It no longer occupies the composer tool row, keeping the native model seat from collapsing to an icon-only trigger.
+
+Sessions bound to an external engine also show process status in the dock: a loading read shows Loading process status…, a successful read without a process shows No external process data yet, and a live process shows its engine name with running or idle. A failed read keeps the last valid snapshot marked as last known, retries automatically at most three times (1s, 2s, then 4s backoff), and then offers Retry for a manual refresh; empty data and read failures stay distinct. Context occupancy keeps the last valid reading while reads fail and falls back to the host reading after a successful read without a process.
 
 ### Binding and the lock
 
-The first model step of every Session appends a `plugin:harness/bound` record with the engine, the preset, the provider, the model, and the explicit reasoning effort. The preset registry already refuses a preset change after the first turn. The service adds the model lock:
+The first model step of every Session, or an explicit Lock current selection from the engine pane, appends the same `plugin:harness/bound` record with the engine, the preset, the provider, the model, and the explicit reasoning effort. Explicit locking is submitted through the `lock` operation on `/harness-settings`; the requested route must match `agent.model.current()` and be available, and repeating the lock for the same route is idempotent. The preset registry already refuses a preset change after the first turn. The service adds the model lock:
 
 - A model step whose provider, model, or effort differs from the binding fails with `HARNESS_MODEL_LOCKED` before `step/start`; the Agent loop returns the claimed input to the inbox, so the message is kept for a retry under the bound model.
 - When the Host calls `agent.model.select` directly, the plugin guard rejects a different selection with `HARNESS_MODEL_LOCKED`; the older `api-session/model-selecting` event keeps its refusal as well. The native Web model menu still opens, but does not record another route.
 - Agent teamwork is locked after binding too: `agentTeams.setEnabled` refuses a change with `HARNESS_CONFIG_LOCKED` and appends no new `team/mode`.
-- The `modelSelectionLock` projection carries the bound selection; this plugin's engine row, engine pane and teamwork button read it and disable edits. The DSH 0.3.0-rc.3 native Web menu does not read that projection, so do not patch `app.asar` to disable it: Host upgrades overwrite the patch, and patches are usually version-specific.
+- The `modelSelectionLock` projection carries the bound selection; this plugin's engine row, engine pane, dock summary and teamwork button read it and disable edits. The DSH 0.3.0-rc.3 native Web menu does not read that projection, so do not patch `app.asar` to disable it: Host upgrades overwrite the patch, and patches are usually version-specific.
 
 When no new-session default model is configured, choose a model for the Session from the model menu beside the composer before the first turn. The sidebar Engines entry opens a global console independent of the open Session: it shows active tasks, engine health and recent calls across Sessions, and saves engine defaults, idle timeouts and external model overrides in the active profile without changing any current Session. Tools under Operations require an explicitly selected target Session. A resumed Session restores its binding from the log. Editing defaults leaves that binding intact. The console shows local CC Switch providers and opens the desktop app for switching.
 
-The lower-right corner of the composer shows the estimated context usage and limit when available. Hover over the reading to see how many tokens remain. Click the ring to open the host's breakdown when available.
+The lower-right corner of the composer shows the estimated context usage and limit when available. Hover over the reading to see how many tokens remain. Click the ring to open the host's breakdown when available. While external process reads fail, the last valid occupancy is kept so the reading does not vanish.
 
 The Subagents button in the session header shows the active count and the number of listed agents. Click it to see names and states. Starting, running and waiting agents count as active. The list includes known descendants of this session and the live Codex or Claude Code process's active agents and eight most recently finished agents. Releasing the process clears its entries.
 
@@ -102,7 +104,9 @@ Every failure carries one code from `HARNESS_ERROR_CODES` in [`src/error.ts`](sr
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | `HarnessService`: engine registry, binding guard, model-selection refusal, engine roster |
-| [`src/client/index.ts`](src/client/index.ts) | Client plugin: engine row, engine pane, and session header |
+| [`src/client/index.ts`](src/client/index.ts) | Client plugin: engine row and pane, dock summary, session header, and global console |
+| [`src/client/DockStatus.tsx`](src/client/DockStatus.tsx) | Dock summary of the engine, model, and effort, new-session entry, and process status placeholder |
+| [`src/client/processes.ts`](src/client/processes.ts) | External process observer: last valid snapshot, bounded retry backoff, context readings, and activities |
 | [`src/engine.ts`](src/engine.ts) | Engine route adapter, per-Session conversation pool, turn input, chunk assembly, permission bridge |
 | [`src/records.ts`](src/records.ts) | Plugin records and the `modelSelectionLock` and `harnessEngineSessions` projections |
 | [`src/error.ts`](src/error.ts) | Failure codes |

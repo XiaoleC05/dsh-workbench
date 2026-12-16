@@ -1,5 +1,5 @@
 /** Ambient composer-dock Agent teamwork control. */
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
@@ -37,7 +37,7 @@ function LockIcon(): ReactNode {
   )
 }
 
-/** Toggle the Session's Agent teamwork below the composer without crowding its tool row. */
+/** Toggle or read the Session's Agent teamwork below the composer without crowding its tool row. */
 export function CollaborationToggle({
   sessionId, useProjection, useSession, useSessions, setTeamMode, t,
 }: CollaborationToggleProps): ReactNode {
@@ -49,44 +49,58 @@ export function CollaborationToggle({
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<string>()
   const lockDescriptionId = useId()
-  if (team === undefined || addressed || listed) return null
-  const locked = lock?.selection != null
-  if (!team.enabled && locked) return null
+  // Keep the last valid state across a transiently missing projection instead of collapsing the dock.
+  const lastValid = useRef<{ readonly enabled: boolean; readonly locked: boolean } | undefined>(undefined)
+  if (team !== undefined) lastValid.current = { enabled: team.enabled === true, locked: lock?.selection != null }
+  const stale = team === undefined && lastValid.current !== undefined
+  const current = team === undefined ? lastValid.current : { enabled: team.enabled === true, locked: lock?.selection != null }
+  if (addressed || listed) return null
+  if (current === undefined) {
+    return (
+      <span className={css.root} data-team-state="loading">
+        <span className={css.placeholder} role="status" aria-label={t('team.loading')}>
+          <span className={css.skeleton} aria-hidden="true" />
+        </span>
+      </span>
+    )
+  }
+  const { enabled, locked } = current
   const toggle = (): void => {
-    if (pending || locked) return
+    if (pending || locked || stale) return
     setPending(true)
     setFailure(undefined)
-    void setTeamMode(sessionId, !team.enabled).then((error) => {
+    void setTeamMode(sessionId, !enabled).then((error) => {
       if (error !== null) setFailure(error)
     }, (reason: unknown) => {
       setFailure(reason instanceof Error ? reason.message : String(reason))
     }).finally(() => { setPending(false) })
   }
-  const content = team.enabled ? (
+  const content = enabled || locked ? (
     <>
       <TeamIcon />
       <span className={css.label}>{t('team.label')}</span>
-      <span className={css.state}>{t('team.stateOn')}</span>
+      <span className={css.state}>{enabled ? t('team.stateOn') : t('team.stateOff')}</span>
     </>
   ) : <TeamIcon />
-  const control = team.enabled && locked ? (
-    <span className={css.badge} role="status"
-      aria-label={t('team.toggleLocked', { state: t('team.on') })} aria-describedby={lockDescriptionId} title={t('team.locked')}>
+  const control = locked ? (
+    <span className={css.badge} role="status" aria-busy={stale || undefined}
+      aria-label={t('team.toggleLocked', { state: enabled ? t('team.on') : t('team.off') })}
+      aria-describedby={lockDescriptionId} title={t('team.locked')}>
       {content}<LockIcon />
     </span>
   ) : (
-    <button type="button" role="switch" className={css.toggle + (team.enabled ? '' : ' ' + css.iconOnly)}
-      aria-checked={team.enabled} aria-busy={pending || undefined}
-      aria-label={t('team.toggle', { state: team.enabled ? t('team.on') : t('team.off') })}
-      disabled={pending} title={team.enabled ? t('team.turnOff') : t('team.turnOn')}
+    <button type="button" role="switch" className={css.toggle + (enabled ? '' : ' ' + css.iconOnly)}
+      aria-checked={enabled} aria-busy={pending || stale || undefined}
+      aria-label={t('team.toggle', { state: enabled ? t('team.on') : t('team.off') })}
+      disabled={pending || stale} title={stale ? t('team.loading') : enabled ? t('team.turnOff') : t('team.turnOn')}
       onClick={toggle}>
       {content}
     </button>
   )
   return (
-    <span className={css.root}>
+    <span className={css.root} data-team-state={locked ? 'locked' : enabled ? 'on' : 'off'}>
       {control}
-      {team.enabled && locked && <span id={lockDescriptionId} className={css.srOnly}>{t('team.locked')}</span>}
+      {locked && <span id={lockDescriptionId} className={css.srOnly}>{t('team.locked')}</span>}
       {failure !== undefined && <span className={css.error} role="alert" title={t('team.failed', { message: failure })}>
         {t('team.failed', { message: failure })}
       </span>}

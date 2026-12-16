@@ -43,9 +43,9 @@ it('shows only an icon switch while off and expands the state while enabled', as
   await waitFor(() => expect(setTeamMode).toHaveBeenLastCalledWith('root', false))
 })
 
-it('replaces the switch with a readable locked badge when teamwork is on', () => {
-  const p = props({ locked: true, enabled: true })
-  render(<CollaborationToggle {...p} />)
+it('replaces the switch with a readable locked badge whether teamwork is on or off', () => {
+  const on = props({ locked: true, enabled: true })
+  render(<CollaborationToggle {...on} />)
   expect(screen.queryByRole('switch')).toBeNull()
   const badge = screen.getByRole('status', { name: '协作模式：开启，已锁定' })
   expect(badge.tagName).toBe('SPAN')
@@ -55,14 +55,51 @@ it('replaces the switch with a readable locked badge when teamwork is on', () =>
   expect(badge.querySelectorAll('svg')).toHaveLength(2)
   const description = document.getElementById(badge.getAttribute('aria-describedby') ?? '')
   expect(description?.textContent).toBe(zh['team.locked'])
-  expect(p.setTeamMode).not.toHaveBeenCalled()
+  expect(on.setTeamMode).not.toHaveBeenCalled()
+  cleanup()
+  const off = props({ locked: true, enabled: false })
+  render(<CollaborationToggle {...off} />)
+  expect(screen.queryByRole('switch')).toBeNull()
+  const offBadge = screen.getByRole('status', { name: '协作模式：关闭，已锁定' })
+  expect(offBadge.textContent).toContain('协作模式')
+  expect(offBadge.textContent).toContain('已关闭')
+  expect(offBadge.title).toBe(zh['team.locked'])
+  expect(offBadge.querySelectorAll('svg')).toHaveLength(2)
+  expect(off.setTeamMode).not.toHaveBeenCalled()
 })
 
-it('hides the control for subagents, hidden Team projections, and locked-off Sessions', () => {
-  for (const variant of [{ subagent: true }, { listed: true }, { hidden: true }, { locked: true, enabled: false }]) {
+it('renders a stable placeholder while the teamwork projection is unavailable', () => {
+  render(<CollaborationToggle {...props({ hidden: true })} />)
+  const placeholder = screen.getByRole('status', { name: '正在读取协作状态' })
+  expect(placeholder.textContent).toBe('')
+  expect(placeholder.closest('[data-team-state]')?.getAttribute('data-team-state')).toBe('loading')
+  expect(screen.queryByRole('switch')).toBeNull()
+  expect(screen.queryByRole('button')).toBeNull()
+})
+
+it('keeps the last valid teamwork state when the projection temporarily disappears', async () => {
+  const setTeamMode = vi.fn(async () => null as string | null)
+  const view = render(<CollaborationToggle {...props({ enabled: true, setTeamMode })} />)
+  const on = screen.getByRole('switch', { name: '协作模式：开启' }) as HTMLButtonElement
+  expect(on.disabled).toBe(false)
+  view.rerender(<CollaborationToggle {...props({ hidden: true, setTeamMode })} />)
+  const stale = screen.getByRole('switch', { name: '协作模式：开启' }) as HTMLButtonElement
+  expect(stale.textContent).toContain('已开启')
+  expect(stale.disabled).toBe(true)
+  expect(stale.title).toBe(zh['team.loading'])
+  expect(stale.getAttribute('aria-busy')).toBe('true')
+  fireEvent.click(stale)
+  expect(setTeamMode).not.toHaveBeenCalled()
+  view.rerender(<CollaborationToggle {...props({ enabled: false, setTeamMode })} />)
+  expect(screen.getByRole('switch', { name: '协作模式：关闭' }).hasAttribute('disabled')).toBe(false)
+})
+
+it('hides the control for subagent Sessions', () => {
+  for (const variant of [{ subagent: true }, { listed: true }]) {
     render(<CollaborationToggle {...props(variant)} />)
     expect(screen.queryByRole('switch')).toBeNull()
     expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
     cleanup()
   }
 })
@@ -75,4 +112,7 @@ it('keeps the last state and reports the full failure text when saving fails', a
   expect(alert.textContent).toBe('无法保存协作模式：team/locked: leave this Session')
   expect(alert.title).toBe('无法保存协作模式：team/locked: leave this Session')
   expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false')
+  // 再次点击会重试保存。
+  fireEvent.click(screen.getByRole('switch', { name: '协作模式：关闭' }))
+  await waitFor(() => expect(setTeamMode).toHaveBeenCalledTimes(2))
 })
