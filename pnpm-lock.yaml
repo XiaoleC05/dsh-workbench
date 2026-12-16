@@ -8,15 +8,6 @@ importers:
 
   .: {}
 
-  packages/assist-suite:
-    dependencies:
-      '@deepseek-ai/schemastery':
-        specifier: ~3.19.0
-        version: 3.19.0
-      sherpa-onnx-node:
-        specifier: 1.13.8
-        version: 1.13.8
-
   packages/game-sim: {}
 
   packages/github-workflow:

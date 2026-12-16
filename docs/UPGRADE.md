@@ -13,5 +13,5 @@ DSH 升级后，先只打开 `D:\05_Code\dsh-workbench` 工作区，在一个会
 - 管理器自身不能修复“DSH 升级导致管理器也加载失败”的情况；此时按 README/本文件在 `dsh-workbench` 工作区修复，或使用 DSH 自带的插件管理/市场。
 - 本地源码只是开发源；管理器不会把本地未发布的改动当成已安装版本。
 - 更新不保留旧版本、不回退；发布前必须把测试跑完。
-- 拆分迁移期间旧 `assist-suite` 与新包不要同时启用重复功能；步骤见 [迁移指南](MIGRATION.md)。
-- 本机桌面重启用的是 `window.dshDesktop` 桥；旧包里的 `assist-suite/scripts/patch-desktop-restart.mjs` 在迁移完成前仍保留用于宿主补丁维护。
+- 旧 `assist-suite` 已在本机切换后删除，不要再从历史仓库安装旧 bundle；迁移记录见 [迁移指南](MIGRATION.md)。
+- 应用管理的桌面重启只在 `window.dshDesktop.lifecycle.restart` 存在时可用；当前宿主没有该入口时页面会明确禁用。

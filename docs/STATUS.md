@@ -1,48 +1,54 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 02:25（Asia/Shanghai）。
+时间：2026-12-17 02:35（Asia/Shanghai）。
 
-## 本轮落地
+## 本机切换结果
 
-- Workbench 首页按任务分组；把运行概览、插件管理、应用管理、运行诊断拆成独立页签。新增可选的 `dshWorkbenchSummaries` 宿主服务和 `/dsh-workbench/api/overview`。
-- 管理器可以安装尚未安装的受管插件；更新/全部更新透传已安装 bundle 的当前 `enabled`，不会重新启用已停用插件。已修复像素办公室入口，改用 `sidebarRight.openTab('work-pets-office')`。
-- 新增 `input-studio`：离线语音、转写润色、提示词优化、快捷提问；保留原 `/pro-prompt/*` 路由与 ASR 模型缓存目录。
-- 新增 `personalization`：画像、规则卡、风格预设、生效预览与表达质量；保留原 persona/style 路由与 confluence 数据目录。
-- 新增 `session-control`：回答模式、grilling、协作方式与新会话默认设置的统一入口；保留原回答模式状态目录与 fail-closed 策略。
-- 从 `rd-suite` 拆出 `github-workflow`（Host-only，`github_workflow` 工具与提示段保持），保留研发模式与旧研发行 id。修复研发看板元数据根发现（仓库根可读 107 轮记录）与工具统计按 `{sessionId, root}` 分桶。
-- `game-sim` 升级为多模型协作中心：新增同题对比、智能分工、接力复核页签，经 Harness owner RPC 执行；保留 Cascade 推演/评测/历史与后端。删除引擎运维里重复的多模型入口，保留团队协作开关。
-- 新增配置型 `mcp-config`，迁移三条 MCP 行；未做自研 MCP 界面。
-- 旧 `assist-suite` 源码仍保留作为迁移期参考，不在 Workbench 受管目录中；本轮未改 desktop profile、未安装拆分后的新包、未发布新 Release。
+`desktop` profile 已从旧六包切到新架构：8 个功能插件（`dsh-input-studio`、`dsh-personalization`、`dsh-session-control`、`dsh-rd-suite`、`dsh-github-workflow`、`@local/dsh-game-sim`、`dsh-work-pets`、`dsh-harness-bundle`）与 `dsh-workbench` 均启用，`dsh-mcp-config` 提供 context7 / playwright / codebase-memory 三行。
 
-## 验证
+- 5 个新 bundle 通过 `plugin_manager.install_bundle` 以 `link:` 装入；旧 `assist-core` 的 proPrompt、style、features、回答模式配置已迁到 `input-studio`、`personalization`、`session-control` 行，旧覆盖已移除。
+- 旧 `dsh-assist-suite` 已先停用再 `remove_bundle`；`packages/assist-suite`、旧 `assist-v` 历史 bundle 与旧 tgz 已从工作区删除。
+- `dsh-harness-bundle` 已用 `packages/harness-engines/scripts/desktop.mjs --apply` 换成本地构建的 6 个资产，当前 profile 使用新目录的 tarball。
+- `context7-mcp` 行恢复为 active；`playwright-mcp` 与 `codebase-memory-mcp` 按配置保持停用。
+- 数据原位保留并被新包复用：ASR 缓存 `<DSH_HOME>/storages/assist-suite/local-asr/`；回答模式 `<DSH_HOME>/storages/assist-suite/answer-modes/`；画像/规则卡 `<DSH_HOME>/storages/confluence/v1/`；推演历史沿用 game-sim 存储。
+- 配置中旧 `assist-core` 的 secret 未写入仓库、未打印到回复；仅在本机 profile 的新 loader 行内平移。
 
-- 根 `node scripts/test-all.mjs` 通过（共 11 组）：
+## 实机验证
 
-| 包 | 通过 | 跳过 | 备注 |
-|---|---:|---:|---|
-| workbench | 14 | 0 | 含概览 registry、安装、停用保持、右栏入口测试 |
-| input-studio | 102 | 0 | |
-| personalization | 37 | 0 | |
-| session-control | 82 | 0 | |
-| rd-suite | 323 | 0 | |
-| github-workflow | 113 | 0 | |
-| game-sim | 206 | 1 | 跳过为缺 DSH 源码检出的既有 E2E |
-| work-pets | 63 | 0 | |
-| mcp-config | 12 | 0 | |
-| harness-engines | 206 | 5 | 5 个为环境相关跳过 |
-| assist-suite (legacy) | 229 | 0 | 过渡期旧包测试 |
+- `plugin_manager list_plugins`：278 行，0 个 error；新插件行与 `context7-mcp` 均 active；旧 assist 行 0。
+- `list_bundles`：8 个受管功能插件 + `dsh-mcp-config` 全部 enabled、installed；旧 `dsh-assist-suite` 不在 profile 中。
+- Workbench：首页显示 8 已启用/8 已安装；输入增强（总览/语音/优化/快捷提问、模型已就绪）、个性化（总览/生效预览/表达质量）、会话控制（当前 preset ptc、Agent 模式、团队协作开启、新会话默认）、研发工作台（2.0.3、107 轮、107 次工具调用）、引擎控制台（6 引擎、18 模型）均在 Desktop 打开检查。
+- 实机发现并修复两处集成问题：
+  - 多模型协作的 `remote.models` 读取报错（缺 inject）：已加入 `connection/remote/remote.models`，`game-sim` 207 tests（206 pass/1 skip）。
+  - 运行概览只显示 Host 的 3 个摘要：Workbench 客户端现在提供客户端 `dshWorkbenchSummaries` 注册表并与 Host 摘要合并；`workbench` 15/15 tests。
+- Workbench 概览在修复前实机显示 3 个摘要提供方；修复后窗口被最小化，未再截图，合并逻辑由 15 项测试与源码断言覆盖。
 
-- `node scripts/check-all.mjs` 通过。
-- `pnpm install --offline` 成功，lockfile 已加入新 workspace 项目。
-- 真实 DSH Desktop 界面（本机 127.0.0.1:57272）：Workbench 新首页与运行概览已加载；首次概览因 Host 尚未重载出现 404，用 `plugin_manager set_plugin`（`include:workbench`, enabled=true）重载后刷新摘要成功，返回 200。新插件尚未装进该 profile，因此界面显示“需启用”，摘要提供方为 0。
-- 研发看板回归：仓库根 `collectStatus` 返回 `metadataRoot=packages/rd-suite`、`rounds=107`、`warnings=[]`。
+## 自动验证
 
-## 未做 / 限制
+根 `node scripts/test-all.mjs` 通过（10 组，1159 通过 / 6 跳过）；`node scripts/check-all.mjs` 通过：
 
-- 未修改本机 `desktop` profile 的 bundle 列表，未安装新拆出的包，也未发布任何新 tag/Release；因此 Workbench 当前对未发布新包会显示未安装/未找到发布版。
-- 旧 `assist-suite` 仍启用并保留源码与桌面重启宿主补丁脚本；迁移步骤见 `docs/MIGRATION.md`。新包与旧包不要同时启用来提供重复能力。
-- 未向社区市场提交审核。
-- harness-engines 在本机 profile 是 tarball 安装而不是 link；对其源码的修改（包括协作 UI 去除重复入口）要重新打包/安装后才进入运行中的 profile。
-- Playwright、codebase-memory MCP 仍默认禁用；context7 的行配置已迁到 `mcp-config`，但需要安装该 bundle 才生效。
-- 侧栏 presence 仍是各客户端插件各自监听 `dsh-workbench:presence`（P2 去重未做）。
-- 跨平台未验证；当前主要针对 Windows / DSH 0.3.0-rc.3。
+| 包 | 通过 | 跳过 |
+|---|---:|---:|
+| workbench | 15 | 0 |
+| input-studio | 102 | 0 |
+| personalization | 37 | 0 |
+| session-control | 82 | 0 |
+| rd-suite | 323 | 0 |
+| github-workflow | 113 | 0 |
+| game-sim | 206 | 1 |
+| work-pets | 63 | 0 |
+| harness-engines | 206 | 5 |
+| mcp-config | 12 | 0 |
+
+## GitHub 仓库
+
+- 新建公开仓库：`XiaoleC05/dsh-input-studio`、`dsh-personalization`、`dsh-session-control`、`dsh-github-workflow`、`dsh-mcp-config`、`dsh-work-pets`，均已推送包源码到 `main`。
+- 仍在使用、保持公开：`dsh-workbench`、`dsh-rd-suite`、`dsh-game-sim`、`dsh-harness-engines` 及上述新仓库。
+- 不再使用并转私密：`dsh-assist-suite`、`dsh-rd-mode`。
+
+## 仍待完成/限制
+
+- 新插件的 GitHub Release 资产尚未发布；Workbench 插件管理当前会显示“未找到 release”。
+- `应用管理` 的 DSH 运行时版本在宿主环境取不到显示 `—`；`window.dshDesktop.lifecycle.restart` 未暴露时重启按钮禁用。
+- `rd-suite` 概览在无成员页时仍显示旧文案“成员页面未加载：检查 bundle 是否完整启用。”，功能不受影响。
+- 旧 `assist-suite` 的历史 metrics/audit 文件仍在 `storages/assist-suite/` 下，新包不复用它们；与新插件复用的 ASR/回答模式目录共存。
