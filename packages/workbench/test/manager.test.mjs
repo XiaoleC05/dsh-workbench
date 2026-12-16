@@ -26,10 +26,12 @@ class FakePluginManager {
     ]
     this.installs = []
     this.toggles = []
+    this.plugins = []
   }
   async listBundles({ names }) {
     return this.bundles.filter(bundle => !names || names.includes(bundle.name)).map(bundle => ({ ...bundle }))
   }
+  async listPlugins() { return this.plugins.map(entry => ({ ...entry })) }
   async installBundle(path, options) {
     this.installs.push({ path, options })
     let bundle = this.bundles.find(item => item.name === options.expected.name)
@@ -110,6 +112,63 @@ test('toggle calls pluginManager and reports disabled state', async () => {
     assert.equal(out.ok, true)
     assert.equal(out.state.items.find(item => item.id === 'work-pets').enabled, false)
     assert.deepEqual(pm.toggles, [{ name: 'dsh-work-pets', enabled: false }])
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('state joins bundle rows with live plugin entries and reports partial activation', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    pm.bundles[0].rows = [
+      { rowId: 'row-a', moduleName: 'pkg/a', entryId: 'entry-a' },
+      { rowId: 'row-b', moduleName: 'pkg/b', entryId: 'entry-b' },
+    ]
+    pm.plugins = [
+      { entryId: 'entry-a', moduleName: 'pkg/a', enabled: true, fiberPhase: 'active' },
+      { entryId: 'entry-b', moduleName: 'pkg/b', enabled: false, fiberPhase: null },
+    ]
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl: fakeFetch().impl, repository: 'X/test' })
+    let item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
+    assert.equal(item.rowCount, 2)
+    assert.equal(item.enabledRowCount, 1)
+    assert.equal(item.partial, true)
+    assert.equal(item.health, 'partial')
+    assert.equal(item.rows[0].enabled, true)
+    assert.equal(item.rows[1].enabled, false)
+    assert.equal(item.error, null)
+
+    pm.plugins[1] = { ...pm.plugins[1], diagnostic: 'row failed to start' }
+    item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
+    assert.equal(item.health, 'error')
+    assert.equal(item.error, 'row failed to start')
+    assert.equal(item.rows[1].error, 'row failed to start')
+
+    pm.bundles[0].error = { code: 'incompatible-version', diagnostic: 'host version rejected' }
+    item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
+    assert.equal(item.error, 'host version rejected')
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('a toggling restart requirement survives a later update check', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    const original = pm.setBundleEnabled.bind(pm)
+    pm.setBundleEnabled = async (name, enabled) => {
+      await original(name, enabled)
+      return { application: 'restart-required', restartReason: 'no-hmr' }
+    }
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl: fakeFetch().impl, repository: 'X/test' })
+    const out = await manager.toggle('work-pets', false)
+    assert.equal(out.ok, true)
+    const toggled = out.state.items.find(item => item.id === 'work-pets')
+    assert.equal(toggled.enabled, false)
+    assert.equal(toggled.pendingRestart, true)
+    assert.equal(toggled.restartReason, 'no-hmr')
+    await manager.check()
+    const after = (await manager.getState()).items.find(item => item.id === 'work-pets')
+    assert.equal(after.pendingRestart, true, 'a release check must not clear a pending toggle restart')
+    assert.equal(after.restartReason, 'no-hmr')
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 

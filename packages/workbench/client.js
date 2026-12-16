@@ -21,6 +21,7 @@ window.__ModuleLoader__.load({
         version: '版本', latestLabel: '最新', sourceDev: '开发链接', sourceRelease: '发布包', errorPrefix: '错误：',
         actionFailed: '操作失败：', toggleFailed: '切换失败：', updateDone: '更新完成。', updateSomeFailed: '部分插件更新失败。',
         install: '安装', installing: '安装中…', installDone: '安装完成。', installFailed: '安装失败：', readyInstall: '可安装',
+        activation: '启用状态', partialEnabled: '部分启用', restartPending: '待重启生效', toggleRestart: '已切换，重启 DSH 生效。', healthPartial: '部分启用',
         navAria: '工作台页面', homeTab: '首页', overviewTab: '运行概览', pluginsTab: '插件管理', appTab: '应用管理', diagnosticsTab: '运行诊断',
         homeHint: '选择一项能力直接打开；未安装或已停用的插件会带你回到插件管理。',
         groupCommon: '常用功能', groupCollab: '多模型协作', groupMore: '更多功能', groupOptional: '可选扩展',
@@ -71,6 +72,7 @@ window.__ModuleLoader__.load({
         version: 'Version', latestLabel: 'Latest', sourceDev: 'Dev link', sourceRelease: 'Release package', errorPrefix: 'Error: ',
         actionFailed: 'Action failed: ', toggleFailed: 'Toggle failed: ', updateDone: 'Update complete.', updateSomeFailed: 'Some updates failed.',
         install: 'Install', installing: 'Installing…', installDone: 'Installed.', installFailed: 'Install failed: ', readyInstall: 'Ready to install',
+        activation: 'Activation', partialEnabled: 'Partially enabled', restartPending: 'Restart required', toggleRestart: 'Switched; restart DSH to apply.', healthPartial: 'Partially enabled',
         navAria: 'Workbench views', homeTab: 'Home', overviewTab: 'Overview', pluginsTab: 'Plugins', appTab: 'Application', diagnosticsTab: 'Diagnostics',
         homeHint: 'Open a capability directly. Missing or disabled plugins take you back to plugin management.',
         groupCommon: 'Frequently used', groupCollab: 'Multi-model collaboration', groupMore: 'More features', groupOptional: 'Optional extension',
@@ -346,6 +348,15 @@ window.__ModuleLoader__.load({
       return { tone: 'muted', key: 'unknown' };
     }
 
+    function activationInfo(item, t) {
+      if (!item.installed) return { tone: 'muted', label: t('notInstalled') };
+      if (item.error) return { tone: 'error', label: t('healthError') };
+      if (item.pendingRestart) return { tone: 'info', label: t('restartPending') };
+      if (item.partial) return { tone: 'warn', label: t('partialEnabled') + ' (' + item.enabledRowCount + '/' + item.rowCount + ')' };
+      if (item.enabled) return { tone: 'ok', label: t('enabled') };
+      return { tone: 'muted', label: t('disabled') };
+    }
+
     function readDesktopHost() {
       try {
         const host = globalThis.dshDesktop;
@@ -461,6 +472,12 @@ window.__ModuleLoader__.load({
         return json.data;
       }, []);
 
+      const refreshState = useCallback(async () => {
+        const next = await call('/state');
+        if (aliveRef.current) { setData(next); setLoading(false); setFatal(''); }
+        return next;
+      }, [call]);
+
       const loadOverview = useCallback(async () => {
         if (!aliveRef.current) return;
         setOverviewLoading(true);
@@ -491,9 +508,8 @@ window.__ModuleLoader__.load({
         bootRef.current = true;
         (async () => {
           try {
-            const first = await call('/state');
+            const first = await refreshState();
             if (!aliveRef.current) return;
-            setData(first); setLoading(false);
             void loadOverview();
             const age = first.checkedAt ? Date.now() - new Date(first.checkedAt).getTime() : Infinity;
             if (!first.checkedAt || age > 300000) await check();
@@ -502,7 +518,30 @@ window.__ModuleLoader__.load({
           }
         })();
         return () => { aliveRef.current = false };
-      }, [call, check, loadOverview]);
+      }, [check, loadOverview, refreshState]);
+
+      useEffect(() => {
+        if (!ctx?.remote || typeof ctx.remote.$on !== 'function') return undefined;
+        let disposed = false;
+        let timer = null;
+        const schedule = () => {
+          if (disposed || timer !== null) return;
+          timer = setTimeout(() => {
+            timer = null;
+            if (!disposed) void refreshState().catch(() => {});
+          }, 100);
+        };
+        let offChanged = () => {};
+        let offReset = () => {};
+        try { offChanged = ctx.remote.$on('plugin-manager/changed', schedule) || offChanged; } catch {}
+        try { if (typeof ctx.on === 'function') offReset = ctx.on('connection/reset', schedule) || offReset; } catch {}
+        return () => {
+          disposed = true;
+          if (timer !== null) clearTimeout(timer);
+          try { offChanged() } catch {}
+          try { offReset() } catch {}
+        };
+      }, [ctx, refreshState]);
 
       const updateOne = useCallback(async (id) => {
         setBusy('update:' + id); setNotice('');
@@ -532,6 +571,7 @@ window.__ModuleLoader__.load({
           const out = await call('/toggle', { method: 'POST', body: { id: item.id, enabled } });
           if (out && out.state && aliveRef.current) setData(out.state);
           if (out && out.ok === false && aliveRef.current) setNotice(t('toggleFailed') + (out.message || out.error || ''));
+          else if (out?.result?.application === 'restart-required' && aliveRef.current) setNotice(t('toggleRestart'));
         } catch (error) { if (aliveRef.current) setNotice(t('toggleFailed') + (error instanceof Error ? error.message : String(error))) }
         finally { if (aliveRef.current) setBusy(''); }
       }, [call, t]);
@@ -716,18 +756,20 @@ window.__ModuleLoader__.load({
             h('div', { style: S.stat, title: 'Workbench version' }, 'Workbench ' + (data?.workbenchVersion || '0.1.1'))),
           h('div', { style: S.grid }, items.map(item => {
             const info = statusInfo(item, busy);
+            const activation = activationInfo(item, t);
+            const statusBadge = item.pendingRestart && item.status !== 'restart-required' ? { tone: 'info', key: 'restartPending' } : info;
             const itemBusy = busy === ('update:' + item.id) || busy === ('toggle:' + item.id) || busy === ('install:' + item.id);
             const canOpen = item.installed && item.enabled && (item.panelId || item.rightbar);
             const sourceIsDev = typeof item.source === 'string' && item.source.startsWith('link:');
             return h('article', { key: item.id, style: S.card, 'data-plugin-id': item.id },
               h('div', { style: S.cardTop },
                 h('div', { style: { minWidth: 0 } }, h('h2', { style: S.cardTitle }, item.title), h('p', { style: S.cardDesc }, item.description)),
-                h('span', { style: S.badge(info.tone), 'aria-live': 'polite' }, info.key === 'checking' ? t('checking') : t(info.key))),
+                h('span', { style: S.badge(statusBadge.tone), 'aria-live': 'polite' }, statusBadge.key === 'checking' ? t('checking') : t(statusBadge.key))),
               h('div', { style: S.metaGrid },
                 h('span', { style: S.metaKey }, t('version')), h('span', { style: S.metaVal }, item.installed ? 'v' + item.version : t('notInstalled')),
                 h('span', { style: S.metaKey }, t('latestLabel')), h('span', { style: S.metaVal }, item.latestVersion ? 'v' + item.latestVersion : '—'),
-                h('span', { style: S.metaKey }, t('sourceRelease')), h('span', { style: S.metaVal }, item.installed ? (sourceIsDev ? t('sourceDev') : (item.source ? 'GitHub Release' : '—')) : '—')),
-              item.installed && !item.enabled ? h('p', { style: S.cardDesc }, t('disabled')) : null,
+                h('span', { style: S.metaKey }, t('sourceRelease')), h('span', { style: S.metaVal }, item.installed ? (sourceIsDev ? t('sourceDev') : (item.source ? 'GitHub Release' : '—')) : '—'),
+                h('span', { style: S.metaKey }, t('activation')), h('span', { style: S.metaVal }, activation.label)),
               !item.installed ? h('p', { style: S.cardDesc }, t('notInstalledHint')) : null,
               item.error ? h('p', { style: S.errorText }, t('errorPrefix') + item.error) : null,
               h('div', { style: S.cardFoot },
@@ -771,7 +813,7 @@ window.__ModuleLoader__.load({
             items.length === 0 ? h('p', { style: S.cardDesc }, t('diagnosticsEmpty')) : h('div', { style: S.kv },
               items.flatMap(item => [
                 h('span', { key: item.id + '-name', style: S.kvKey }, item.title),
-                h('span', { key: item.id + '-state', style: S.kvVal }, (item.health === 'ok' ? t('healthOk') : item.health === 'disabled' ? t('healthDisabled') : item.health === 'not-installed' ? t('healthNotInstalled') : t('healthError')) + (item.error ? ' — ' + item.error : '')),
+                h('span', { key: item.id + '-state', style: S.kvVal }, (item.health === 'ok' ? t('healthOk') : item.health === 'disabled' ? t('healthDisabled') : item.health === 'partial' ? t('healthPartial') : item.health === 'not-installed' ? t('healthNotInstalled') : t('healthError')) + (item.error ? ' — ' + item.error : '')),
               ])),
             errors.length === 0 && items.length > 0 ? h('p', { style: S.rowDesc }, t('noPluginErrors')) : null,
             data?.error ? h('p', { role: 'alert', style: S.errorText }, t('errorPrefix') + data.error) : null),
@@ -814,8 +856,8 @@ window.__ModuleLoader__.load({
     let pageContext = null;
 
     return {
-      inject: ['slots', 'layout', 'locale'],
-      __test: { returnStore, workbenchMemory, STRINGS, WORKBENCH_CSS },
+      inject: ['slots', 'layout', 'locale', 'remote'],
+      __test: { returnStore, workbenchMemory, STRINGS, WORKBENCH_CSS, activationInfo },
       apply(ctx) {
         if (!ctx || !ctx.slots) return;
         let t = (key) => key;

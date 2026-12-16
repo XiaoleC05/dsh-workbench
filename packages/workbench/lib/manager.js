@@ -34,7 +34,8 @@ export class WorkbenchManager {
     this.error = null
     this.runtime = new Map(MANAGED_PLUGINS.map(meta => [meta.id, {
       latestVersion: null, latestTag: null, assetName: null, assetUrl: null, extraAssets: [], downloadedPath: null,
-      downloading: false, downloadError: null, phase: 'idle', restartRequired: false, error: null,
+      downloading: false, downloadError: null, phase: 'idle', restartRequired: false, toggleRestartRequired: false,
+      restartReason: null, toggleRestartReason: null, error: null,
     }]))
   }
 
@@ -44,8 +45,17 @@ export class WorkbenchManager {
     return new Map((Array.isArray(bundles) ? bundles : []).map(bundle => [bundle.name, bundle]))
   }
 
+  async listPluginEntries() {
+    if (typeof this.pluginManager?.listPlugins !== 'function') return []
+    try {
+      const entries = await this.pluginManager.listPlugins()
+      return Array.isArray(entries) ? entries : []
+    } catch { return [] }
+  }
+
   async getState() {
-    const bundles = await this.listManagedBundles()
+    const [bundles, pluginEntries] = await Promise.all([this.listManagedBundles(), this.listPluginEntries()])
+    const entriesById = new Map(pluginEntries.map(entry => [entry.entryId, entry]))
     const items = []
     for (const meta of MANAGED_PLUGINS) {
       const r = this.runtime.get(meta.id)
@@ -56,6 +66,21 @@ export class WorkbenchManager {
       const latestVersion = r.latestVersion
       const needsUpdate = Boolean(installed && latestVersion && isNewer(latestVersion, version))
       const downloaded = Boolean(r.downloadedPath && existsSync(r.downloadedPath))
+      const rows = (Array.isArray(bundle?.rows) ? bundle.rows : []).map(row => {
+        const entry = row.entryId ? entriesById.get(row.entryId) || null : null
+        return {
+          rowId: row.rowId, moduleName: row.moduleName, entryId: row.entryId ?? null,
+          enabled: installed && entry?.enabled === true, fiberPhase: entry?.fiberPhase ?? null,
+          error: entry?.diagnostic ? String(entry.diagnostic) : null,
+        }
+      })
+      const enabledRowCount = rows.filter(row => row.enabled).length
+      const partial = Boolean(installed && enabled && rows.length > 0 && enabledRowCount < rows.length)
+      const bundleError = bundle?.error
+        ? (typeof bundle.error === 'string' ? bundle.error : bundle.error.diagnostic || bundle.error.code || JSON.stringify(bundle.error))
+        : null
+      const rowError = rows.find(row => row.error)?.error || null
+      const error = r.error || r.downloadError || bundleError || rowError
       let status
       if (r.phase === 'installing') status = 'installing'
       else if (r.phase === 'updating') status = 'updating'
@@ -73,12 +98,15 @@ export class WorkbenchManager {
         panelId: meta.panelId ?? null, rightbar: meta.rightbar === true,
         rightbarTabKind: meta.rightbarTabKind ?? null,
         installed, enabled, version, source: bundle?.source ?? null,
+        rows, rowCount: rows.length, enabledRowCount, partial,
+        pendingRestart: Boolean(r.restartRequired || r.toggleRestartRequired),
+        restartReason: r.toggleRestartRequired ? r.toggleRestartReason : (r.restartRequired ? r.restartReason : null),
         latestVersion, latestTag: r.latestTag, assetName: r.assetName,
         needsUpdate, downloaded, status,
-        canUpdate: Boolean(installed && needsUpdate && downloaded && !this.updating && r.phase !== 'updating' && !r.restartRequired),
+        canUpdate: Boolean(installed && needsUpdate && downloaded && !this.updating && r.phase !== 'updating' && !r.restartRequired && !r.toggleRestartRequired),
         canInstall: Boolean(!installed && downloaded && !this.updating && !this.installing && r.phase !== 'installing'),
-        health: !installed ? 'not-installed' : bundle?.error ? 'error' : !enabled ? 'disabled' : 'ok',
-        error: r.error || r.downloadError || (bundle?.error ? String(bundle.error) : null),
+        health: !installed ? 'not-installed' : error ? 'error' : !enabled ? 'disabled' : partial ? 'partial' : 'ok',
+        error,
       })
     }
     return {
@@ -136,6 +164,7 @@ export class WorkbenchManager {
         r.error = null
         r.downloadError = null
         r.restartRequired = false
+        r.restartReason = null
         const latest = selectLatestRelease(releases, meta.tagPrefix)
         if (!latest) {
           r.latestVersion = null; r.latestTag = null; r.assetName = null; r.assetUrl = null; r.extraAssets = []
@@ -233,6 +262,7 @@ export class WorkbenchManager {
       const ok = result?.application === 'applied' || result?.application === 'restart-required'
       if (ok) {
         r.restartRequired = result.application === 'restart-required'
+        r.restartReason = r.restartRequired ? (result.restartReason ?? null) : null
         r.downloadError = null
         await this.pruneOlderDownloads(meta, dest)
         return { id: meta.id, ok: true, application: result.application, message: result.application === 'restart-required' ? '已更新，重启 DSH 生效' : '已更新' }
@@ -280,6 +310,11 @@ export class WorkbenchManager {
     try {
       const result = await this.pluginManager.setBundleEnabled(meta.bundleName, enabled)
       const ok = result?.application === 'applied' || result?.application === 'restart-required'
+      const r = this.runtime.get(meta.id)
+      if (ok) {
+        r.toggleRestartRequired = result.application === 'restart-required'
+        r.toggleRestartReason = r.toggleRestartRequired ? (result.restartReason ?? null) : null
+      }
       return { ok, result, message: ok ? (result.application === 'restart-required' ? '已切换，重启 DSH 生效' : '已切换') : (result?.error?.diagnostic || result?.error?.code || '切换失败'), state: await this.getState() }
     } catch (error) {
       return { ok: false, error: errorMessage(error) }
@@ -303,6 +338,7 @@ export class WorkbenchManager {
       const ok = result?.application === 'applied' || result?.application === 'restart-required'
       if (ok) {
         r.restartRequired = result.application === 'restart-required'
+        r.restartReason = r.restartRequired ? (result.restartReason ?? null) : null
         r.downloadError = null
         await this.pruneOlderDownloads(meta, dest)
         return { id: meta.id, ok: true, application: result.application, message: result.application === 'restart-required' ? '已安装，重启 DSH 生效' : '已安装' }
