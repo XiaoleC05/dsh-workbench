@@ -2,6 +2,12 @@
 
 统一会话设置入口：在一个主面板里查看工作预设、切换当前会话的回答模式与协作方式、读取/保存新会话默认设置。回答模式的输入框胶囊继续保留。
 
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.1.1 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/session-control`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+
+## 安装与升级
+
+本包在 Workbench 受管目录中（`session-control`）。唯一安装源是 monorepo GitHub Releases：tag `session-control-v0.1.1`，资产 `dsh-session-control-0.1.1.tgz`。在 Workbench 插件管理中检查更新即可从 0.1.0 一次性升级到 0.1.1；不保留旧版本。手动安装时在 DSH「插件 → 添加插件」选择 Release 资产，开发时也可选择本目录。
+
 ## 功能
 
 - **工作预设**：说明标准与研发两种用法，只读显示当前 agentPreset（列表摘要或 `agentPreset` 投影可读时），并打开研发面板（主面板 key `rd-hub`）。不写入预设。
@@ -9,7 +15,7 @@
 - **协作方式**：读取 `agentTeam` 与 `modelSelectionLock` 投影，调用 `ctx.remote.agentTeams.setEnabled(sessionId, enabled)` 切换根会话的单智能体/团队协作；子代理会话与已锁定引擎/模型的会话只读并展示原因。原输入框下方协作开关保持不变。
 - **新会话默认**：通过 Harness 的 `/harness-settings` RPC `load` / `save-session-defaults` 读取默认模型与默认协作，可在可写且 revision 有效时切换默认协作；保存后用于新建会话，当前未绑定的空白会话也会立即应用。响应不符合预期时保持只读。
 - **功能开关**：`answerMode` 与 `grilling` 默认开启；面板底部可翻转并尽量写回 loader 行。新客户端使用 `window.__SESSION_CONTROL_FEATURES__`，不读取 `__ASSIST_SUITE_FEATURES__`。
-- **grilling 技能**：`grilling` / `grill-me` 的提示词与 assist-suite 相同；`skills` 服务不存在时静默跳过。
+- **grilling 技能**：提供 `grilling` / `grill-me` 提示词；`skills` 服务不存在时静默跳过。
 
 ## 配置
 
@@ -31,11 +37,12 @@ Loader 行 id 为 `session-control`，name 为 `dsh-session-control`：
 
 ## 兼容性与数据位置
 
+- 已在 DSH 0.3.0-rc.3、Node.js 22 上验证。
 - 回答模式路由保持 `/assist-suite/answer-mode`，响应体与错误码保持 assist-suite 语义。
 - 状态目录保持 `<DSH_HOME>/storages/assist-suite/answer-modes`；文件名为 `sha256(sessionId).json`，内容为 `{ version: 1, sessionId, mode }`。
 - 工具 registry 的全局缓存键保持 `Symbol.for("dsh-assist-suite.answer-mode.registries.v1")`。
 - 工具 guard、只读工具白名单、忙碌禁切、父子会话继承和 fail-closed 行为随 `src/answer-mode` 原样迁入。
-- 旧 `assist-suite` 与 `harness` 包不在本包内修改；两套插件同时启用时，相同技能名按宿主 first-wins 规则处理。
+- 旧 `dsh-assist-suite` 已从本仓库移除，不要重新启用旧包；当前只由本包注册 `grilling` / `grill-me` 技能。若历史 profile 仍有旧包或旧技能行，升级前先移除，避免同名技能按宿主 first-wins 规则互相遮蔽。
 
 ## 目录
 
@@ -60,3 +67,8 @@ node --test "test/*.test.js"
 - 没有 `remote.agentTeams` 时协作方式区只读；没有 `agentTeam` 投影时不对状态做猜测。
 - `/harness-settings` 不存在、返回结构不符或 `revision` 无效时，新会话默认区只读并给出原因。
 - 面板只显示当前主视图会话；没有 mainView 保留的会话时给出空态说明。
+
+## 变更与许可
+
+- [CHANGELOG.md](CHANGELOG.md) · [MIT LICENSE](LICENSE)
+- 源码与问题跟踪：[XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)；发布流程见 [docs/RELEASE.md](../../docs/RELEASE.md)。

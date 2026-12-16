@@ -9,6 +9,12 @@
 
 ## 明细
 
+## 2.1.0 — 2026-12-17
+
+- 将 GitHub 交付拆为独立插件 `dsh-github-workflow`，将 context7/playwright/codebase-memory 三行迁至独立 bundle `dsh-mcp-config`；研发套件只保留规范与技能，旧 profile 的 `github-issue-first-workflow` 行仍兼容。
+- 修复工作区根与元数据读取、工具耗时作用域；PTC 注册改用 DSH 0.3.0-rc.3 的 `tool-registry-ptc`，并修复预设中的条件工具分支与注册表适配。
+- 修复研发模式文案、运行时版本读取、Workbench 入口与只读运行摘要；更新 README、测试与发布文档。
+
 ## 2.0.3 — 2026-12-16
 
 - 研发工作台显示已安装的插件版本。工作区版本、账本和变更日志继续按工作区读取。(#165)

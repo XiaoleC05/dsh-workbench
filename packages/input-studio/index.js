@@ -11,7 +11,7 @@ import { createFeatureGate, lockedFeatures, mountFeatureRoutes } from './src/fea
 import { createModuleLogger } from './src/kit.js'
 import { createCallCounters } from './src/summary.js'
 
-export const VERSION = '0.1.0'
+export const VERSION = '0.2.0'
 export const name = 'input-studio'
 
 /** The route surface needs the web server; llm/agents/sessions are read optionally. */

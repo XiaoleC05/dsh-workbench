@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
     const TAB_KIND = 'input-studio';
     const API_BASE = '/pro-prompt';
     const STYLE_ID = PLUGIN_ID + '/client.css';
-    const VERSION = '0.1.0';
+    const VERSION = '0.2.0';
     const NAV_VIEWS = ['overview', 'optimize', 'quickPrompts'];
     const FEATURE_KEYS = {
       optimize: ['featureOptimize', 'featureOptimizeDesc'],

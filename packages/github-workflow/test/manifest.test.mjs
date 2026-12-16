@@ -28,7 +28,7 @@ function fileCovered(files, relative) {
 test('manifest declares one standalone Host bundle with no client entry', () => {
   const manifest = readJson('package.json')
   assert.equal(manifest.name, 'dsh-github-workflow')
-  assert.equal(manifest.version, '0.1.0')
+  assert.equal(manifest.version, '0.2.0')
   assert.equal(manifest.type, 'module')
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(manifest.dsh.client, undefined, 'Host-only: no web client declaration')

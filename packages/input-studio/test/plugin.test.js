@@ -97,9 +97,9 @@ function harness(options = {}) {
   return { registered, call, edits, logs, effects, injectedDeps, providers, ctx, disposeAll };
 }
 
-test('the package exports the manifest shape and version 0.1.0', () => {
+test('the package exports the manifest shape and version 0.2.0', () => {
   assert.equal(name, 'input-studio');
-  assert.equal(VERSION, '0.1.0');
+  assert.equal(VERSION, '0.2.0');
   assert.deepEqual(inject, ['webServer']);
   assert.equal(typeof Config, 'function');
   const resolved = Config({ proPrompt: {}, features: {} });
@@ -124,7 +124,7 @@ test('apply registers only status, optimize, default-mode and features without t
     const status = await h.call('GET', '/pro-prompt/status?sessionId=s1');
     assert.equal(status.statusCode, 200);
     const data = status.json().data;
-    assert.equal(data.version, '0.1.0');
+  assert.equal(data.version, '0.2.0');
     assert.deepEqual(data.features, { optimize: true, quickPrompts: true });
     assert.equal(data.quickPrompts.length, 5);
     for (const retired of ['asr', 'asrReady', 'offlineRecognition', 'runtimeReady', 'modelState', 'language', 'maxSeconds', 'polish']) {
@@ -221,7 +221,7 @@ test('the optional Workbench summary reports switches and recent optimize calls'
     const before = h.providers.get('input-studio')();
     assert.equal(before.id, 'input-studio');
     assert.equal(before.title, '输入增强');
-    assert.equal(before.version, '0.1.0');
+  assert.equal(before.version, '0.2.0');
     for (const retired of ['voiceReady', 'voiceState', 'voiceCalls', 'voice']) assert.equal(retired in before, false, retired + ' is retired');
     assert.equal(before.optimize, true);
     assert.equal(before.quickPrompts, true);

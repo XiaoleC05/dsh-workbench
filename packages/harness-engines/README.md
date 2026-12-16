@@ -2,6 +2,8 @@
 
 在 DeepSeek Harness 里为每个会话选择 DeepSeek、Claude Code、Codex、Pi、Antigravity（ACP）或 Grok Build（ACP），并在首轮后锁定引擎和模型。
 
+> 兼容 DSH 0.3.0-rc.3 · 发布版本 0.3.0-alpha.3（六包同版） · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/harness-engines`） · [变更日志](CHANGELOG.md) · [发布入口 CHANGELOG](harness-bundle/CHANGELOG.md)
+
 | 目录 | 包名 | Cordis 插件 id |
 |---|---|---|
 | `harness` | `dsh-harness` | `harness` |
@@ -10,6 +12,22 @@
 | `harness-engine-codex` | `dsh-harness-engine-codex` | `harness-engine-codex` |
 | `harness-engine-pi` | `dsh-harness-engine-pi` | `harness-engine-pi` |
 | `harness-bundle` | `dsh-harness-bundle` | 组合补丁，不单独占一个运行中的 id |
+
+## 安装与升级
+
+本套件由 Workbench 管理（目录 id `engines`）。唯一安装与发布源是 monorepo GitHub Releases：tag `engines-v0.3.0-alpha.3`，必须同时带齐六个资产：
+
+- `dsh-harness-bundle-0.3.0-alpha.3.tgz`
+- `dsh-harness-0.3.0-alpha.3.tgz`
+- `dsh-harness-engine-acp-0.3.0-alpha.3.tgz`、`dsh-harness-engine-claude-0.3.0-alpha.3.tgz`、`dsh-harness-engine-codex-0.3.0-alpha.3.tgz`、`dsh-harness-engine-pi-0.3.0-alpha.3.tgz`
+
+六个包由 `harness-bundle` 入口一起发布，版本必须保持相同；Workbench 更新会校验每个成员资产的名字、大小与 SHA-256。已在 Workbench 中的用户从插件管理检查更新并一次性升级到 0.3.0-alpha.3；不保留旧版本。旧独立 `dsh-harness-engines` 仓库不再作为安装来源，源码与问题统一在 monorepo 维护。
+
+六个包均声明 `engines.dsh: ^0.3.0-rc.3`、Node.js ≥22，并各带 MIT [LICENSE](harness-bundle/LICENSE)。手动打包或升级已有桌面 profile 时使用下方的桌面安装与维护命令；发布工具参数见 [docs/RELEASE.md](../../docs/RELEASE.md)。
+
+## 配置
+
+各包的 loader 行、模型路由、默认模型与引擎偏好保存在 profile／共享配置文件中，不存放在本仓库。Harness 面板保存的默认值写入 `harness.config.enginePreferences` 与 `harness.config.sessionDefaults`；引擎的 `settingsFile`、`configFile`、`modelCatalogFile` 等由各子包配置。组合入口见 [harness-bundle/cordis.patch.yml](harness-bundle/cordis.patch.yml)，逐引擎说明见下方“引擎控制台与对话界面”、[Pi 引擎说明](harness-engine-pi/README.md) 与各子包 README。
 
 ## 桌面安装与维护
 
@@ -31,17 +49,17 @@ node scripts/desktop.mjs --profile "$env:DSH_PROFILE_DIR" --check
 ```yaml
 - insert:
     - id: harness
-      name: 'D:\work\dsh-harness-engines\harness\lib\index.js'
+      name: 'D:\path\dsh-workbench\packages\harness-engines\harness\lib\index.js'
     - id: harness-engine-antigravity
-      name: 'D:\work\dsh-harness-engines\harness-engine-acp\lib\index.js'
+      name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-acp\lib\index.js'
     - id: harness-engine-grok-build
-      name: 'D:\work\dsh-harness-engines\harness-engine-acp\lib\index.js'
+      name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-acp\lib\index.js'
     - id: harness-engine-claude-code
-      name: 'D:\work\dsh-harness-engines\harness-engine-claude\lib\index.js'
+      name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-claude\lib\index.js'
     - id: harness-engine-codex
-      name: 'D:\work\dsh-harness-engines\harness-engine-codex\lib\index.js'
+      name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-codex\lib\index.js'
     - id: harness-engine-pi
-      name: 'D:\work\dsh-harness-engines\harness-engine-pi\lib\index.js'
+      name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-pi\lib\index.js'
 ```
 
 组合包按包名解析同一组引擎。模型路由和 CLI 配置见 [组合补丁](harness-bundle/cordis.patch.yml)。
@@ -97,6 +115,11 @@ Antigravity 通过 `PATH` 中的 `agy` 启动器加载 CC Switch 网关配置。
 
 ## 文档
 
+- [变更日志](CHANGELOG.md) · [发布入口变更日志](harness-bundle/CHANGELOG.md)
 - [工作区结构与清理约定](docs/workspace.md)
 - [claude-squad 参考评估](docs/claude-squad-review.md)
 - [输入框界面评审的落地边界](docs/composer-ui-triage.md)
+
+## 变更与许可
+
+六包均为 MIT 许可，各自附带 `LICENSE`：`harness-bundle/LICENSE`、`harness/LICENSE`、`harness-engine-acp/LICENSE`、`harness-engine-claude/LICENSE`、`harness-engine-codex/LICENSE`、`harness-engine-pi/LICENSE`。变更见 [CHANGELOG.md](CHANGELOG.md)；发布与验证限制同时记录在 [发布入口 CHANGELOG](harness-bundle/CHANGELOG.md)。源码与问题跟踪：[XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)。

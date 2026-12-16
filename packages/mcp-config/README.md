@@ -2,6 +2,12 @@
 
 DeepSeek Harness 的独立 MCP 配置 bundle：三行 `@deepseek-ai/dsh-mcp-client` 配置，context7 文档检索默认启用，Playwright 浏览器与 codebase-memory 代码图谱默认禁用。纯配置，无 Host / Client 入口，没有自研界面。
 
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.1.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/mcp-config`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+
+## 兼容性与来源
+
+已在 DSH 0.3.0-rc.3、Node.js 22 上验证；运行时需要本机 `npx` 与网络。唯一维护与发布源是 monorepo `XiaoleC05/dsh-workbench`；旧独立仓库不再作为安装来源。本包不在 Workbench 受管目录中，由 DSH 插件管理安装。
+
 ## 包含的配置
 
 | 行 id | serverName | 工具 | 默认状态 | 固定版本 |
@@ -20,13 +26,15 @@ DeepSeek Harness 的独立 MCP 配置 bundle：三行 `@deepseek-ai/dsh-mcp-clie
 
 ## 安装
 
-在 DSH 的「插件 → 添加插件」中选择 `packages/mcp-config`，或在会话中执行：
+发布源是 monorepo GitHub Releases：tag `mcp-config-v0.1.0`，资产 `dsh-mcp-config-0.1.0.tgz`。在 DSH 的「插件 → 添加插件」中选择 Release 资产；开发时选择 `packages/mcp-config`，或在会话中执行：
 
 ```text
 plugin_manager install_bundle target="link:D:\path\dsh-workbench\packages\mcp-config"
 ```
 
 启用 bundle 后新建会话；MCP 工具以 `mcp__<serverName>__<tool>` 出现。
+
+升级时在 DSH 插件管理中安装新版；若提示 `already-installed`，先移除旧 bundle 再安装。版本保持 0.1.0 时不会生成新 Release，本轮仅补充文档与变更日志，需要新包时先升版本再按发布流程操作。
 
 ## 启用与停用
 
@@ -59,4 +67,4 @@ npm test
 
 ## 许可
 
-MIT，版权归 XiaoleC05。见 [LICENSE](LICENSE)。
+MIT，版权归 XiaoleC05。见 [LICENSE](LICENSE) 与 [CHANGELOG.md](CHANGELOG.md)；源码在 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) 的 `packages/mcp-config`。

@@ -1,6 +1,6 @@
 {
   "name": "dsh-rd-suite",
-  "version": "2.0.3",
+  "version": "2.1.0",
   "type": "module",
   "scripts": {
     "build": "node scripts/build-client.mjs",
@@ -71,7 +71,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/XiaoleC05/dsh-rd-suite.git"
+    "url": "git+https://github.com/XiaoleC05/dsh-workbench.git",
+    "directory": "packages/rd-suite"
   },
   "keywords": [
     "dsh",
@@ -86,8 +87,8 @@
     "registry": "https://registry.npmjs.org/"
   },
   "author": "XiaoleC05",
-  "homepage": "https://github.com/XiaoleC05/dsh-rd-suite#readme",
+  "homepage": "https://github.com/XiaoleC05/dsh-workbench/tree/main/packages/rd-suite#readme",
   "bugs": {
-    "url": "https://github.com/XiaoleC05/dsh-rd-suite/issues"
+    "url": "https://github.com/XiaoleC05/dsh-workbench/issues"
   }
 }

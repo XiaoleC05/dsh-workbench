@@ -26,7 +26,7 @@ export class WorkbenchManager {
     this.storageDir = options.storageDir
     this.fetchImpl = options.fetchImpl || globalThis.fetch
     this.timeoutMs = options.timeoutMs || 20000
-    this.workbenchVersion = options.workbenchVersion || readJson(join(HERE, '..', 'package.json'))?.version || '0.1.0'
+    this.workbenchVersion = options.workbenchVersion || readJson(join(HERE, '..', 'package.json'))?.version || '0.2.0'
     this.runtimeVersion = options.runtimeVersion ?? null
     this.checkedAt = null
     this.checking = false
