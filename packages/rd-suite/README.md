@@ -11,14 +11,16 @@ DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和
 - **两道关卡**：S5 验证不接受口头通过；L3 由独立验收子代理 `review_agent` 不带作者上下文亲自重跑，先给 VERDICT。
 - **GitHub 交付规范**：`preset-rd` 保留 G0–G7 规范（预检 → 建单 → 分支 → 提交 → PR → 合并 → 关单 → 发版）；`github_workflow` 工具与提示词由独立插件 `dsh-github-workflow` 提供，需要时另装并启用。
 - **8 个按需技能**：规格与方案（含 worktree 隔离）、编码规范、测试与调试、Web（含 Vercel React 性能规则与设计品味）、数据、AI/Agent、生态评估、安装自检。
+- **PTC 程序化调用**：`preset-rd` 使用 `@deepseek-ai/dsh-tool-registry-ptc`，只有 `run_code` 可直接调用，其余工具是程序内 SDK 绑定；长循环与批量调用合并成一个程序。
 - **研发工作台面板**：只读观测——状态横幅、状态 KPI、数据新鲜度、工具耗时、折叠明细、Ctrl+K 跳转；单卡失败只降级该卡。
+- **Workbench 运行概览摘要**：可选向 `dshWorkbenchSummaries` 注册只读摘要（版本、执行方式、工具调用/失败计数）；Workbench 不在时不影响本插件。
 - **MCP 技能**：`rd-ecosystem` 保留 MCP 的发现、评估与接入指引；context7、playwright、codebase-memory 三行配置由独立配置 bundle `dsh-mcp-config` 提供（context7 默认启用，另两条默认禁用）。
 
 ## 安装
 
 ### 前置要求
 
-- DeepSeek Harness Desktop ≥ 0.2.3-alpha.1（Windows x64 为主）。
+- DeepSeek Harness Desktop ≥ 0.3.0-rc.3（Windows x64 为主；PTC registry 行随该版本提供）。
 - 使用 GitHub 交付时需另装 `dsh-github-workflow`，并联网、登录 `gh` CLI。GitHub 仓库预检失败时，先按提示恢复访问。
 - 需要 MCP 工具时另装并启用 `dsh-mcp-config`（context7 默认启用，playwright / codebase-memory 默认禁用）；本套件不随包提供 MCP 行。
 - 开发者另需 Node.js ≥ 22 与 pnpm。
@@ -37,7 +39,7 @@ plugin_manager install_bundle target="file:C:\path\dsh-rd-suite-X.Y.Z.tgz"
 plugin_manager install_bundle target="link:D:\path\dsh-rd-suite"
 ```
 
-安装后打开侧栏「研发工作台」，新建会话选「研发模式」，写清要改什么和怎么验收。
+安装后在 Workbench 首页点「研发模式」打开研发工作台（Workbench 启用时会收起独立的「研发工作台」侧栏图标；停用 Workbench 后才从侧栏进入）。新建会话选「研发模式」，写清要改什么和怎么验收。
 
 ```text
 给 src/date.ts 的 parseDate 补时区处理，验收：新增测试在旧实现上失败、新实现上通过。
@@ -53,13 +55,13 @@ plugin_manager install_bundle target="link:D:\path\dsh-rd-suite"
 
 **日常小改**：说清要改什么。L0/L1 不写规格卡，直接改、直接验，一行「验证：命令 → 结果」。
 
-**接手陌生仓库**：先出仓库地图（`node scripts/repo-map.mjs <目录> --budget 3000`）再选读；`rd-spec` 先给 2–3 个方案与取舍。
+**接手陌生仓库**：先用 read / glob / grep 与 README、构建配置画出目录与入口骨架；只有当前仓库是 `dsh-rd-suite` 源码仓库（存在 `scripts/repo-map.mjs`）时才运行 `node scripts/repo-map.mjs <目录> --budget 3000`，其他仓库不要假设有该脚本。`rd-spec` 先给 2–3 个方案与取舍。
 
 **缺陷排查**：`rd-testing` 四阶段——稳定复现 → 定位到文件与行 → 最小修复 → 补一条会在旧代码上失败的测试。
 
-**带 GitHub 流程交付**：安装并启用独立插件 `dsh-github-workflow` 后，L2 以上按预设里的 G0–G7 规范走；提交信息用 `node scripts/commit-msg.mjs <消息文件>` 校验，提交前 `node scripts/secret-scan.mjs --staged` 扫密钥。
+**带 GitHub 流程交付**：安装并启用独立插件 `dsh-github-workflow` 后，L2 以上按预设里的 G0–G7 规范走。提交信息与密钥扫描脚本只在本插件源码仓库提供：有 `scripts/commit-msg.mjs` / `scripts/secret-scan.mjs` 时按 README 的命令校验；在业务仓库按项目自带规范执行，没有 `scripts/secret-scan.mjs` 时用 `git diff` 自查新增行的硬编码凭据。
 
-打开侧栏「研发工作台」查看插件版本、工作区迭代轮次、工具调用次数、失败次数和最慢工具。数据每 30 秒刷新，页面隐藏时暂停。
+在 Workbench 首页打开「研发模式」（或停用 Workbench 后从侧栏「研发工作台」）查看插件版本、工作区迭代轮次、工具调用次数、失败次数和最慢工具。数据每 30 秒刷新，页面隐藏时暂停。Workbench 运行概览另显示插件版本、PTC 执行方式与累计工具调用/失败计数。
 
 ## 配置
 
@@ -68,7 +70,7 @@ plugin_manager install_bundle target="link:D:\path\dsh-rd-suite"
 | `githubIssueFirstWorkflow` | `false` | 兼容旧 profile 的占位字段，读入后不使用，也不门控任何能力；GitHub 流程由独立插件提供 |
 | `codePipeline` | 无 | 兼容旧 profile 覆盖的占位字段 |
 
-## 可选能力（默认禁用）
+## 可选能力与执行方式
 
 | 能力 | 启用方式 | 什么时候启用 |
 |---|---|---|
@@ -81,7 +83,7 @@ plugin_manager install_bundle target="link:D:\path\dsh-rd-suite"
 
 实验插件随 Desktop 安装但默认关闭；宿主版本没有对应 bundle 时先用 `plugin_manager` 的 list_bundles 确认。
 MCP 三项由独立 `dsh-mcp-config` 提供（`context7-mcp` 默认启用，另外两条在安装后仍默认禁用）；未安装或未启用时不影响本套件。
-PTC 执行器待宿主提供 `@deepseek-ai/dsh-tool-executor-ptc` 包；提供后删掉 `tool-executor-ptc` 行的 `disabled: true` 即启用。
+PTC 已启用：`preset-rd` 使用 DSH 0.3.0-rc.3 官方 ptc 预设同款 `@deepseek-ai/dsh-tool-registry-ptc`（`maxSubCallsPerMinute: 512`、`maxParallelSubCalls: 8`）；只有 `run_code` 可直接调用，其余工具通过程序内 SDK `await tools.<name>(args)` 调用。回滚时给该行加 `disabled: true` 并重载 bundle。
 
 ## 依赖与联网
 
@@ -164,18 +166,17 @@ PTC 执行器待宿主提供 `@deepseek-ai/dsh-tool-executor-ptc` 包；提供�
 
 ## 路线图
 
-- **PTC 程序化工具调用**：设计已就位，等宿主提供执行器包后启用（见「可选能力」）。
 - **宿主新能力**：LSP（跳转定义 / 查引用）、browser-use、hooks、llm-replay 随宿主版本落地后按需接入。
-- **已落地**：Vercel React 性能规则、完成前验证门、设计品味蒸馏进技能参考；MCP 配置拆分到独立 bundle `dsh-mcp-config`。
+- **已落地**：PTC 程序化工具调用（`tool-registry-ptc`）、Workbench 运行概览只读摘要、Vercel React 性能规则、完成前验证门、设计品味蒸馏进技能参考；MCP 配置拆分到独立 bundle `dsh-mcp-config`。
 
 ## 故障排查
 
 | 现象 | 先查 |
 |---|---|
-| 侧栏没有图标 | 宿主日志里有没有 `dsh-rd-suite: failed to import`；依赖装没装 |
+| 侧栏没有图标 | Workbench 启用时独立侧栏入口会收起，改从 Workbench 首页「研发模式」打开；停用 Workbench 后再查宿主日志里有没有 `dsh-rd-suite: failed to import`、依赖装没装 |
 | 工具列表里没有 `github_workflow` | 是否安装并启用了独立插件 `dsh-github-workflow`；预设是否选中研发模式 |
 | 工具列表里没有 `mcp__context7__*` 等 MCP 工具 | 是否另装并启用 `dsh-mcp-config`；对应行是否被禁用；是否新建了会话 |
-| 面板显示「不可达」 | bundle 是否启用；从侧栏图标打开而不是直接访问接口 |
+| 面板显示「不可达」 | bundle 是否启用；从 Workbench 首页「研发模式」（或停用 Workbench 后的侧栏入口）打开，不要直接访问接口 |
 | `git push` 报连不上代理 | 关掉代理软件后清 `http.https://github.com.proxy`，或启动代理 |
 
 ## 注意

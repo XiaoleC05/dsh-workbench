@@ -15,7 +15,7 @@ import z from '@deepseek-ai/schemastery'
 import { collectStatus } from './code-pipeline/lib/status.js'
 import { collectRoots, pickHttpRoot } from './code-pipeline/lib/roots.js'
 import { createRequestGuard, REJECTION_HEADERS } from './code-pipeline/lib/trust.js'
-import { installToolTiming } from './lib/tool-timing.js'
+import { installToolTiming, summarizeToolTiming } from './lib/tool-timing.js'
 
 export const name = 'rd-suite'
 
@@ -35,6 +35,59 @@ export const Config = z.object({
 
 /** 概览页读的状态接口前缀：保持不变，前端无需改。 */
 const API_PREFIX = '/dsh-code-pipeline/api'
+
+/**
+ * Workbench 运行概览的只读摘要：只读进程内状态，不读文件、不写配置。
+ * @param {string} version - 本插件版本
+ * @returns {Record<string, string | number>} 摘要字段
+ */
+function workbenchSummary(version) {
+  const rows = summarizeToolTiming()
+  let toolCalls = 0
+  let toolFailures = 0
+  for (const row of rows) {
+    if (Number.isFinite(row?.calls)) toolCalls += row.calls
+    if (Number.isFinite(row?.failures)) toolFailures += row.failures
+  }
+  return {
+    headline: 'PTC 程序化研发 · 分级流水线 · 8 个按需技能',
+    version,
+    execution: 'PTC (run_code)',
+    toolCalls,
+    toolFailures,
+    trackedTools: rows.length,
+  }
+}
+
+/**
+ * 按 github-workflow 的可选模式向 Workbench 注册摘要；Workbench 不在时无副作用。
+ * @param {object} ctx - Host 插件上下文
+ * @param {{ version: string }} manifest - 本包 manifest
+ * @returns {void}
+ */
+function registerWorkbenchSummary(ctx, manifest) {
+  if (typeof ctx.inject !== 'function') return
+  const attach = (scope) => {
+    try {
+      const service =
+        scope?.dshWorkbenchSummaries ??
+        (typeof scope?.get === 'function' ? scope.get('dshWorkbenchSummaries') : undefined)
+      if (service === null || typeof service !== 'object' || typeof service.register !== 'function') return undefined
+      const off = service.register('rd-suite', () => workbenchSummary(String(manifest?.version ?? 'unknown')))
+      return () => {
+        if (typeof off === 'function') off()
+      }
+    } catch {
+      // Summary is optional; a broken Workbench service must not affect the status route.
+      return undefined
+    }
+  }
+  try {
+    ctx.inject(['dshWorkbenchSummaries'], attach)
+  } catch {
+    // Summary registration is best effort; the plugin works without Workbench.
+  }
+}
 
 /**
  * 组装融合插件。
@@ -60,6 +113,7 @@ export function apply(ctx, config) {
   // 任意工具的耗时都走 tools/execute 事件；没有会话/根目录的样本不会算进某个会话。
   effect(() => installToolTiming(ctx))
   const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+  registerWorkbenchSummary(ctx, manifest)
   const statusBase = { ok: true, pluginVersion: manifest.version }
   effect(() =>
     ctx.webServer.register({

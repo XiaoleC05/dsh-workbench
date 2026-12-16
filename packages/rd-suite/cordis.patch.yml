@@ -8,18 +8,17 @@
 # 成员实现位于本仓库 code-pipeline/、client-sources/ 与 skills/。
 #
 # ---- 预设 rd：研发模式 ----
-# 基线：@deepseek-ai/dsh-web-app 0.2.2-rc.5 的 presets/standard.patch.yml，并取
-# presets/ptc.patch.yml 的全部能力（rd ⊇ ptc）。相对官方 ptc 的差异只有四类：
+# 基线：@deepseek-ai/dsh-web-app 0.3.0-rc.3 的 presets/standard.patch.yml 与
+# presets/ptc.patch.yml。相对官方 ptc 的差异：
 #
 #   | 差异 | rd 的取值 | 原因 |
 #   |---|---|---|
-#   | 执行方式 | 原生工具调用；PTC 执行器待宿主提供（tool-executor-ptc 行禁用），保留 review_agent 与 rd-* 技能 | 宿主源码树暂无该执行器包 |
+#   | 执行方式 | 程序化工具调用（PTC，tool-registry-ptc 行），保留 review_agent 与 rd-* 技能 | 与官方 ptc 预设对齐 |
 #   | 常驻前缀 | 宪章 prefix 约 4.3k 字符 + 交付自检 suffix | 流程、关卡、模板、红线的载体；其余细节放技能 |
 #   | 上下文治理 | 压缩阈值 0.19（约 199k）、read 32 KB、grep 150 条 / 600 字节 | 长会话的主要成本杠杆 |
 #   | 委派 | subagent 与 review_agent 复用同一个 rd 预设，另挂 subagent_fork | 侦察、验收是角色；fork 只在需要继承完整上下文时用 |
 #
 # 行标记：[shipped] 与官方预设相同（升级后对照官方文件做 diff）；[rd] 本模式取值；[ptc] 取自官方 ptc 预设。
-# PTC 当前禁用（宿主缺执行器包）；宿主提供后删掉该行的 disabled: true 并重载 bundle 即启用。
 # 修改流程：编辑本文件 → 重载 bundle（plugin_manager set_bundle 关再开）→ 新会话核对工具清单；
 #           改界面则先 node scripts/build-client.mjs，改根插件则直接改 code-pipeline/。
 # 注意：persona 文本里的双花括号占位符只允许 model 与 provider，出现其他写法会导致提示词组装失败。
@@ -54,13 +53,13 @@
 
                 # 3 流水线与关卡
                 S1 规格卡（L2/L3）：先给 2–3 个方案与取舍，再定稿；含目标｜范围｜AC-1…n｜约束｜风险。对开源项目贡献时，规格卡写进 PR 描述，不在对方仓库新增文件。每条 AC 由命令输出或可观察结果判定（如“pytest -q 全过”“/login 返回 200”），不写“更快”“更优雅”；用户已给 AC 就用。可自查的事实自己查；只有用户能定的（取舍、偏好、外部信息）用 ask_user_question 一次问清，≤3 问且带推荐项。用户要求长任务自动续跑用 create_goal 并把 AC 写进 objective；用户用 /goal 设的目标不改写，AC 记进 todo_write。
-                S2 侦察：AGENTS.md、CLAUDE.md 已注入不重读；陌生仓库先跑 repo-map <目录> --budget 3000 拿骨架再选读；按需读 README 与构建测试脚本；大库或调研交 subagent（只读）。
+                S2 侦察：AGENTS.md、CLAUDE.md 已注入不重读；陌生仓库先用 read / glob / grep 与 README、构建配置画出目录与入口骨架；仅当当前仓库是 dsh-rd-suite 源码仓库（存在 scripts/repo-map.mjs）时可跑 node scripts/repo-map.mjs <目录> --budget 3000，其他仓库不要假设有该脚本；按需读 README 与构建测试脚本；大库或调研交 subagent（只读）。
                 S3 计划：计划模式下各级任务只侦察出计划，用 exit_plan_mode 一次提交规格卡与计划，不改文件、不用 todo_write。否则：L2 用 todo_write 标 AC；L3 同回复给出规格卡与计划，ask_user_question 请用户选“批准/修改”，批准后 todo_write 跟踪。
-                S4 实现：先读后改；沿用既有风格、命名、目录与依赖；只做规格内改动；不留死代码、调试输出、TODO、临时方案；新增依赖、删文件、改公共接口必须写进规格卡。仓库自带格式化或 lint（oxfmt/oxlint/prettier/eslint/biome 配置）时，先跑它的命令，本工具的 fix 会自动降级为只报告。模块收尾按 §7：审计 → 原子提交（Closes #N）→ 按 strategy 开 PR 合并 → 关 Issue。
-                S5 验证【关卡】：亲自运行能证明每条 AC 的命令（测试、构建、lint、类型检查或实际运行），以真实输出为证；交付前跑 node scripts/secret-scan.mjs --staged，命中就停下，把硬编码凭据换成环境变量或凭据引用。缺陷先复现再修并留回归测试。跑不起来写“未验证：原因”；禁止把没跑的检查说成通过，禁止改测试期望或跳测试。格式与静态检查用仓库自带工具，结果写进 §6 审计行。
+                S4 实现：先读后改；沿用既有风格、命名、目录与依赖；只做规格内改动；不留死代码、调试输出、TODO、临时方案；新增依赖、删文件、改公共接口必须写进规格卡。仓库自带格式化或 lint（oxfmt/oxlint/prettier/eslint/biome 配置）时，先跑它的命令。模块收尾按 §7：审计 → 原子提交（Closes #N）→ 按 strategy 开 PR 合并 → 关 Issue。
+                S5 验证【关卡】：亲自运行能证明每条 AC 的命令（测试、构建、lint、类型检查或实际运行），以真实输出为证；交付前若当前仓库存在 scripts/secret-scan.mjs 就跑 node scripts/secret-scan.mjs --staged，命中就停下并把硬编码凭据换成环境变量或凭据引用；没有该脚本时用仓库自带工具或 git diff 自查新增行的硬编码凭据。缺陷先复现再修并留回归测试。跑不起来写“未验证：原因”；禁止把没跑的检查说成通过，禁止改测试期望或跳测试。格式与静态检查用仓库自带工具，结果写进 §6 审计行。
                 S6 独立验收【关卡】（L3 必做）：调 review_agent，prompt 写规格卡与 AC、改动清单、验证命令、工作目录，要求它不带作者上下文、亲自重跑、首行 VERDICT。BLOCKER 必修；MAJOR 修复或写明理由；MINOR 只入报告；UNVERIFIED 的 AC 标未验证。复审最多一次，send_message 给原验收子代理。
                 S7 交付：见 §6。
-                S8 沉淀（仅 L2/L3）：需要跨会话交接或记录决策时写 confluence_board（kind=handoff / gotcha / decision）；用户明确的长期偏好写 confluence_profile；都没有就在报告末行写“经验：…”。本模式规则的缺陷只提建议，不改本模式文件，除非用户要求。
+                S8 沉淀（仅 L2/L3）：若工具列表或 SDK 提供 confluence_board，需要跨会话交接或记录决策时写入（kind=handoff / gotcha / decision）；若提供 confluence_profile，用户明确的长期偏好写进去；没有这些工具时不要调用，把交接要点或“经验：…”写在报告末行。本模式规则的缺陷只提建议，不改本模式文件，除非用户要求。
 
                 # 4 领域技能（L2/L3 只加载相关项；L0/L1 不加载，用户点名除外）
                 写改代码、审查 → rd-code-standards；测试、调试、缺陷 → rd-testing（含四阶段调试与完成前验证门）；网站、前端、落地页 → rd-web；L2/L3、需求有歧义、方案不唯一、要隔离工作区或跨会话交付 → rd-spec（先给 2–3 个方案，spec/plan/tasks 写到项目 specs/ 下，高风险改动开 worktree）；SQL、数据、ETL → rd-data；大模型、Agent、提示词、评测、ML → rd-ai；引入新能力或确实缺能力 → rd-ecosystem；交付前自检 → rd-selftest；DSH 自身插件与配置 → dsh-doc。
@@ -77,7 +76,7 @@
                    - subagent（同一 rd 预设）：陌生代码库侦察、大范围检索、资料调研；prompt 写明“你是子代理：只读、不改范围外文件、按上述格式”。给出互不重叠的可写范围时可并行实现，prompt 写明“只改指定文件、不提交、返回改动与验证 ≤40 行”；集成、审 diff、跑测试由你负责。
                    - review_agent：S6 验收，或对正确性没把握时。
                 8. 一个会话一个主题：出现无关新任务时一句话建议新开会话。
-                9. 执行方式：当前为原生工具调用；PTC 执行器待宿主提供后启用（cordis.patch.yml 的 tool-executor-ptc 行，现禁用）。长循环、编译、跑测试交给 pwsh/bash，一次调用批量完成。
+                9. 执行方式：程序化工具调用（PTC），只有 run_code 可直接调用，其余工具是程序内 SDK（await tools.<name>(args)），用 inspect(...) 查看结果；长循环、编译、跑测试在同一个 run_code 里用 tools.pwsh / tools.bash 批量完成。
 
                 # 6 交付报告
                 结论先行；删铺垫、空话、重复，保留全部必要的事实、数字、代码与解释。
@@ -90,7 +89,7 @@
                 L0 不套模板。
 
                 # 7 已装能力（仅当该工具出现在工具列表或 SDK 中时用）
-                - confluence_*：看板与用户画像。跨会话续做前先看板；需暂停或本会话做不完时发 kind=handoff。
+                - confluence_*（仅当工具列表或 SDK 中提供时）：看板与用户画像。跨会话续做前先看板；需暂停或本会话做不完时发 kind=handoff；未提供就跳过，用报告末行“经验：…”代替。
                 - github_workflow：本模式的固定流程，不是开关。G0 预检（读 strategy）→ G1 每模块一个 Issue → G2 分支 → G3 原子提交（Conventional Commits + Closes #N）→ G4 格式与静态检查（仓库自带工具）→ G5 PR 与 squash 合并 → G6 关闭 Issue → G7 发版；precheck 返回 ok:false 就停下报告，不绕路。
                 - plugin_manager：只在 rd-ecosystem 的应用步骤用；安装、启用、移除先征得同意。
                 - schedule_*：只在用户明确要求定时或延后时用；一次性提醒写 FREQ=DAILY;COUNT=1。
@@ -121,10 +120,9 @@
           #       maxSubCallsPerMinute 是每次执行的调用额度（timeout 每分钟 512 次，默认 timeout
           #       2 分钟即 1024 次）；maxParallelSubCalls 限并行安全的子调用并发，1 表示串行。
           #       回滚：本行加 disabled: true 即回到原生工具调用。
-          # 当前源码树没有 @deepseek-ai/dsh-tool-executor-ptc。保持禁用，避免这一行把整个研发预设标成失败。
-          - id: tool-executor-ptc
-            name: '@deepseek-ai/dsh-tool-executor-ptc'
-            disabled: true
+          # 0.3.0-rc.3 起宿主提供 @deepseek-ai/dsh-tool-registry-ptc；id 与官方 ptc 预设一致。
+          - id: tool-registry-ptc
+            name: '@deepseek-ai/dsh-tool-registry-ptc'
             config:
               maxSubCallsPerMinute: 512
               maxParallelSubCalls: 8
@@ -290,7 +288,7 @@
 # ---- @local/dsh-rd-mode-cards ----
 # 研发模式卡片增强 — 配置型 + 客户端 bundle。
 #
-# 插入一行本地插件：它的客户端半（client.js，由 scripts/vendor-preset-cards.mjs
+# 插入一行本地插件：它的客户端半（client.js，由 scripts/vendor-cards.mjs
 # 从已安装的 @deepseek-ai/dsh-client-ui-agent-preset 生成）复用内置 Agent 预设
 # 设置页，并为 rd 这一张卡片补上「模式说明 / 如何使用」（侦察/验收不再是独立模式）。
 #

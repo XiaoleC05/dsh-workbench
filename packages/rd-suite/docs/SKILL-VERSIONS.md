@@ -8,7 +8,7 @@
 | rd-code-standards | 1.1.0 | 45 |
 | rd-data | 1.0.0 | 41 |
 | rd-ecosystem | 1.1.0 | 60 |
-| rd-selftest | 1.1.0 | 29 |
+| rd-selftest | 1.2.0 | 29 |
 | rd-spec | 1.1.0 | 65 |
 | rd-testing | 1.1.0 | 69 |
 | rd-web | 1.1.0 | 41 |

@@ -2,9 +2,9 @@
 
 | 项目 | 内容 |
 |---|---|
-| 适用 | DeepSeek Harness Desktop 0.2.3-alpha.1+（Windows x64 为主） |
+| 适用 | DeepSeek Harness Desktop 0.3.0-rc.3+（Windows x64 为主） |
 | 载体 | 本仓库 `cordis.patch.yml` 的 `preset-rd` 一行 |
-| 基线 | 官方 standard 预设，并取 PTC 预设的全部能力（三者都是宿主内置，本包不复制其文件） |
+| 基线 | 官方 standard 与 ptc 预设（0.3.0-rc.3）；PTC registry 与官方 ptc 对齐，本包不复制官方文件 |
 | 版本 | 见 `package.json` 与 `docs/CHANGELOG.md` |
 
 ## 品牌
@@ -34,11 +34,12 @@
 ```
 DSH 宿主（profile 全局，所有模式共享）
   模型 deepseek-flash（1M 上下文）· 会话日志 · 溢出存储 · PTC 运行时
-  宿主插件：只读状态路由 · 独立 GitHub 交付插件 dsh-github-workflow · confluence
+  宿主插件：只读状态路由 · 独立 GitHub 交付插件 dsh-github-workflow
+  可选：若宿主另外安装 confluence 插件，confluence_* 才会出现在工具/SDK 中
         ▲ 宿主工具与钩子对所有预设可见
 dsh-rd-suite bundle
   preset rd        宪章 persona（prefix 约 4.0k 字符 + suffix 交付自检）
-                   执行方式：tool-executor-ptc（只有 run_code 可直接调用）
+                   执行方式：PTC，tool-registry-ptc（只有 run_code 可直接调用）
                    工具：pwsh/bash · 文件 · 搜索 · 后台任务 · 网页 · 待办 · 提问
                          目标 · 计划模式 · 交付 · 定时任务 · Office · 插件管理
                    压缩：约 199k 触发，保留 40k 原文，工具结果超 6 KB 先剪头尾
@@ -69,13 +70,11 @@ dsh-mcp-config bundle（独立配置型）
 写作类交付（README、文档、公告、邮件、PR 描述、CHANGELOG）沿用项目既有文风：结论要有依据，删掉换个说法也成立的空话，第一段能看出作者视角。文案 AIGC 打分与查重质检已下线，不再设分数门禁。
 ## 4 执行方式：为什么用 PTC
 
-现状：宿主源码树暂无 `@deepseek-ai/dsh-tool-executor-ptc`，该行禁用，当前为原生工具调用；宿主提供后删掉 `disabled: true` 即启用。以下是启用后的设计依据。
-
-`tool-executor-ptc` 让模型只直接调用 `run_code`，其余工具成为程序内的 SDK 绑定。对研发模式的收益与代价：
+现状：`preset-rd` 使用 DSH 0.3.0-rc.3 官方 ptc 预设同款 `@deepseek-ai/dsh-tool-registry-ptc`（`maxSubCallsPerMinute: 512`、`maxParallelSubCalls: 8`），模型只直接调用 `run_code`，其余工具成为程序内的 SDK 绑定。`tool-registry-ptc` 的收益与代价：
 
 - **收益**：互不依赖的调用可以写进同一个程序并行执行，把 N 次模型往返压成 1 次。历史数据里每条用户消息平均触发 35.5 次请求，往返次数是成本的主项，所以这一项通常比前缀大小更重要。中间结果留在程序里，只有需要的字段进入对话。
 - **代价**：每次请求要带一份生成式 SDK 文本（按可见工具定义线性增长）。同一模型内无法一部分工具走原生、一部分走 PTC，所以这是模式级选择。
-- **回滚**：把 `cordis.patch.yml` 里 `tool-executor-ptc` 那行改成 `disabled: true`，重载 bundle，即回到原生工具调用。
+- **回滚**：把 `cordis.patch.yml` 里 `tool-registry-ptc` 那行改成 `disabled: true` 并重载 bundle，即回到宿主默认的原生工具调用。
 - **额度**：`maxSubCallsPerMinute: 512`（默认超时 2 分钟即 1024 次调用额度）；`maxParallelSubCalls: 8` 限制并行安全的子调用并发。额度用尽会终止整个程序，用来兜住写错的死循环。
 
 ## 5 GitHub 交付规范（独立插件提供工具）
@@ -116,7 +115,7 @@ dsh-mcp-config bundle（独立配置型）
 
 | 差异 | rd 的取值 | 原因 |
 |---|---|---|
-| 执行方式 | 挂 `tool-executor-ptc` | 取 PTC 全部能力 |
+| 执行方式 | 挂 `tool-registry-ptc`（PTC，只有 `run_code` 可直接调用） | 与官方 ptc 预设对齐 |
 | 额外工具 | `review_agent`、rd-* 技能、插件市场条件挂载 | 流程与验收的载体 |
 | 常驻前缀 | 宪章 + 交付自检 suffix | 分级、关卡、模板、红线 |
 | 上下文治理 | 压缩阈值、读取与搜索上限、剪裁阈值都更紧 | 长会话成本 |
@@ -126,7 +125,7 @@ dsh-mcp-config bundle（独立配置型）
 ## 8 风险与未验证
 
 - **PTC 前缀大小未在本机实测**：官方文档明确「不承诺普遍减少成本」，取决于可见工具定义。用新会话首轮请求的用量数字核对，超过 22k 就从工具集或宪章里减。
-- **插件与 MCP 工具在 PTC 下的可达性**：`github_workflow`（独立插件 `dsh-github-workflow`）、`confluence_*`、context7（独立 `dsh-mcp-config`）的 SDK 绑定由同一套投影生成，`ToolDefinition.output` 是必填项，因此不会因为缺输出声明导致提示词组装失败；但实际调用要由 `/rd-selftest` 第 2、3 项核对。
+- **插件与 MCP 工具在 PTC 下的可达性**：`github_workflow`（独立插件 `dsh-github-workflow`）、context7（独立 `dsh-mcp-config`）的 SDK 绑定由同一套投影生成，`ToolDefinition.output` 是必填项，因此不会因为缺输出声明导致提示词组装失败；`confluence_*` 仅在宿主另行提供该工具时才出现在 SDK 绑定中，宪章已改为条件分支；实际调用要由 `/rd-selftest` 第 2、3 项核对。
 - **验收员与作者同模型**：独立性由不同上下文、只读工具集与强制重跑保证，关键项目仍需人工复看。
 - **压缩会丢细节**：199k 是起点而不是最优值；重复读取变多时先调 `retainTokens`。
 - **同一浏览器模块**：任一界面报错会影响整块界面加载；改完必须 `node scripts/build-client.mjs` 并刷新页面。
