@@ -137,6 +137,12 @@ export function apply(ctx, config = {}) {
     if (typeof body.id !== 'string' || !body.id.trim()) throw new Error('缺少插件 id')
     return manager.update(body.id.trim())
   }))
+  disposers.push(registerRoute('install', ['POST'], async (_method, req) => {
+    let body
+    try { body = await readJsonBody(req) } catch (error) { throw new Error(errorMessage(error) === 'body-too-large' ? '请求体过大' : '请求体必须是 JSON 对象') }
+    if (typeof body.id !== 'string' || !body.id.trim()) throw new Error('缺少插件 id')
+    return manager.install(body.id.trim())
+  }))
   disposers.push(registerRoute('toggle', ['POST'], async (_method, req) => {
     let body
     try { body = await readJsonBody(req) } catch (error) { throw new Error(errorMessage(error) === 'body-too-large' ? '请求体过大' : '请求体必须是 JSON 对象') }
