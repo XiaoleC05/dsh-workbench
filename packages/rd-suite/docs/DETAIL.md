@@ -1,6 +1,6 @@
 # 研发工作台
 
-一个入口装好研发底盘：一个研发模式 + 只读工作台 + context7 文档检索；GitHub 交付由独立插件 `dsh-github-workflow` 提供。
+一个入口装好研发底盘：一个研发模式 + 只读工作台 + MCP 技能；GitHub 交付由独立插件 `dsh-github-workflow` 提供，MCP 配置由独立 bundle `dsh-mcp-config` 提供。
 
 ## 侧栏入口页
 
@@ -21,16 +21,16 @@
 - **研发模式**：唯一模式；侦察与验收是流程内的子代理角色（`subagent` / `review_agent` 复用同一个 rd 预设）。
 - **入口页**：状态横幅、状态 KPI 卡、三步开始、S1–S8 流水线、五组折叠明细、Ctrl+K 命令面板。
 - **Host 半**：只读状态路由供概览页取数；`github_workflow` 工具与 `github:issue-first-workflow` 提示词已拆到独立插件 `dsh-github-workflow`，`preset-rd` 保留 GitHub 交付规范。
-- **context7 MCP**：文档检索工具。
+- **MCP 配置**：context7、playwright、codebase-memory 三行由独立配置型 bundle `dsh-mcp-config` 提供，不属于本包。
 
 ## 维护
 
-源码全部在本仓库：入口 `index.js`，状态数据在 `code-pipeline/`，界面在 `client-sources/`（入口页 `hub-rd.js`，卡片源由 `scripts/vendor-cards.mjs` 生成），技能在 `skills/`，测试在 `test/`。GitHub 交付源码在独立包 `packages/github-workflow/`。改完界面运行 `node scripts/build-client.mjs`；`npm test` 跑全部用例。
+源码全部在本仓库：入口 `index.js`，状态数据在 `code-pipeline/`，界面在 `client-sources/`（入口页 `hub-rd.js`，卡片源由 `scripts/vendor-cards.mjs` 生成），技能在 `skills/`，测试在 `test/`。GitHub 交付源码在独立包 `packages/github-workflow/`，MCP 配置源码在独立包 `packages/mcp-config/`。改完界面运行 `node scripts/build-client.mjs`；`npm test` 跑全部用例。
 
 ## 已知限制
 
 - 界面合并在同一个浏览器模块里，任一界面报错会影响整块界面加载。
-- 预设行与 context7 行是 DSH 机制要求的独立行。
+- 预设行是 DSH 机制要求的独立行；MCP 行已拆到独立 `dsh-mcp-config`。
 - 只有一个模式；不能把侦察/验收当独立模式选择。
 - 浏览器半随页面加载，改完界面要刷新页面才生效；宿主半重载 bundle 即可。
 - PTC 执行器待宿主提供，当前为原生工具调用（`tool-executor-ptc` 行禁用）。

@@ -34,7 +34,7 @@
 ```
 DSH 宿主（profile 全局，所有模式共享）
   模型 deepseek-flash（1M 上下文）· 会话日志 · 溢出存储 · PTC 运行时
-  宿主插件：只读状态路由 · 独立 GitHub 交付插件 dsh-github-workflow · confluence · context7 MCP
+  宿主插件：只读状态路由 · 独立 GitHub 交付插件 dsh-github-workflow · confluence
         ▲ 宿主工具与钩子对所有预设可见
 dsh-rd-suite bundle
   preset rd        宪章 persona（prefix 约 4.0k 字符 + suffix 交付自检）
@@ -48,6 +48,8 @@ dsh-rd-suite bundle
   client-sources/  工作台入口页 · 模式卡片 · code-pipeline 占位
 dsh-github-workflow bundle（独立 Host-only）
   github_workflow 工具 + github:issue-first-workflow 提示词 section（order 700）
+dsh-mcp-config bundle（独立配置型）
+  context7-mcp（启用）· playwright-mcp / codebase-memory-mcp（默认禁用）
 ```
 
 运行时数据流：用户任务 → 分级 → 规格卡 → 计划 → 实现 → 验证 → （独立验收）→ 交付报告。
@@ -124,7 +126,7 @@ dsh-github-workflow bundle（独立 Host-only）
 ## 8 风险与未验证
 
 - **PTC 前缀大小未在本机实测**：官方文档明确「不承诺普遍减少成本」，取决于可见工具定义。用新会话首轮请求的用量数字核对，超过 22k 就从工具集或宪章里减。
-- **插件与 MCP 工具在 PTC 下的可达性**：`github_workflow`（独立插件 `dsh-github-workflow`）、`confluence_*`、context7 的 SDK 绑定由同一套投影生成，`ToolDefinition.output` 是必填项，因此不会因为缺输出声明导致提示词组装失败；但实际调用要由 `/rd-selftest` 第 2、3 项核对。
+- **插件与 MCP 工具在 PTC 下的可达性**：`github_workflow`（独立插件 `dsh-github-workflow`）、`confluence_*`、context7（独立 `dsh-mcp-config`）的 SDK 绑定由同一套投影生成，`ToolDefinition.output` 是必填项，因此不会因为缺输出声明导致提示词组装失败；但实际调用要由 `/rd-selftest` 第 2、3 项核对。
 - **验收员与作者同模型**：独立性由不同上下文、只读工具集与强制重跑保证，关键项目仍需人工复看。
 - **压缩会丢细节**：199k 是起点而不是最优值；重复读取变多时先调 `retainTokens`。
 - **同一浏览器模块**：任一界面报错会影响整块界面加载；改完必须 `node scripts/build-client.mjs` 并刷新页面。
@@ -137,4 +139,4 @@ dsh-github-workflow bundle（独立 Host-only）
 | C2 | 宪章、预设 YAML、工具与压缩配置、界面源码 | 逐条批准 + 校验 + 自检 | `set_bundle` 关再开后新建会话；界面刷新页面 |
 | C3 | 新增或移除插件、MCP、宿主设置 | 按 rd-ecosystem 逐步批准 | 视插件而定 |
 
-校验命令：`node --check client.js`、`node --test "test/**/*.test.mjs"`（期望 `# fail 0`），以及 `/rd-selftest` 的 8 项；独立 GitHub 插件在 `packages/github-workflow/` 运行自己的 `npm test`。
+校验命令：`node --check client.js`、`node --test "test/**/*.test.mjs"`（期望 `# fail 0`），以及 `/rd-selftest` 的 8 项；独立 GitHub 插件在 `packages/github-workflow/` 运行自己的 `npm test`，独立 MCP 配置包在 `packages/mcp-config/` 运行自己的 `npm test`。

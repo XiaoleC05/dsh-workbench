@@ -10,7 +10,7 @@
 | [CONTRIBUTING](../CONTRIBUTING.md) | 贡献指南：开发环境、门禁、提交流程与改动约定 |
 | [DESIGN](DESIGN.md) | 设计取舍：为什么是一个模式、为什么分级、品牌命名 |
 | [DETAIL](DETAIL.md) | 实现明细：模块、路由、面板与数据流 |
-| [REGISTRY](REGISTRY.md) | 能力登记簿：工具 / 技能 / 面板路由 / MCP 四张表 |
+| [REGISTRY](REGISTRY.md) | 能力登记簿：工具 / 技能 / 面板路由（MCP 配置已拆到 dsh-mcp-config） |
 
 ## 怎么干活
 

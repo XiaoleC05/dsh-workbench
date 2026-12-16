@@ -464,7 +464,7 @@ L3 任务会先出规格卡，实现后调用独立验收子代理复核，再�
         capTitle: '已装能力',
         caps: [
           '执行方式|当前原生工具调用；PTC 执行器待宿主提供后启用，可把多次调用合并成一个程序。',
-          'context7|直接检索库的最新官方文档，版本敏感的参数不凭记忆写。',
+          'context7|由独立配置 bundle dsh-mcp-config 提供：直接检索库的最新官方文档，版本敏感的参数不凭记忆写。',
           'GitHub 交付|独立插件 dsh-github-workflow 提供 github_workflow：有 GitHub 远程时按固定流程走，预检不通过就停下报告。',
           '定时任务|把巡检、回归、报表排成周期任务，不占当前会话。',
           '领域技能|rd-spec、rd-code-standards、rd-testing、rd-web、rd-data、rd-ai、rd-ecosystem、rd-selftest，按需加载。',
@@ -583,7 +583,7 @@ L3 任务会先出规格卡，实现后调用独立验收子代理复核，再�
         capTitle: 'Installed capabilities',
         caps: [
           'Execution|Native tool calls today; the PTC executor arrives with a future host and can fold calls into one program.',
-          'context7|Reads the latest official documentation for a library instead of relying on memory.',
+          'context7|Provided by the separate dsh-mcp-config bundle: reads the latest official documentation for a library instead of relying on memory.',
           'GitHub delivery|The separate dsh-github-workflow plugin provides github_workflow: on a GitHub remote, follow the fixed flow and stop on a failed preflight.',
           'Scheduled tasks|Run recurring checks, regressions, or reports without occupying this session.',
           'Domain skills|rd-spec, rd-code-standards, rd-testing, rd-web, rd-data, rd-ai, rd-ecosystem, rd-selftest, loaded on demand.',

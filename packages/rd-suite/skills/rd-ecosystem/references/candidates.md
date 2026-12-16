@@ -9,8 +9,8 @@
 | vercel-react-best-practices | **已采纳**：速查表落地 `skills/rd-web/references/react-performance.md`（MIT，署名） |
 | verification-before-completion | **已采纳**：落地 `skills/rd-testing/references/verification-before-completion.md` |
 | design-taste-frontend | **已采纳（蒸馏）**：屋规与手艺法则落地 `skills/rd-web/references/design-taste.md`；完整脚本流程仍在源目录 |
-| context7 MCP | **已采纳**（0.2.0 起） |
-| playwright / codebase-memory MCP | **已布线**，默认禁用，按需启用（见 cordis.patch.yml 与 README「可选能力」） |
+| context7 MCP | **已采纳**：由独立配置 bundle `dsh-mcp-config` 提供（row id `context7-mcp`，默认启用） |
+| playwright / codebase-memory MCP | **已布线**：由独立配置 bundle `dsh-mcp-config` 提供（row id `playwright-mcp` / `codebase-memory-mcp`，默认禁用，按需启用） |
 | worktree / terminal / session-search 实验插件 | 启用命令见 README「可选能力」；默认不启用 |
 | crisp-quality-gate | 用户自研，未启用；需要时按 README 命令启用 |
 | LSP / browser-use / hooks / llm-replay | 宿主未随包提供，等版本 |
@@ -38,13 +38,13 @@ DSH 只扫描这些位置：`<项目根>\.dsh\skills`、`<项目根>\.agents\ski
 | @deepseek-ai/dsh-experimental-terminal-bundle | 6 个持久终端工具：REPL、调试器、交互式输入 | 约 610 token/请求 | 仅当确实需要交互式进程时 |
 | @local/crisp-quality-gate（用户自研） | 最终回答的质量门禁与 JSONL 质量日志 | 不增加工具；每次最终回答约 1.8k token 评审 | 已安装但未加入 dsh.profile.bundles，目前没有运行 |
 
-## C MCP 服务器（来自用户 Claude Code 的配置，DSH 中尚未接入）
+## C MCP 服务器（来自用户 Claude Code 的配置；context7 / playwright / codebase-memory 已接入 dsh-mcp-config）
 | 服务器 | 命令 | 工具数 | 价值与建议 |
 |---|---|---|---|
-| context7 | cmd /c npx -y @upstash/context7-mcp@4.7.3 | 2 | 查询库的最新官方文档，价值高、成本低，第一优先试用。**2026-11-20 已采纳**：安装为宿主层 bundle @local/context7-mcp（见 docs/REGISTRY.md 与 docs/CHANGELOG.md 0.2.0 条） |
-| playwright（用户未配置） | cmd /c npx -y @playwright/mcp@<确切版本> | 约 20+ | 真实浏览器，用于网站验证；常驻成本高，建议做成单独的网站验证模式或按需启用 |
+| context7 | cmd /c npx -y @upstash/context7-mcp@4.7.3 | 2 | 查询库的最新官方文档，价值高、成本低。**2026-11-20 已采纳**：现由独立配置 bundle `dsh-mcp-config` 的 `context7-mcp` 行提供（默认启用） |
+| playwright（用户未配置） | cmd /c npx -y @playwright/mcp@0.0.87 | 约 20+ | 真实浏览器，用于网站验证；已布线为 `dsh-mcp-config` 的 `playwright-mcp` 行（默认禁用，按需启用） |
 | github | cmd /c npx -y @modelcontextprotocol/server-github | 26 | 需要 GITHUB_PERSONAL_ACCESS_TOKEN；大部分场景用 git + gh 命令即可 |
-| codebase-memory | codebase-memory-mcp | 14 | 大型仓库的代码图谱检索；仓库很大时再试 |
+| codebase-memory | cmd /c npx -y codebase-memory-mcp@0.13.0 | 14 | 大型仓库的代码图谱检索；已布线为 `dsh-mcp-config` 的 `codebase-memory-mcp` 行（默认禁用，按需启用） |
 | filesystem / terminal / git | — | 14 / 11 / 28 | 与 DSH 自带的 read、grep、pwsh 重复，不建议接入 |
 
 ## D 当前 Desktop 版本没有、无法直接安装
