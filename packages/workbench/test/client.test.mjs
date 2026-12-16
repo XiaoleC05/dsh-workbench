@@ -31,6 +31,18 @@ test('client-side summary providers are exposed to plugins and merged into the o
   assert.match(client, /const next = await mergeOverview\(await call\('\/overview'\)\)/)
 })
 
+test('workbench subscribes to official plugin changes and presents partial or restart-pending activation', () => {
+  const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.match(client, /inject: \['slots', 'layout', 'locale', 'remote'\]/)
+  assert.equal(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-api-remotes'), true)
+  assert.match(client, /ctx\.remote\.\$on\('plugin-manager\/changed'/)
+  assert.match(client, /ctx\.on\('connection\/reset'/)
+  assert.match(client, /partialEnabled: '部分启用'/)
+  assert.match(client, /restartPending: '待重启生效'/)
+  assert.match(client, /activation: '启用状态'/)
+})
+
 test('the workbench return state only follows an opened feature panel and clears on manual navigation', async () => {
   const savedWindow = globalThis.window
   const registrations = []
@@ -50,7 +62,13 @@ test('the workbench return state only follows an opened feature panel and clears
       useSyncExternalStore(_subscribe, snapshot) { return snapshot() },
     }
     const plugin = registration.factory(name => { assert.equal(name, 'react'); return React })
-    const { returnStore } = plugin.__test
+    const { returnStore, activationInfo } = plugin.__test
+    const t = key => key
+    assert.equal(activationInfo({ installed: true, enabled: true, pendingRestart: false, partial: false }, t).label, 'enabled')
+    assert.equal(activationInfo({ installed: true, enabled: true, partial: true, enabledRowCount: 2, rowCount: 5 }, t).label, 'partialEnabled (2/5)')
+    assert.equal(activationInfo({ installed: true, enabled: true, pendingRestart: true, partial: false }, t).label, 'restartPending')
+    assert.equal(activationInfo({ installed: true, enabled: false, pendingRestart: false, partial: false }, t).label, 'disabled')
+    assert.equal(activationInfo({ installed: true, enabled: true, error: 'boom', pendingRestart: false, partial: false }, t).label, 'healthError')
     returnStore.clear()
     let changes = 0
     const off = returnStore.subscribe(() => { changes += 1 })
