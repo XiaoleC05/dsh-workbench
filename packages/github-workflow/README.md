@@ -19,10 +19,12 @@ GitHub 交付插件：把 GitHub 仓库的 Issue → 分支 → PR → 检查 �
 | `create_issue` | 每个模块建一个结构化 Issue |
 | `prepare_branch` | 从默认分支创建或切换到 `<type>/<issue>-<slug>` |
 | `open_pr` | 以 draft 打开 PR，正文包含关闭关键词 |
-| `pr_status` | 读取检查、评审与可合并状态 |
-| `merge_pr` | 检查、评审与 `mergeable` 都满足时合并（默认 squash 并删分支） |
+| `pr_status` | 读取检查、评审与可合并状态；未就绪时给出具体阻断原因 |
+| `merge_pr` | 满足 OPEN、非 draft、`MERGEABLE`、评审通过、检查无失败/待定时合并（`auto: true` 可等待待定检查；默认 squash 并删分支） |
 | `close_issue` | 写入验证评论并确认 Issue 为 CLOSED |
-| `release` | 校验版本与 CHANGELOG 后创建 SemVer tag 与发布说明 |
+| `release` | 校验版本与 CHANGELOG 后创建 SemVer tag 与发布说明；`verify: false` 仅用于用户明确要求跳过校验 |
+
+`pr_status` 与 `merge_pr` 的 `pr` 参数统一接受数字、数字字符串、PR URL 或分支名；省略时使用当前分支。`release` 默认校验版本与 CHANGELOG，只有用户明确同意时才传 `verify: false`。
 
 ## 配置
 

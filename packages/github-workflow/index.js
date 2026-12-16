@@ -195,6 +195,11 @@ export function apply(ctx, config) {
           description:
             'Queue the merge instead of merging now; use it while required checks are still running.',
         },
+        verify: {
+          type: 'boolean',
+          description:
+            'Verify package.json version and docs/CHANGELOG.md against the tag before releasing. Defaults to true; pass false only when the user explicitly asks to skip the consistency check.',
+        },
         tag: {
           type: 'string',
           description: 'Semantic version tag to publish with release, such as `v1.4.0`.',
@@ -296,6 +301,7 @@ export function apply(ctx, config) {
                 title: args.title,
                 notes: args.notes,
                 draft: args.draft,
+                verify: args.verify,
               })
               break
             default:

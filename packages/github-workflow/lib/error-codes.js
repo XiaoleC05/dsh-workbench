@@ -177,6 +177,11 @@ export const ERROR_CODES = {
     retryable: true,
     action: '确认 PR 编号；偶发失败可重试',
   },
+  PR_NOT_READY: {
+    message: 'PR 未满足合并条件',
+    retryable: false,
+    action: '按 guidance 解决 PR 状态、草稿、冲突、评审或检查问题后重试',
+  },
 
 }
 
