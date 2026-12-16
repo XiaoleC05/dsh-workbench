@@ -1,27 +1,48 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 00:33（Asia/Shanghai）。
+时间：2026-12-17 02:25（Asia/Shanghai）。
 
-## 已完成
+## 本轮落地
 
-- 新建 `D:\05_Code\dsh-workbench` 工作区，移入五个自研项目：assist-suite、rd-suite、game-sim、work-pets、harness-engines。原五个顶层目录已移除；历史包和旧 stash 保留在 `docs/migration/`。
-- 新增 `packages/workbench` 管理器（0.1.1）：单侧栏入口、五张受管卡片、版本/状态、打开按钮、开关、检查更新、自动下载、单插件和全部更新、健康/错误提示、返回对话。
-- assist、rd-suite、game-sim、harness 的侧栏图标已支持 workbench 占位时隐藏、未安装或停用时恢复；像素办公室右侧栏和引擎模型菜单/会话状态保留。
-- 当前 desktop profile 已切到新工作区路径；`dsh-workbench` 已安装启用并正在运行。
-- 已创建公开 GitHub 仓库 `https://github.com/XiaoleC05/dsh-workbench`，推送 main 与初始发布标签：`workbench-v0.1.0`、`workbench-v0.1.1`、`assist-v0.6.0`、`rd-v2.0.3`、`game-sim-v0.10.0`、`work-pets-v0.1.0`、`engines-v0.3.0-alpha.2`。
-- 管理器现从该仓库的 GitHub Releases 检查版本；初始版本与已安装版本一致，因此显示 5 个已安装、0 个待更新。
+- Workbench 首页按任务分组；把运行概览、插件管理、应用管理、运行诊断拆成独立页签。新增可选的 `dshWorkbenchSummaries` 宿主服务和 `/dsh-workbench/api/overview`。
+- 管理器可以安装尚未安装的受管插件；更新/全部更新透传已安装 bundle 的当前 `enabled`，不会重新启用已停用插件。已修复像素办公室入口，改用 `sidebarRight.openTab('work-pets-office')`。
+- 新增 `input-studio`：离线语音、转写润色、提示词优化、快捷提问；保留原 `/pro-prompt/*` 路由与 ASR 模型缓存目录。
+- 新增 `personalization`：画像、规则卡、风格预设、生效预览与表达质量；保留原 persona/style 路由与 confluence 数据目录。
+- 新增 `session-control`：回答模式、grilling、协作方式与新会话默认设置的统一入口；保留原回答模式状态目录与 fail-closed 策略。
+- 从 `rd-suite` 拆出 `github-workflow`（Host-only，`github_workflow` 工具与提示段保持），保留研发模式与旧研发行 id。修复研发看板元数据根发现（仓库根可读 107 轮记录）与工具统计按 `{sessionId, root}` 分桶。
+- `game-sim` 升级为多模型协作中心：新增同题对比、智能分工、接力复核页签，经 Harness owner RPC 执行；保留 Cascade 推演/评测/历史与后端。删除引擎运维里重复的多模型入口，保留团队协作开关。
+- 新增配置型 `mcp-config`，迁移三条 MCP 行；未做自研 MCP 界面。
+- 旧 `assist-suite` 源码仍保留作为迁移期参考，不在 Workbench 受管目录中；本轮未改 desktop profile、未安装拆分后的新包、未发布新 Release。
 
 ## 验证
 
-- `node scripts/test-all.mjs` 通过：workbench 6、assist 229、rd-suite 398、game-sim 192 通过 + 1 跳过、work-pets 63、harness-engines 205 通过 + 5 跳过。
-- `node scripts/check-all.mjs` 语法检查通过。
-- 真实 GitHub Release 检查：5 个模块的最新 tag、版本和资产均被解析；在隔离目录测试时能自动下载全部资产，并将 engines 的 6 个资产重写为本地 `file:` 依赖后生成可安装 bundle。
-- 界面验证（DSH Desktop）：左侧栏自研插件只剩「自研插件工作台」；管理器显示 5 已安装/5、0 待更新、Workbench 0.1.1；「打开」对话助手能进入其主面板；「返回对话」正常；停用「像素办公室」后卡片显示已停用、打开按钮禁用，随后已恢复启用。
-- 单插件更新和更新全部的 `installBundle` 调用、状态更新和旧下载清理由管理器测试覆盖（用假插件管理器）；真实更新到更高版本未在本机执行，因为当前已安装等于 GitHub 最新版。
+- 根 `node scripts/test-all.mjs` 通过（共 10 组）：
 
-## 未做/限制
+| 包 | 通过 | 跳过 | 备注 |
+|---|---:|---:|---|
+| workbench | 14 | 0 | 含概览 registry、安装、停用保持、右栏入口测试 |
+| input-studio | 102 | 0 | |
+| personalization | 37 | 0 | |
+| session-control | 82 | 0 | |
+| rd-suite | 323 | 0 | |
+| github-workflow | 113 | 0 | |
+| game-sim | 206 | 1 | 跳过为缺 DSH 源码检出的既有 E2E |
+| work-pets | 63 | 0 | |
+| mcp-config | 12 | 0 | |
+| harness-engines | 206 | 5 | 5 个为环境相关跳过 |
+| assist-suite (legacy) | 229 | 0 | 过渡期旧包测试 |
 
-- 没有向社区插件市场提交审核；`docs/MARKETPLACE.md` 有各插件的仓库内路径和上架清单。市场是否接受同仓库子目录尚未核验。
-- 管理器卡片不管自己；管理器自身版本在页头显示，升级走 DSH 插件管理/市场。
-- 当前实现主要针对 DSH Desktop Windows 0.3.0-rc.3；跨平台行为未验证。
-- 旧 GitHub 仓库不删除；新的发布统一从 `XiaoleC05/dsh-workbench` 出。
+- `node scripts/check-all.mjs` 通过。
+- `pnpm install --offline` 成功，lockfile 已加入新 workspace 项目。
+- 真实 DSH Desktop 界面（本机 127.0.0.1:57272）：Workbench 新首页与运行概览已加载；首次概览因 Host 尚未重载出现 404，用 `plugin_manager set_plugin`（`include:workbench`, enabled=true）重载后刷新摘要成功，返回 200。新插件尚未装进该 profile，因此界面显示“需启用”，摘要提供方为 0。
+- 研发看板回归：仓库根 `collectStatus` 返回 `metadataRoot=packages/rd-suite`、`rounds=107`、`warnings=[]`。
+
+## 未做 / 限制
+
+- 未修改本机 `desktop` profile 的 bundle 列表，未安装新拆出的包，也未发布任何新 tag/Release；因此 Workbench 当前对未发布新包会显示未安装/未找到发布版。
+- 旧 `assist-suite` 仍启用并保留源码与桌面重启宿主补丁脚本；迁移步骤见 `docs/MIGRATION.md`。新包与旧包不要同时启用来提供重复能力。
+- 未向社区市场提交审核。
+- harness-engines 在本机 profile 是 tarball 安装而不是 link；对其源码的修改（包括协作 UI 去除重复入口）要重新打包/安装后才进入运行中的 profile。
+- Playwright、codebase-memory MCP 仍默认禁用；context7 的行配置已迁到 `mcp-config`，但需要安装该 bundle 才生效。
+- 侧栏 presence 仍是各客户端插件各自监听 `dsh-workbench:presence`（P2 去重未做）。
+- 跨平台未验证；当前主要针对 Windows / DSH 0.3.0-rc.3。

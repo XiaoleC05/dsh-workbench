@@ -19,13 +19,45 @@ importers:
 
   packages/game-sim: {}
 
+  packages/github-workflow:
+    dependencies:
+      '@deepseek-ai/dsh-tools':
+        specifier: 0.2.3-alpha.4
+        version: 0.2.3-alpha.4(7b714f9d8d298e3540858fff6094939b)
+      '@deepseek-ai/schemastery':
+        specifier: ~3.19.0
+        version: 3.19.0
+
   packages/harness-engines: {}
+
+  packages/input-studio:
+    dependencies:
+      '@deepseek-ai/schemastery':
+        specifier: ~3.19.0
+        version: 3.19.0
+      sherpa-onnx-node:
+        specifier: 1.13.8
+        version: 1.13.8
+
+  packages/mcp-config: {}
+
+  packages/personalization:
+    dependencies:
+      '@deepseek-ai/schemastery':
+        specifier: ~3.19.0
+        version: 3.19.0
 
   packages/rd-suite:
     dependencies:
       '@deepseek-ai/dsh-tools':
         specifier: 0.2.3-alpha.4
         version: 0.2.3-alpha.4(7b714f9d8d298e3540858fff6094939b)
+      '@deepseek-ai/schemastery':
+        specifier: ~3.19.0
+        version: 3.19.0
+
+  packages/session-control:
+    dependencies:
       '@deepseek-ai/schemastery':
         specifier: ~3.19.0
         version: 3.19.0

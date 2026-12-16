@@ -2,28 +2,55 @@ export const DEFAULT_REPOSITORY = 'XiaoleC05/dsh-workbench'
 
 export const MANAGED_PLUGINS = Object.freeze([
   {
-    "id": "assist",
-    "bundleName": "dsh-assist-suite",
-    "title": "对话助手",
-    "description": "离线语音、提示词优化、画像与规则卡、风格预设与回答模式。",
-    "panelId": "assist-hub",
-    "tagPrefix": "assist-v",
-    "assetPrefix": "dsh-assist-suite-"
+    "id": "input-studio",
+    "bundleName": "dsh-input-studio",
+    "title": "输入增强",
+    "description": "离线语音、转写润色、提示词优化与快捷提问。",
+    "panelId": "input-studio",
+    "tagPrefix": "input-studio-v",
+    "assetPrefix": "dsh-input-studio-"
+  },
+  {
+    "id": "personalization",
+    "bundleName": "dsh-personalization",
+    "title": "个性化",
+    "description": "用户画像、规则卡、风格预设、生效预览与表达质量。",
+    "panelId": "personalization",
+    "tagPrefix": "personalization-v",
+    "assetPrefix": "dsh-personalization-"
+  },
+  {
+    "id": "session-control",
+    "bundleName": "dsh-session-control",
+    "title": "会话控制",
+    "description": "工作预设、回答模式、协作方式与新会话默认设置。",
+    "panelId": "session-control",
+    "tagPrefix": "session-control-v",
+    "assetPrefix": "dsh-session-control-"
   },
   {
     "id": "rd",
     "bundleName": "dsh-rd-suite",
-    "title": "研发工作台",
-    "description": "研发模式、GitHub 工作流、技能与 Context7。",
+    "title": "研发模式",
+    "description": "研发模式、领域技能、只读状态看板与工具耗时统计。",
     "panelId": "rd-hub",
     "tagPrefix": "rd-v",
     "assetPrefix": "dsh-rd-suite-"
   },
   {
+    "id": "github-workflow",
+    "bundleName": "dsh-github-workflow",
+    "title": "GitHub 交付",
+    "description": "仓库预检、Issue、分支、PR、检查、合并与 Release。",
+    "panelId": null,
+    "tagPrefix": "github-workflow-v",
+    "assetPrefix": "dsh-github-workflow-"
+  },
+  {
     "id": "game-sim",
     "bundleName": "@local/dsh-game-sim",
-    "title": "协同推演",
-    "description": "多模型提案、串联审查、裁决与回放。",
+    "title": "多模型协作",
+    "description": "同题对比、智能分工、接力复核、协同推演、评测与历史。",
     "panelId": "cascade",
     "tagPrefix": "game-sim-v",
     "assetPrefix": "local-dsh-game-sim-"

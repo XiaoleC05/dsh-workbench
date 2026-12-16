@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Self-developed plugin workbench",
-    "description": "One entry for self-developed DSH plugins: versions, switches and GitHub Release updates.",
+    "title": "Workbench",
+    "description": "Open self-developed DSH plugins by task; manage versions, switches, updates, runtime overview and app actions.",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -45,7 +45,7 @@ test('package.json declares the bundle, exports, dependency pins and files white
 });
 
 test('cordis.patch.yml inserts the input-studio row with proPrompt and features sections', () => {
-  const text = readFileSync(join(root, 'cordis.patch.yml'), 'utf8');
+  const text = readFileSync(join(root, 'cordis.patch.yml'), 'utf8').replace(/\r\n/g, '\n');
   assert.match(text, /- insert:/);
   assert.match(text, /- id: input-studio\b/);
   assert.match(text, /name: 'dsh-input-studio'/);

@@ -1,23 +1,37 @@
 # dsh-workbench
 
-自研 DSH 插件的统一工作区：五个插件源码在这里维护，`dsh-workbench` 管理器把它们收进一个侧栏入口。
+自研 DSH 插件的统一工作区：一个 Workbench 管理器和八个功能插件。目标架构见 [架构说明](docs/ARCHITECTURE.md)，迁移步骤见 [迁移指南](docs/MIGRATION.md)。
 
-## 内容
+## 插件
 
-- `packages/workbench`：管理器插件（总览、版本、开关、入口、更新）。
-- `packages/assist-suite`：对话助手。
-- `packages/rd-suite`：研发工作台。
-- `packages/game-sim`：协同推演。
-- `packages/work-pets`：像素办公室。
-- `packages/harness-engines`：引擎与组合套件。
-- `docs/migration`：迁移历史包与旧 stash。
+| 模块 | 包目录 | bundle | 入口 |
+|---|---|---|---|
+| 工作台 | `packages/workbench` | `dsh-workbench` | 侧栏「工作台」 |
+| 输入增强 | `packages/input-studio` | `dsh-input-studio` | 主面板 `input-studio`、输入框控件 |
+| 个性化 | `packages/personalization` | `dsh-personalization` | 主面板 `personalization` |
+| 会话控制 | `packages/session-control` | `dsh-session-control` | 主面板 `session-control`、模式胶囊 |
+| 研发模式 | `packages/rd-suite` | `dsh-rd-suite` | 主面板 `rd-hub`、`rd` 预设 |
+| GitHub 交付 | `packages/github-workflow` | `dsh-github-workflow` | Host 工具 `github_workflow` |
+| 多模型协作 | `packages/game-sim` | `@local/dsh-game-sim` | 主面板 `cascade`、Cascade 推演 |
+| 像素办公室 | `packages/work-pets` | `dsh-work-pets` | 右侧栏 `work-pets-office` |
+| 引擎与模型 | `packages/harness-engines` | `dsh-harness-bundle` 及成员包 | 主面板 `harness-engines`、输入框模型控件 |
+
+另有两个支撑包：
+
+- `packages/mcp-config`：配置型 bundle `dsh-mcp-config`，承载 Context7、Playwright、codebase-memory 三条 MCP 行；无自研界面，由 DSH profile/plugin manager 管理。
+- `packages/assist-suite`：迁移期保留的旧对话助手；不再出现在 Workbench 受管目录。新安装使用上面的拆分插件；确认迁移完成后可下线。
 
 ## 开发
 
-在仓库根目录运行 `node scripts/test-all.mjs`。各软件包保留原有开发命令；管理器测试在 `packages/workbench`。
+先 `pnpm install`，再在仓库根目录运行：
 
-## 更新原则
+- `node scripts/test-all.mjs`：各包测试（含旧 assist-suite 的过渡测试）。
+- `node scripts/check-all.mjs`：入口与客户端语法检查。
 
-本地工作区只用于开发。已安装版本由 workbench 对照 GitHub Release 检查；更新只从 Release 资产下载并安装，不保留旧版本，不做回退。
+管理器插件在 `packages/workbench`。各包保留自己的测试、构建与文档命令；旧 `docs/migration/` 只存历史包与旧 stash。
 
-详细说明见 `docs/ARCHITECTURE.md` 和 `docs/UPGRADE.md`；当前实施状态与验证记录见 `docs/STATUS.md`。
+## 更新与发布
+
+本地工作区只用于开发。已安装版本由 Workbench 对照 GitHub Release 检查；更新只从 Release 资产下载并安装，不保留旧版本，不做回退。更新保留插件原有的启用/停用状态；未安装的受管插件下载完成后可一键安装。
+
+发布前缀见 [docs/RELEASE.md](docs/RELEASE.md)，当前验证与未完成项见 [docs/STATUS.md](docs/STATUS.md)，迁移指南见 [docs/MIGRATION.md](docs/MIGRATION.md)。

@@ -4,11 +4,16 @@ import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const tasks = [
   { name: 'workbench', cwd: 'packages/workbench', args: ['--test', 'test/*.test.mjs'] },
-  { name: 'assist-suite', cwd: 'packages/assist-suite', args: ['--test', 'src/*/test/*.test.js', 'test/*.test.js'] },
-  { name: 'rd-suite', cwd: 'packages/rd-suite', args: ['--test', 'test/**/*.test.mjs', 'code-pipeline/test/*.test.mjs', 'github/test/*.test.mjs'] },
+  { name: 'input-studio', cwd: 'packages/input-studio', args: ['--test', 'src/pro-prompt/test/*.test.js', 'test/*.test.js'] },
+  { name: 'personalization', cwd: 'packages/personalization', args: ['--test', 'src/*/test/*.test.js', 'test/*.test.js'] },
+  { name: 'session-control', cwd: 'packages/session-control', args: ['--test', 'test/*.test.js'] },
+  { name: 'rd-suite', cwd: 'packages/rd-suite', args: ['--test', 'test/**/*.test.mjs'] },
+  { name: 'github-workflow', cwd: 'packages/github-workflow', args: ['--test', 'test/**/*.test.mjs'] },
   { name: 'game-sim', cwd: 'packages/game-sim', args: ['--test', 'test/**/*.test.js'] },
   { name: 'work-pets', cwd: 'packages/work-pets', args: ['--test', 'test/*.test.js'] },
   { name: 'harness-engines', cwd: 'packages/harness-engines', args: ['scripts/test.mjs'] },
+  { name: 'mcp-config', cwd: 'packages/mcp-config', args: ['--test', 'test/*.test.mjs'] },
+  { name: 'assist-suite (legacy)', cwd: 'packages/assist-suite', args: ['--test', 'src/*/test/*.test.js', 'test/*.test.js'] },
 ]
 let failed = 0
 for (const task of tasks) {
