@@ -4,7 +4,7 @@
 
 ## 侧栏入口页
 
-打开侧栏「研发工作台」，按控制面板的决策优先级组织：
+Workbench 启用时从 Workbench 首页「研发模式」打开研发工作台（此时独立侧栏图标会收起）；停用 Workbench 时从侧栏「研发工作台」打开。按控制面板的决策优先级组织：
 
 - **状态横幅**：连接状态点（绿实时 / 黄陈旧 / 红不可达）、更新时间、每 30 秒轮询说明与手动刷新；不显示仓库路径。页面隐藏时轮询暂停，回前台立即补一次。
 - **状态 KPI 卡**：插件版本（附最新变更版本）、已迭代轮次（附账本行数）、工具调用总数（附失败计数，失败标黄）、最慢工具（平均耗时超 2 秒标黄）。数据来自 `/dsh-code-pipeline/api/status`，读不到就不显示。
@@ -20,7 +20,7 @@
 
 - **研发模式**：唯一模式；侦察与验收是流程内的子代理角色（`subagent` / `review_agent` 复用同一个 rd 预设）。
 - **入口页**：状态横幅、状态 KPI 卡、三步开始、S1–S8 流水线、五组折叠明细、Ctrl+K 命令面板。
-- **Host 半**：只读状态路由供概览页取数；`github_workflow` 工具与 `github:issue-first-workflow` 提示词已拆到独立插件 `dsh-github-workflow`，`preset-rd` 保留 GitHub 交付规范。
+- **Host 半**：只读状态路由供概览页取数，并按 `ctx.inject(['dshWorkbenchSummaries'], ...)` 可选模式向 Workbench 运行概览注册只读摘要（版本、PTC 执行方式、工具调用/失败计数）；`github_workflow` 工具与 `github:issue-first-workflow` 提示词已拆到独立插件 `dsh-github-workflow`，`preset-rd` 保留 GitHub 交付规范。
 - **MCP 配置**：context7、playwright、codebase-memory 三行由独立配置型 bundle `dsh-mcp-config` 提供，不属于本包。
 
 ## 维护
@@ -33,4 +33,5 @@
 - 预设行是 DSH 机制要求的独立行；MCP 行已拆到独立 `dsh-mcp-config`。
 - 只有一个模式；不能把侦察/验收当独立模式选择。
 - 浏览器半随页面加载，改完界面要刷新页面才生效；宿主半重载 bundle 即可。
-- PTC 执行器待宿主提供，当前为原生工具调用（`tool-executor-ptc` 行禁用）。
+- PTC 已启用：`preset-rd` 使用 DSH 0.3.0-rc.3 官方 ptc 预设同款 `tool-registry-ptc` 行（只有 `run_code` 可直接调用；`maxSubCallsPerMinute: 512`、`maxParallelSubCalls: 8`）；回滚为给该行加 `disabled: true`。
+- `confluence_*` 仅在宿主另行安装对应插件时可用；未提供时按宪章条件分支在报告末行写“经验：…”。

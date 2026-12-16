@@ -40,9 +40,11 @@ test('分级例外写明：L0 不套模板，L1 简化', () => {
   assert.match(charter, /L1.*验证：命令/u, 'L1 要写明用一行验证代替表格')
 })
 
-test('沉淀环节写明 confluence 交接与报告经验行', () => {
+test('沉淀环节写明 confluence 条件分支与报告经验行', () => {
   assert.match(charter, /confluence_board/u)
   assert.match(charter, /confluence_profile/u)
+  assert.match(charter, /若工具列表或 SDK 提供 confluence_board/u, '缺少 confluence 的条件前提')
+  assert.match(charter, /没有这些工具时不要调用/u, '缺少无 confluence 时的降级分支')
   assert.match(charter, /经验：/u)
   assert.equal(charter.includes('memory_save'), false, '长期记忆已下线')
 })

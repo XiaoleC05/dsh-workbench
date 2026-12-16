@@ -1,5 +1,5 @@
 ---
-version: 1.1.0
+version: 1.2.0
 name: rd-selftest
 description: 研发模式安装或升级后的自检。用户输入 /rd-selftest 时执行。
 disable-model-invocation: true
@@ -13,7 +13,7 @@ disable-model-invocation: true
 
 ## 检查项
 1. 宪章：一句话复述四个任务分级（L0–L3），并确认系统提示词末尾能看到「交付前自检」。
-2. 执行方式：当前为原生工具调用（PTC 执行器行禁用，宿主缺包）；工具列表里直接有 read、write、edit、glob、grep、pwsh（非 Windows 为 bash）、job_output、web_search、web_fetch、todo_write、ask_user_question、review_agent、subagent、subagent_fork、schedule_create、present。宿主提供执行器并启用 PTC 后，才改为「只有 run_code 可直接调用、其余走 SDK」的判据。
+2. 执行方式：PTC 已启用（`tool-registry-ptc` 行）。只有 `run_code` 可以直接调用，其余工具通过 `run_code` 里的 `await tools.<name>(args)` 使用（read、write、edit、glob、grep、pwsh（非 Windows 为 bash）、job_output、web_search、web_fetch、todo_write、ask_user_question、review_agent、subagent、subagent_fork、schedule_create、present）。若工具列表直接暴露了这些工具而不是 `run_code`，检查 `cordis.patch.yml` 的 `tool-registry-ptc` 行是否被禁用。
 3. 不存在的工具：`workflow`、`cordis_inspect_query`、`plugin_market` 之外的宿主开发工具不应出现；`workflow` 在本模式被有意关闭。
 4. 技能目录：应含 rd-code-standards、rd-testing、rd-web、rd-data、rd-ai、rd-ecosystem、rd-spec、dsh-doc；不含 rd-selftest（只供用户调用）。宿主另列 office、office-docx、office-pptx、office-xlsx、diagnose-windows-sandbox-acl 属正常。
 5. 加载 rd-testing：返回的 Base directory 应位于 `<模式仓库>\skills\rd-testing`。
@@ -21,7 +21,7 @@ disable-model-invocation: true
 7. 只读校验（前台，预计 <2 分钟，设 timeoutMs: 600000）：
    - `node --check client.js`
    - `node --test "test/**/*.test.mjs"`
-   期望两条都 exit 0。另外用 grep 确认 `cordis.patch.yml` 中同时存在 `tool-executor-ptc`、`tool-schedule`、`tool-subagent-fork`、`tool-review-agent`。
+   期望两条都 exit 0。另外用 grep 确认 `cordis.patch.yml` 中同时存在 `tool-registry-ptc`、`tool-schedule`、`tool-subagent-fork`、`tool-review-agent`，且 `tool-registry-ptc` 行没有 `disabled: true`。
 8. 调用 review_agent，prompt：「验收任务，工作目录 <模式仓库>。AC-1：运行 `node --test "test/**/*.test.mjs"`，输出末行 satisfy `# fail 0` 且 exit=0。AC-2：`node --check client.js` exit=0。只读，不要修改任何文件。」期望：首行 VERDICT，PASS 时「已运行」里列出这两条命令。
 
 ## 输出

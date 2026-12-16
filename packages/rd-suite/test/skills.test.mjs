@@ -68,9 +68,11 @@ test('技能里引用的 scripts/ 路径必须真实存在', () => {
   }
 })
 
-test('沉淀与交接写清了时机：confluence 与报告经验行', () => {
+test('沉淀与交接写清了时机：confluence 条件分支与报告经验行', () => {
   const charter = readFileSync(join(root, 'cordis.patch.yml'), 'utf8')
-  assert.match(charter, /confluence_board/u, '跨会话交接要写看板')
+  assert.match(charter, /confluence_board/u, '跨会话交接在有看板时才写')
+  assert.match(charter, /若工具列表或 SDK 提供 confluence_board/u, '要说明看板是条件能力')
+  assert.match(charter, /没有这些工具时不要调用/u, '无看板时不能假设工具存在')
   assert.match(charter, /经验：/u, '没有看板时报告末行写经验')
   assert.equal(charter.includes('memory_save'), false, '长期记忆已下线')
   assert.equal(charter.includes('memory_search'), false, '长期记忆已下线')
