@@ -31,6 +31,7 @@ class FakePluginManager {
     this.installs.push({ path, options })
     const bundle = this.bundles.find(item => item.name === options.expected.name)
     bundle.version = options.expected.version
+    if (typeof options.enabled === 'boolean') bundle.enabled = options.enabled
     return { application: 'applied' }
   }
   async setBundleEnabled(name, enabled) {
@@ -113,3 +114,19 @@ test('offline check reports error without throwing', async () => {
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 
+test('updating a disabled plugin keeps it disabled', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    pm.bundles.find(bundle => bundle.name === 'dsh-assist-suite').enabled = false
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl: fakeFetch().impl, repository: 'X/test' })
+    await manager.check()
+    const before = (await manager.getState()).items.find(item => item.id === 'assist')
+    assert.equal(before.enabled, false)
+    assert.equal((await manager.getState()).items.find(item => item.id === 'work-pets').rightbarTabKind, 'work-pets-office')
+    const out = await manager.updateAll()
+    assert.equal(out.results.every(result => result.ok), true)
+    assert.equal(pm.installs.find(call => call.options.expected.name === 'dsh-assist-suite').options.enabled, false)
+    assert.equal(out.state.items.find(item => item.id === 'assist').enabled, false)
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})

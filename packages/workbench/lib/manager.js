@@ -69,6 +69,7 @@ export class WorkbenchManager {
       items.push({
         id: meta.id, bundleName: meta.bundleName, title: meta.title, description: meta.description,
         panelId: meta.panelId ?? null, rightbar: meta.rightbar === true,
+        rightbarTabKind: meta.rightbarTabKind ?? null,
         installed, enabled, version, source: bundle?.source ?? null,
         latestVersion, latestTag: r.latestTag, assetName: r.assetName,
         needsUpdate, downloaded, status,
@@ -218,7 +219,8 @@ export class WorkbenchManager {
       }
       if (r.latestVersion !== item.latestVersion) throw new Error('检查结果已变化，请重试')
       const installSource = await this.prepareBundleSource(meta, r, dest)
-      const result = await this.pluginManager.installBundle(installSource, { enabled: true, expected: { name: meta.bundleName, version: item.latestVersion } })
+      // 更新不得改变用户的启停选择：已停用插件更新后仍保持停用。
+      const result = await this.pluginManager.installBundle(installSource, { enabled: item.enabled === true, expected: { name: meta.bundleName, version: item.latestVersion } })
       const ok = result?.application === 'applied' || result?.application === 'restart-required'
       if (ok) {
         r.restartRequired = result.application === 'restart-required'
