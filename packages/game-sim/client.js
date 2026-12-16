@@ -244,22 +244,35 @@ window.__ModuleLoader__.load({
     function createRuntime(ctx) {
       const nav = createNav();
       const summaryState = { totalRuns: 0, busyRuns: 0, lastStatus: 'idle', updatedAt: new Date().toISOString() };
+      // connection/remote 的访问权限属于可选子作用域；根插件只有 slots 也不会丢失 iframe。
+      let access = ctx;
+      const availabilityListeners = new Set();
+      const notifyAvailability = () => {
+        for (const listener of [...availabilityListeners]) { try { listener(); } catch (error) { void error; } }
+      };
       const service = (name) => {
+        const source = (name === 'connection' || name === 'remote' || name === 'remote.models') ? access : ctx;
         try {
-          if (ctx && typeof ctx.get === 'function') {
-            const value = ctx.get(name);
+          if (source && typeof source.get === 'function') {
+            const value = source.get(name);
             if (value !== undefined) return value;
           }
         } catch (error) { void error; }
-        try { return ctx ? ctx[name] : undefined; } catch (error) { void error; return undefined; }
+        try { return source ? source[name] : undefined; } catch (error) { void error; return undefined; }
       };
       const hasConnection = () => {
-        const connection = service('connection');
-        return !!(connection && connection.rpc && typeof connection.rpc.call === 'function');
+        try {
+          const connection = service('connection');
+          return !!(connection && connection.rpc && typeof connection.rpc.call === 'function');
+        } catch (error) { return false; }
       };
       const callHarness = async (method, data, signal) => {
-        const connection = service('connection');
-        if (!connection || !connection.rpc || typeof connection.rpc.call !== 'function') {
+        let rpc = null;
+        try {
+          const connection = service('connection');
+          if (connection && connection.rpc && typeof connection.rpc.call === 'function') rpc = connection.rpc;
+        } catch (error) { void error; }
+        if (!rpc) {
           const error = new Error('unavailable');
           error.code = 'unavailable';
           throw error;
@@ -267,7 +280,7 @@ window.__ModuleLoader__.load({
         const payload = data === undefined ? null : data;
         let result;
         try {
-          result = await connection.rpc.call(SETTINGS_CHANNEL, method, payload, signal);
+          result = await rpc.call(SETTINGS_CHANNEL, method, payload, signal);
         } catch (error) {
           if (signal && signal.aborted) throw error;
           const code = errorCodeOf(error) || 'unavailable';
@@ -285,8 +298,10 @@ window.__ModuleLoader__.load({
       };
       const fetchCatalog = async () => {
         const remote = service('remote');
-        if (!remote || !remote.models || typeof remote.models.catalog !== 'function') return null;
-        const response = await remote.models.catalog();
+        if (!remote) return null;
+        const models = remote.models;
+        if (!models || typeof models.catalog !== 'function') return null;
+        const response = await models.catalog();
         if (response && response.ok === false) {
           const code = response.error && typeof response.error.code === 'string' ? response.error.code : 'unavailable';
           const error = new Error(code);
@@ -333,7 +348,21 @@ window.__ModuleLoader__.load({
         lastStatus: summaryState.lastStatus,
         updatedAt: summaryState.updatedAt,
       });
-      return { nav, service, hasConnection, callHarness, fetchCatalog, loadPanel, open, updateSummary, summary };
+      const attach = (scope) => {
+        if (!scope || access === scope) return;
+        access = scope;
+        notifyAvailability();
+      };
+      const detach = (scope) => {
+        if (access !== scope) return;
+        access = ctx;
+        notifyAvailability();
+      };
+      const onAvailability = (listener) => {
+        availabilityListeners.add(listener);
+        return () => { availabilityListeners.delete(listener); };
+      };
+      return { nav, service, hasConnection, callHarness, fetchCatalog, loadPanel, open, updateSummary, summary, attach, detach, onAvailability };
     }
 
     // 一排节点收束成一条线：提案 → 审查 → 裁决。
@@ -350,7 +379,9 @@ window.__ModuleLoader__.load({
 
     function CollaborationCenter({ runtime }) {
       const [view, setView] = React.useState(runtime.nav.current);
+      const [, refreshAvailability] = React.useState(0);
       React.useEffect(() => runtime.nav.subscribe((next) => setView(next)), [runtime]);
+      React.useEffect(() => runtime.onAvailability(() => refreshAvailability((value) => value + 1)), [runtime]);
       const current = VIEW_BY_ID[normalizeView(view) || 'compare'];
       const connected = runtime.hasConnection();
       return h('div', { style: S.page, 'data-collaboration-view': current.id },
@@ -396,7 +427,7 @@ window.__ModuleLoader__.load({
     }
 
     function CollaborationTools({ mode, runtime }) {
-      const [connected, setConnected] = React.useState(runtime.hasConnection());
+      const connected = runtime.hasConnection();
       const [tasks, setTasks] = React.useState([]);
       const [overviewLoading, setOverviewLoading] = React.useState(false);
       const [overviewError, setOverviewError] = React.useState('');
@@ -463,8 +494,7 @@ window.__ModuleLoader__.load({
 
       React.useEffect(() => {
         alive.current = true;
-        setConnected(runtime.hasConnection());
-        if (runtime.hasConnection()) {
+        if (connected) {
           void refreshOverview();
           void refreshModels();
         }
@@ -476,7 +506,7 @@ window.__ModuleLoader__.load({
           }
           busyRef.current = false;
         };
-      }, []);
+      }, [connected]);
 
       const toggleModel = (key, checked) => {
         if (busyRef.current) return;
@@ -643,12 +673,21 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'connection', 'remote', 'remote.models'],
+      inject: ['slots'],
       apply(ctx) {
         const slots = ctx === null || ctx === undefined ? undefined : ctx.slots;
         if (slots === null || slots === undefined) return;
         if (typeof slots.inject !== 'function' || typeof slots.register !== 'function') return;
         const runtime = createRuntime(ctx);
+        // connection/remote.models 是可选能力：服务缺席时仍注册主面板与 iframe。
+        try {
+          if (typeof ctx.inject === 'function') {
+            ctx.inject(['connection', 'remote', 'remote.models'], (scope) => {
+              runtime.attach(scope);
+              return () => runtime.detach(scope);
+            });
+          }
+        } catch (error) { void error; }
         const navigation = { open: (view) => runtime.open(view) };
         try {
           if (typeof ctx.provide === 'function' && runtime.service('collaborationNavigation') === undefined) ctx.provide('collaborationNavigation', navigation);

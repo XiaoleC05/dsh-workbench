@@ -57,6 +57,7 @@ export function apply(ctx, config) {
         requireAuth: cascadeSettings.requireAuth,
         verifyToken: cascadeSettings.verifyToken,
         panelPort: cascadeSettings.panelPort,
+        standaloneGraceMs: cascadeSettings.standaloneGraceMs,
         route: cascadeSettings.route,
         storageRoot: cascadeSettings.storageRoot,
       });

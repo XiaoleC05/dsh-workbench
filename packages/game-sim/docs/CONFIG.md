@@ -6,8 +6,8 @@
 
 | 键 | 类型 | 默认值 | 作用 |
 |---|---|---|---|
-| `workspace` | string | `''` | 落盘工作区。留空用会话工作区；写死路径则所有推演都落在这一个目录 |
-| `storageRoot` | string | `''` | 轨迹根目录，相对工作区。留空为 `.cascade` |
+| `workspace` | string | `''` | 落盘工作区。显式配置优先；留空时会话命令/工具/评测用 DSH `workingDirectory.get(session)`，再回退 `session.header.cwd`；无会话的面板入口用 `workingDirectory.defaultDirectory`，最后回退进程 cwd |
+| `storageRoot` | string | `''` | 轨迹根目录。相对路径相对解析后的工作区，绝对路径原样使用；留空为 `.cascade` |
 | `channel` | string | `'auto'` | `auto` / `dsh` / `relay` / `anthropic` / `sim`。显式指定优先，缺条件时回落 `sim` |
 | `defaultProvider` | string | `''` | 队列里只写裸模型名时用它补路由，例如 `codex`。留空则要求写 `provider/model` |
 | `relayBaseUrl` | string | `''` | OpenAI 兼容中转站基地址，例如 `https://api.example.com/v1` |
@@ -22,6 +22,8 @@
 | `standaloneGraceMs` | number | `1500` | 等宿主注入的宽限期，超时才起独立端口 |
 | `requireAuth` | boolean | `false` | `true` 时必须带有效令牌，拒绝 `x-cascade-user` 自报身份 |
 | `verifyToken` | function | 无 | 直接给令牌校验函数 `(token) => { userId, name } \| null`。只能由 JS 配置提供，YAML 写不了 |
+
+显式 `workspace` 覆盖会话工作区，命令、工具与面板统一使用该目录。省略或留空时：会话命令/工具/评测依次取 DSH `workingDirectory.get(session)`、`session.header.cwd` 和旧版 agent 字段；面板没有会话，使用 `workingDirectory.defaultDirectory`，没有该服务时退回进程 cwd。
 
 宿主若提供 `auth` 或 `session` 服务（`verifyToken` / `verify` / `resolveToken`，或服务本身是函数），插件会自动注册为校验器。注册成功后自报身份头即失效。
 

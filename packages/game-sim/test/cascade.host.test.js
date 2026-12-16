@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,6 +16,10 @@ function fakeContext(options = {}) {
     logger: { info: () => {}, warn: (payload) => warnings.push(payload) },
     commands: {
       register(definition) {
+        // 照 DSH 0.3 的 commands 校验：命令名不能含点。
+        if (!/^[a-z][a-z0-9_-]*$/u.test(definition?.name ?? '')) {
+          throw new TypeError('command name "' + definition?.name + '" must match /^[a-z][a-z0-9_-]*$/u');
+        }
         commands.push(definition);
         return () => {
           const index = commands.indexOf(definition);
@@ -37,6 +41,7 @@ function fakeContext(options = {}) {
         };
       },
     },
+    workingDirectory: options.workingDirectory,
     webServer: {
       register(route) {
         routes.push(route);
@@ -72,7 +77,7 @@ test('host: 注册命令、工具与两条面板路由', async () => {
   const plugin = createCascadeHostPlugin(ctx, { workspace, channel: 'sim', route: true });
   const dispose = await plugin.activate();
 
-  assert.deepEqual(commands.map((item) => item.name), ['cascade', 'cascade.list', 'cascade.show']);
+  assert.deepEqual(commands.map((item) => item.name), ['cascade', 'cascade-list', 'cascade-show']);
   const toolNames = tools.map((item) => item.name);
   for (const name of ['cascade_run', 'cascade_cancel', 'cascade_list', 'cascade_report', 'cascade_ask', 'cascade_eval']) {
     assert.ok(toolNames.includes(name), '缺少工具 ' + name);
@@ -166,7 +171,7 @@ test('host: /cascade 命令跑一局并写出报告', async () => {
   assert.equal(result.kind, 'success');
   assert.match(result.text, /轨迹/);
   assert.match(result.text, /指标/);
-  const list = await commands.find((item) => item.name === 'cascade.list').handler({ agent: null });
+  const list = await commands.find((item) => item.name === 'cascade-list').handler({ agent: null });
   assert.match(list.text, /done|paused|draft/);
   await dispose();
 });
@@ -179,7 +184,7 @@ test('host: 空输入的命令给出用法而不是抛错', async () => {
   const result = await commands.find((item) => item.name === 'cascade').handler({ agent: null, rawInput: '   ' });
   assert.equal(result.kind, 'error');
   assert.match(result.text, /用法/);
-  const missing = await commands.find((item) => item.name === 'cascade.show').handler({ agent: null, rawInput: '' });
+  const missing = await commands.find((item) => item.name === 'cascade-show').handler({ agent: null, rawInput: '' });
   assert.equal(missing.kind, 'error');
   await dispose();
 });
@@ -229,10 +234,33 @@ test('host: 没有 webServer 时不抛错（面板缺席也能用命令）', asy
   // dispose 之后不能残留定时器把进程挂住
 });
 
-test('host: 工作区解析顺序为会话路径优先于配置', () => {
-  assert.equal(resolveWorkspace({ workspacePath: 'D:/a' }, { workspace: 'D:/b' }), 'D:/a');
+test('host: 工作区解析优先显式配置，再取 workingDirectory 与会话 cwd', () => {
+  assert.equal(resolveWorkspace({ workspacePath: 'D:/a', session: { header: { cwd: 'D:/h' } } }, { workspace: 'D:/b' }), 'D:/b');
   assert.equal(resolveWorkspace({}, { workspace: 'D:/b' }), 'D:/b');
+  assert.equal(resolveWorkspace({ session: { header: { cwd: 'D:/h' } } }, { workspace: '' }), 'D:/h');
+  const session = { header: { cwd: 'D:/h' } };
+  const workingDirectory = { get: (value) => (value === session ? 'D:/w' : undefined), defaultDirectory: 'D:/default' };
+  assert.equal(resolveWorkspace({ session }, { workspace: '' }, workingDirectory), 'D:/w');
+  assert.equal(resolveWorkspace(null, { workspace: '' }, workingDirectory), 'D:/default');
   assert.equal(resolveWorkspace(null, {}).length > 0, true);
+});
+
+test('host: 命令按会话工作区落盘，面板存储根使用默认工作区且相对 storageRoot 基于工作区', async () => {
+  const defaultDir = await mkdtemp(join(tmpdir(), 'cascade-host-default-'));
+  const sessionDir = await mkdtemp(join(tmpdir(), 'cascade-host-session-'));
+  const session = { header: { cwd: sessionDir } };
+  const agent = { id: 's1', session };
+  const workingDirectory = { get: (value) => (value === session ? sessionDir : undefined), defaultDirectory: defaultDir };
+  const { ctx, commands } = fakeContext({ workingDirectory });
+  const plugin = createCascadeHostPlugin(ctx, { workspace: '', channel: 'sim', route: false, panel: false });
+  const dispose = await plugin.activate();
+  assert.equal(plugin.storageRoot, join(defaultDir, '.cascade'));
+  const result = await commands.find((item) => item.name === 'cascade').handler({ agent, rawInput: '会话工作区测试' });
+  assert.equal(result.kind, 'success');
+  const sessionTasks = await readdir(join(sessionDir, '.cascade', 'tasks'));
+  assert.ok(sessionTasks.length > 0, '命令生成的轨迹应落在会话工作区');
+  await assert.rejects(() => readdir(join(defaultDir, '.cascade', 'tasks')), /ENOENT/, '不能落到默认/进程工作区');
+  await dispose();
 });
 
 test('host: 走宿主真实通道跑完一局，每个节点都带上 provider 路由', async () => {

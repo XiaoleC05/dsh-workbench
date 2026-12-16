@@ -233,21 +233,36 @@ async function loadPlugin(React) {
 function applyPlugin(plugin, { services = {}, summaryStore } = {}) {
   const slotState = createSlots();
   const provided = {};
+  const pendingInjections = [];
+  const ready = (deps) => deps.every((name) => name === 'remote.models'
+    ? (services['remote.models'] !== undefined || Boolean(services.remote && services.remote.models))
+    : services[name] !== undefined);
+  const scopeOf = () => ({ ...services, get(name) { return services[name]; } });
   const ctx = {
     slots: slotState.slots,
     get(name) { return services[name]; },
     provide(name, value) { provided[name] = value; return () => { delete provided[name]; }; },
     inject(deps, callback) {
-      if (Array.isArray(deps) && deps.includes('dshWorkbenchSummaries') && summaryStore) {
-        const scope = { dshWorkbenchSummaries: summaryStore, get(name) { return name === 'dshWorkbenchSummaries' ? summaryStore : undefined; } };
-        callback(scope);
+      if (!Array.isArray(deps)) return () => {};
+      if (deps.includes('dshWorkbenchSummaries')) {
+        if (!summaryStore) return () => {};
+        callback({ dshWorkbenchSummaries: summaryStore, get(name) { return name === 'dshWorkbenchSummaries' ? summaryStore : undefined; } });
+        return () => {};
       }
+      const entry = { deps, callback, active: false, cleanup: null };
+      pendingInjections.push(entry);
+      if (ready(deps)) {
+        entry.active = true;
+        const cleanup = callback(scopeOf());
+        entry.cleanup = typeof cleanup === 'function' ? cleanup : null;
+      }
+      return () => { entry.active = false; if (entry.cleanup) { try { entry.cleanup(); } catch {} entry.cleanup = null; } };
     },
   };
   plugin.apply(ctx);
   const main = slotState.registrations.find((item) => item.options.name === 'main');
   assert.ok(main, '缺少 main 槽位注册');
-  return { ctx, main, slotState, provided };
+  return { ctx, main, slotState, provided, pendingInjections, scopeOf, ready };
 }
 
 async function mount(plugin, app, runtime) {
@@ -434,6 +449,33 @@ test('client UI: 智能分工校验行数与 prefer，接力按勾选顺序且�
   });
   assert.match(textOf(runtime.tree), /结果 · 接力复核/);
   assert.match(textOf(runtime.tree), /修订稿/);
+});
+
+test('client UI: connection 服务迟到时从降级提示切到协作表单并拉取模型目录', async () => {
+  const runtime = createMiniReact();
+  const { plugin } = await loadPlugin(runtime.React);
+  const env = makeEnv();
+  const services = {};
+  const app = applyPlugin(plugin, { services });
+  await mount(plugin, app, runtime);
+  assert.match(textOf(runtime.tree), /未连接宿主/);
+  assert.equal(env.calls.length, 0);
+  services.connection = env.connection;
+  services.remote = env.remote;
+  const entry = app.pendingInjections.find((item) => item.deps.includes('connection'));
+  assert.ok(entry, '应登记可选的 connection/remote 子作用域');
+  assert.equal(entry.active, false);
+  entry.active = true;
+  const cleanup = entry.callback(app.scopeOf());
+  entry.cleanup = typeof cleanup === 'function' ? cleanup : null;
+  await runtime.flush();
+  assert.doesNotMatch(textOf(runtime.tree), /未连接宿主/);
+  assert.ok(env.calls.some((call) => call.method === 'overview'));
+  assert.ok(env.calls.some((call) => call.method === 'load'));
+  assert.equal(env.catalogCalls.length, 1);
+  assert.ok(findOne(runtime.tree, (node) => node.tag === 'select' && node.props['aria-label'] === '目标会话'));
+  assert.ok(checkbox(runtime.tree, SONNET));
+  runtime.unmount();
 });
 
 test('client UI: RPC 错误码映射中文并恢复可重试状态', async () => {
