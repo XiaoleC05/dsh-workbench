@@ -41,6 +41,16 @@ test('workbench subscribes to official plugin changes and presents partial or re
   assert.match(client, /partialEnabled: '部分启用'/)
   assert.match(client, /restartPending: '待重启生效'/)
   assert.match(client, /activation: '启用状态'/)
+  assert.match(client, /void Promise\.all\(\[refreshState\(\)\.catch\(\(\) => \{\}\), loadOverview\(\)\]\)/)
+})
+
+test('plugin management opens conversation-only plugins with the shared action', () => {
+  const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const catalog = readFileSync(new URL('../lib/catalog.js', import.meta.url), 'utf8')
+  assert.match(catalog, /"action": "conversation"/)
+  assert.match(client, /const canOpen = canOpenItem\(item\)/)
+  assert.match(client, /if \(item\.action === 'conversation'\)/)
+  assert.match(client, /if \(feature\.action === 'conversation' \|\| item\.action === 'conversation'\)/)
 })
 
 test('the workbench return state only follows an opened feature panel and clears on manual navigation', async () => {
@@ -62,13 +72,22 @@ test('the workbench return state only follows an opened feature panel and clears
       useSyncExternalStore(_subscribe, snapshot) { return snapshot() },
     }
     const plugin = registration.factory(name => { assert.equal(name, 'react'); return React })
-    const { returnStore, activationInfo } = plugin.__test
+    const { returnStore, activationInfo, canOpenItem, summaryRows } = plugin.__test
     const t = key => key
     assert.equal(activationInfo({ installed: true, enabled: true, pendingRestart: false, partial: false }, t).label, 'enabled')
     assert.equal(activationInfo({ installed: true, enabled: true, partial: true, enabledRowCount: 2, rowCount: 5 }, t).label, 'partialEnabled (2/5)')
+    assert.equal(activationInfo({ installed: true, enabled: true, partial: true, enabledRowCount: 2, activeRowCount: 0, rowCount: 2 }, t).label, 'partialEnabled (0/2)')
     assert.equal(activationInfo({ installed: true, enabled: true, pendingRestart: true, partial: false }, t).label, 'restartPending')
     assert.equal(activationInfo({ installed: true, enabled: false, pendingRestart: false, partial: false }, t).label, 'disabled')
     assert.equal(activationInfo({ installed: true, enabled: true, error: 'boom', pendingRestart: false, partial: false }, t).label, 'healthError')
+    assert.equal(canOpenItem({ installed: true, enabled: true, panelId: null, rightbar: false, action: 'conversation' }), true)
+    assert.equal(canOpenItem({ installed: true, enabled: false, panelId: null, rightbar: false, action: 'conversation' }), false)
+    assert.equal(canOpenItem({ installed: true, enabled: true, panelId: null, rightbar: false, action: null }), false)
+    const summary = summaryRows({ id: 'input-studio', title: '输入增强', version: '0.1.0', headline: '语音已就绪', voiceReady: true, optimize: true, quickPrompts: true, voice: false, defaultMode: 'structure', optimizeCalls: 3, voiceCalls: 1, extra: 'dropped' }, t)
+    assert.equal(summary[0][1], '语音已就绪')
+    assert.equal(summary.some(row => ['id', 'title', 'version'].includes(row[0])), false)
+    assert.equal(summary.length, 8)
+    assert.equal(summary.some(row => row[0] === 'extra'), false)
     returnStore.clear()
     let changes = 0
     const off = returnStore.subscribe(() => { changes += 1 })

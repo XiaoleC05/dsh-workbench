@@ -43,6 +43,7 @@ export const MANAGED_PLUGINS = Object.freeze([
     "title": "GitHub 交付",
     "description": "仓库预检、Issue、分支、PR、检查、合并与 Release。",
     "panelId": null,
+    "action": "conversation",
     "tagPrefix": "github-workflow-v",
     "assetPrefix": "dsh-github-workflow-"
   },

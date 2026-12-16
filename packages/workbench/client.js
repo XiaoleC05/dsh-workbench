@@ -352,9 +352,16 @@ window.__ModuleLoader__.load({
       if (!item.installed) return { tone: 'muted', label: t('notInstalled') };
       if (item.error) return { tone: 'error', label: t('healthError') };
       if (item.pendingRestart) return { tone: 'info', label: t('restartPending') };
-      if (item.partial) return { tone: 'warn', label: t('partialEnabled') + ' (' + item.enabledRowCount + '/' + item.rowCount + ')' };
+      if (item.partial) {
+        const runningRowCount = typeof item.activeRowCount === 'number' ? item.activeRowCount : item.enabledRowCount;
+        return { tone: 'warn', label: t('partialEnabled') + ' (' + runningRowCount + '/' + item.rowCount + ')' };
+      }
       if (item.enabled) return { tone: 'ok', label: t('enabled') };
       return { tone: 'muted', label: t('disabled') };
+    }
+
+    function canOpenItem(item) {
+      return Boolean(item && item.installed && item.enabled && (item.panelId || item.rightbar || item.action === 'conversation'));
     }
 
     function readDesktopHost() {
@@ -431,7 +438,7 @@ window.__ModuleLoader__.load({
       const rows = [];
       if (typeof data.headline === 'string') rows.push(['', data.headline]);
       for (const [key, value] of Object.entries(data)) {
-        if (key === 'headline') continue;
+        if (key === 'headline' || key === 'id' || key === 'title' || key === 'version') continue;
         if (value === null || ['string', 'number', 'boolean'].includes(typeof value) || Array.isArray(value)) {
           const formatted = formatSummaryValue(value, t);
           if (formatted !== '') rows.push([key, formatted]);
@@ -524,11 +531,15 @@ window.__ModuleLoader__.load({
         if (!ctx?.remote || typeof ctx.remote.$on !== 'function') return undefined;
         let disposed = false;
         let timer = null;
+        const refresh = () => {
+          if (disposed) return;
+          void Promise.all([refreshState().catch(() => {}), loadOverview()]);
+        };
         const schedule = () => {
           if (disposed || timer !== null) return;
           timer = setTimeout(() => {
             timer = null;
-            if (!disposed) void refreshState().catch(() => {});
+            refresh();
           }, 100);
         };
         let offChanged = () => {};
@@ -541,7 +552,7 @@ window.__ModuleLoader__.load({
           try { offChanged() } catch {}
           try { offReset() } catch {}
         };
-      }, [ctx, refreshState]);
+      }, [ctx, refreshState, loadOverview]);
 
       const updateOne = useCallback(async (id) => {
         setBusy('update:' + id); setNotice('');
@@ -591,6 +602,11 @@ window.__ModuleLoader__.load({
         if (!item.installed || !item.enabled) { setNotice(t('openUnavailable')); return }
         const layout = ctx.layout;
         if (!layout) { setNotice(t('actionFailed') + 'layout service unavailable'); return }
+        if (item.action === 'conversation') {
+          try { layout.selectPanel(null) }
+          catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) }
+          return;
+        }
         if (item.panelId) {
           try {
             const origin = view;
@@ -612,10 +628,7 @@ window.__ModuleLoader__.load({
         const items = data?.items || [];
         const item = items.find(entry => entry.id === feature.pluginId) || null;
         if (!item || !item.installed || !item.enabled) { setNotice(t('openUnavailable')); setView('plugins'); return }
-        if (feature.action === 'conversation') {
-          try { ctx.layout?.selectPanel?.(null) } catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) }
-          return;
-        }
+        if (feature.action === 'conversation' || item.action === 'conversation') { openItem(item); return; }
         if (feature.rightbar) { openItem(item); return; }
         if (!feature.panelId) { setNotice(t('openUnavailable')); return; }
         const layout = ctx.layout;
@@ -759,7 +772,7 @@ window.__ModuleLoader__.load({
             const activation = activationInfo(item, t);
             const statusBadge = item.pendingRestart && item.status !== 'restart-required' ? { tone: 'info', key: 'restartPending' } : info;
             const itemBusy = busy === ('update:' + item.id) || busy === ('toggle:' + item.id) || busy === ('install:' + item.id);
-            const canOpen = item.installed && item.enabled && (item.panelId || item.rightbar);
+            const canOpen = canOpenItem(item);
             const sourceIsDev = typeof item.source === 'string' && item.source.startsWith('link:');
             return h('article', { key: item.id, style: S.card, 'data-plugin-id': item.id },
               h('div', { style: S.cardTop },
@@ -857,7 +870,7 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots', 'layout', 'locale', 'remote'],
-      __test: { returnStore, workbenchMemory, STRINGS, WORKBENCH_CSS, activationInfo },
+      __test: { returnStore, workbenchMemory, STRINGS, WORKBENCH_CSS, activationInfo, canOpenItem, summaryRows },
       apply(ctx) {
         if (!ctx || !ctx.slots) return;
         let t = (key) => key;
