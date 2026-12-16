@@ -331,9 +331,9 @@ export declare class HarnessService extends Service {
     /** Validate a defaults document saved from the engine console. */
     validateSessionDefaults(value: NewSessionDefaults): Promise<boolean>;
     private isBlankRoot;
-    /** Re-apply defaults to live blank Sessions after the console saves them, including reused blanks. */
+    /** Re-apply default selections to live blank Sessions after the console saves them, including reused blanks. */
     reconcileSessionDefaults(defaults: NewSessionDefaults): Promise<void>;
-    /** Apply configured defaults to a fresh or resumed blank ordinary Session and bind it before its first turn. */
+    /** Apply configured defaults to a fresh or resumed blank ordinary Session as its initial selection. */
     private applySessionDefaults;
     private applyDefaults;
     /** Reject post-binding Team-mode changes even when the Host's Team pane stays clickable. */

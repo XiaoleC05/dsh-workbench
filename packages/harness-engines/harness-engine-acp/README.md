@@ -50,6 +50,7 @@ The row needs `ctx.harness` from [`dsh-harness`](../harness/README.md) and `ctx.
 | `displayName` | required | Name in lock and failure messages |
 | `preset` | required | Agent preset whose Sessions this engine serves |
 | `command`, `args` | required, `[]` | Agent executable and its arguments |
+| `modelCatalogFile` | auto for `antigravity` | Antigravity `config.json` containing `models.list` and `models.defaultModelId`. An explicit path wins. When omitted, `antigravity` resolves `config/config.json` under CC Switch's `agyConfigDir` from `~/.cc-switch/settings.json`, or under the default `~/.gemini` profile. Only derived model metadata is cached (never credentials); unreadable or model-less files fall back to `routes`, and file changes refresh the catalog without restarting the CLI |
 | `modelArgs` | none | Arguments inserted into `args` at `insertAt`; `{model}` and `{effort}` take the Session's model and effort, and effort arguments are omitted without an effort |
 | `configOptions` | none | ACP session configuration options that receive the model id (`model`) and the effort (`effort`). Grok 2.x ignores the startup `--reasoning-effort` flag, so map effort to its runtime `reasoning_effort` option |
 | `authenticate` | none | Authentication method used once when the agent answers `auth_required` |
@@ -64,6 +65,8 @@ The row needs `ctx.harness` from [`dsh-harness`](../harness/README.md) and `ctx.
 | `disposeEofGraceMs`, `disposeGraceMs` | `6000`, `3000` | Grace after stdin EOF, and between termination tiers |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-harness-engine-acp) lists every accepted field.
+
+For `antigravity`, the catalog reader collapses `models.list` variants such as `gemini-4-hydrogen-low` and `gemini-4-hydrogen-high` into one model family with ordered `efforts`, and derives each family's context window, input modalities, default flag, and default effort from `models.list` and `models.defaultModelId`. The ACP-only `gemini-pro-orchestrator` built-in is filtered out; the four CC Switch families are listed. The route's `models` stay as the static fallback when the file is missing or unreadable. The engine's default model follows the derived catalog and is recalculated when the file changes.
 
 ### What a Session gets
 
@@ -88,6 +91,7 @@ An agent that answers `auth_required` is authenticated once with `authenticate`;
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry: config schema and engine registration |
+| [`src/model-catalog.ts`](src/model-catalog.ts) | Read-only Antigravity model catalog reader and CC Switch/agy config discovery |
 | [`src/conversation.ts`](src/conversation.ts) | One Session's ACP process, handshake, session reopening, turns, update mapping, and teardown |
 
 ### Process and teardown

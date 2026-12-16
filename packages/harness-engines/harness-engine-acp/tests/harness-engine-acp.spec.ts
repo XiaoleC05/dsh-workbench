@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -337,6 +337,46 @@ describe('harness ACP engine', () => {
     const { agent } = await create('acp-variant', 'high')
     await send(agent, 'hello')
     expect(textOf(assistants(agent)[0])).toBe('turn 1: hello model=m1-high effort=-')
+  })
+
+  it('derives Antigravity families from modelCatalogFile, falls back on failure, and refreshes on file changes', { timeout: TIMEOUT }, async () => {
+    const dir = directory('dsh-acp-catalog-')
+    const file = join(dir, 'config.json')
+    const doc = (defaultModelId: string) => ({
+      gateway: { apiKey: 'do-not-log', url: 'https://example.invalid' },
+      models: { defaultModelId, list: [
+        ...['low', 'medium', 'high', 'xhigh'].map(effort => ({ modelId: `gemini-4-hydrogen-${effort}`, maxTokens: 1048576, supportsImages: true })),
+        ...['low', 'medium', 'high', 'xhigh'].map(effort => ({ modelId: `gemini-4-neon-${effort}`, maxTokens: 1048576, supportsImages: true })),
+        ...['low', 'medium', 'high'].map(effort => ({ modelId: `gemini-4-carbon-${effort}`, maxTokens: 1048576, supportsImages: true })),
+        ...['low', 'medium', 'high'].map(effort => ({ modelId: `gemini-4-argon-${effort}`, maxTokens: 1048576, supportsImages: true })),
+        { modelId: 'gemini-pro-orchestrator', maxTokens: 1048576, supportsImages: true },
+      ] },
+    })
+    writeFileSync(file, JSON.stringify(doc('gemini-4-hydrogen-medium')))
+    const { ctx, create } = await rig({ engine: { modelCatalogFile: file, configOptions: { model: 'model', effort: 'thought_level' } } })
+    const rows = await ctx.llm.listModels('mock')
+    expect(rows.map(row => row.id)).toEqual(['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-argon'])
+    expect(rows.map(row => row.name)).toEqual(['Gemini 4 Hydrogen', 'Gemini 4 Neon', 'Gemini 4 Carbon', 'Gemini 4 Argon'])
+    expect(rows[0]).toMatchObject({ provider: 'mock' })
+    expect('contextWindow' in rows[0]!).toBe(false)
+    expect(rows[0]?.badge).toEqual({ text: '1048576 tokens', tone: 'neutral' })
+    const resolved = await ctx.llm.resolveModelInfo('mock', 'gemini-4-neon')
+    expect(resolved.reasoning?.efforts.map(effort => String(effort.id))).toEqual(['low', 'medium', 'high', 'xhigh'])
+    const { agent } = await create('acp-catalog-default')
+    const roster = () => ctx.sessionProjections.getProjections(agent.session).values.harnessEngines?.engines.find(engine => engine.id === 'mock')
+    expect(roster()).toMatchObject({ model: 'gemini-4-hydrogen', reasoningEffort: 'medium' })
+    let updates = 0
+    ctx.on('llm/models-updated', (provider: string) => { if (provider === 'mock') updates++ })
+    writeFileSync(file, JSON.stringify(doc('gemini-4-neon-high')))
+    for (let attempt = 0; attempt < 50 && updates === 0; attempt++) await sleep(100)
+    expect(updates).toBeGreaterThan(0)
+    expect(roster()).toMatchObject({ model: 'gemini-4-neon', reasoningEffort: 'high' })
+  })
+
+  it('keeps static route models when modelCatalogFile is missing', { timeout: TIMEOUT }, async () => {
+    const dir = directory('dsh-acp-missing-catalog-')
+    const { ctx } = await rig({ engine: { modelCatalogFile: join(dir, 'missing.json') } })
+    expect((await ctx.llm.listModels('mock')).map(row => row.id)).toEqual(['m1'])
   })
 
   it('passes the model and effort as process arguments', { timeout: TIMEOUT }, async () => {

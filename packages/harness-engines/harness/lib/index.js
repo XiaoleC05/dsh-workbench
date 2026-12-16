@@ -3067,7 +3067,7 @@ var HarnessService = class extends Service {
 		const boundary = this.owner.agents.turnBoundaryOf(agent.session);
 		return boundary.openTurnStartSeq === null && boundary.lastTurn === 0;
 	}
-	/** Re-apply defaults to live blank Sessions after the console saves them, including reused blanks. */
+	/** Re-apply default selections to live blank Sessions after the console saves them, including reused blanks. */
 	async reconcileSessionDefaults(defaults) {
 		if (defaults.selection === void 0 && defaults.collaboration === void 0) return;
 		for (const agent of this.owner.agents.list()) {
@@ -3079,7 +3079,7 @@ var HarnessService = class extends Service {
 			}
 		}
 	}
-	/** Apply configured defaults to a fresh or resumed blank ordinary Session and bind it before its first turn. */
+	/** Apply configured defaults to a fresh or resumed blank ordinary Session as its initial selection. */
 	async applySessionDefaults(agent, source, signal) {
 		const defaults = this.sessionDefaults();
 		if (defaults === void 0 || source !== "startup" && source !== "resume") return;
@@ -3104,7 +3104,6 @@ var HarnessService = class extends Service {
 			...defaults.selection.reasoningEffort === void 0 ? {} : { reasoningEffort: defaults.selection.reasoningEffort }
 		};
 		agent.model.select(selection);
-		this.bind(agent, selection);
 	}
 	/** Reject post-binding Team-mode changes even when the Host's Team pane stays clickable. */
 	guardTeamChanges(ctx) {

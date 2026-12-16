@@ -5,12 +5,15 @@
  * @module dsh-harness-engine-acp
  */
 
+import { watch, type FSWatcher } from 'node:fs'
+import { basename, dirname } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { HarnessEngineRoute, HarnessPermissionMode } from 'dsh-harness'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { openAcpConversation, type AcpConversationSpec } from './conversation.ts'
+import { invalidateAgyCatalog, readAgyCatalogFile, resolveAgyCatalogFile, type AgyCatalogModel } from './model-catalog.ts'
 
 export const name = 'harness-engine-acp'
 export const inject = ['harness', 'subprocess']
@@ -99,6 +102,11 @@ export interface Config {
   preset: string
   /** Executable started for each Session's conversation. */
   command: string
+  /**
+   * Antigravity `config.json` with `models.list`. Explicit path; when omitted, `antigravity` discovers it from
+   * CC Switch's `agyConfigDir` or `~/.gemini`. Route models are the fallback when the file is unavailable.
+   */
+  modelCatalogFile?: string
   /** Arguments of the executable. */
   args?: string[]
   /** Model and effort arguments inserted into `args` at `insertAt`; `{model}` and `{effort}` are replaced. */
@@ -153,6 +161,7 @@ export const Config: z<Config> = z.object({
   displayName: z.string().min(1).required().description('Display name in lock and failure messages.'),
   preset: z.string().min(1).required().description('Agent preset whose sessions this engine serves.'),
   command: z.string().min(1).required().description('Executable started for each session\'s conversation.'),
+  modelCatalogFile: z.string().min(1).description('Antigravity config.json with models.list; explicit path. When omitted, antigravity discovers it from CC Switch agyConfigDir or ~/.gemini; route models are the fallback.'),
   args: z.array(z.string()).default([]).description('Arguments of the executable.'),
   modelArgs: z.union([z.object({
     insertAt: z.natural().required(),
@@ -189,33 +198,66 @@ export const Config: z<Config> = z.object({
  * @param routes - validated route configuration.
  * @returns harness route descriptions.
  */
-function harnessRoutes(routes: Record<string, RouteConfig>): Record<string, HarnessEngineRoute> {
+function harnessRoutes(
+  routes: Record<string, RouteConfig>,
+  read: (route: RouteConfig) => ModelConfig[],
+): Record<string, HarnessEngineRoute> {
   return Object.fromEntries(Object.entries(routes).map(([provider, route]) => [provider, {
     displayName: route.displayName,
     env: route.env ?? {},
     credentialEnv: route.credentialEnv ?? {},
-    models: route.models.map(model => ({
-      id: model.id,
-      name: model.name ?? model.id,
-      ...model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow },
-      ...model.efforts === undefined || model.efforts.length === 0 ? {} : { efforts: model.efforts },
-      ...model.defaultEffort === undefined ? {} : { defaultEffort: model.defaultEffort },
-      inputModalities: model.inputModalities ?? ['text'],
-    })),
+    get models() { return listedModels(read(route)) },
   }]))
+}
+
+function listedModels(models: readonly ModelConfig[]): HarnessEngineRoute['models'] {
+  return models.map(model => ({
+    id: model.id,
+    name: model.name ?? model.id,
+    ...model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow },
+    ...model.efforts === undefined || model.efforts.length === 0 ? {} : { efforts: model.efforts },
+    ...model.defaultEffort === undefined ? {} : { defaultEffort: model.defaultEffort },
+    inputModalities: model.inputModalities ?? ['text'],
+  }))
+}
+
+/** Map derived agy families onto route rows, retaining configured names and effort defaults. */
+function withPolicy(derived: readonly AgyCatalogModel[], fallback: readonly ModelConfig[]): ModelConfig[] {
+  const policy = fallback.find(model => model.default === true) ?? fallback[0]
+  return derived.map(row => {
+    const known = fallback.find(entry => entry.id === row.id)
+    const efforts = [...row.efforts.length > 0 ? row.efforts : (known?.efforts ?? policy?.efforts ?? [])]
+    const preferredEffort = row.defaultEffort ?? known?.defaultEffort ?? policy?.defaultEffort
+    const defaultEffort = preferredEffort !== undefined && efforts.includes(preferredEffort) ? preferredEffort : undefined
+    const contextWindow = row.contextWindow ?? known?.contextWindow ?? policy?.contextWindow
+    const inputModalities = row.inputModalities.length > 0 ? [...row.inputModalities] : (known?.inputModalities ?? policy?.inputModalities ?? ['text'])
+    return {
+      id: row.id,
+      name: known?.name ?? row.name,
+      default: row.default,
+      ...contextWindow === undefined ? {} : { contextWindow },
+      ...efforts.length === 0 ? {} : { efforts },
+      ...defaultEffort === undefined ? {} : { defaultEffort },
+      inputModalities,
+    }
+  })
 }
 
 /**
  * The model a blank Session records when it switches to this engine: the first model marked `default`, else the
  * first model of the first route.
  */
-function defaultModel(engine: string, routes: Record<string, RouteConfig>): { provider: string; model: string } {
+function selectionOf(
+  engine: string,
+  routes: Record<string, RouteConfig>,
+  read: (route: RouteConfig) => ModelConfig[],
+): { provider: string; model: string } {
   for (const [provider, route] of Object.entries(routes)) {
-    const marked = route.models.find(model => model.default === true)
+    const marked = read(route).find(model => model.default === true)
     if (marked !== undefined) return { provider, model: marked.id }
   }
   for (const [provider, route] of Object.entries(routes)) {
-    const first = route.models[0]
+    const first = read(route)[0]
     if (first !== undefined) return { provider, model: first.id }
   }
   throw new Error(`harness-engine-acp "${engine}": routes must list at least one model`)
@@ -233,6 +275,24 @@ export function apply(ctx: Context, config: Config): void {
   // Schemastery (Config) has already filled every defaulted field.
   const resolved = config as Config & Required<Pick<Config, Defaulted>>
   const permission = resolved.permission as Required<NonNullable<Config['permission']>>
+  // Auto-discovery targets agy only; other ACP rows must opt in with modelCatalogFile.
+  const catalogFile = resolved.modelCatalogFile !== undefined
+    ? resolveAgyCatalogFile(resolved.modelCatalogFile)
+    : resolved.engine === 'antigravity' ? resolveAgyCatalogFile(undefined) : undefined
+  let reportedFallback = false
+  const read = (route: RouteConfig): ModelConfig[] => {
+    if (catalogFile === undefined) return route.models
+    const derived = readAgyCatalogFile(catalogFile)
+    if (derived === undefined) {
+      if (!reportedFallback) {
+        reportedFallback = true
+        ctx.logger.warn(`harness-engine-acp "${resolved.engine}": ${catalogFile} has no usable agy models; using configured models`)
+      }
+      return route.models
+    }
+    reportedFallback = false
+    return withPolicy(derived, route.models)
+  }
   const spec: AcpConversationSpec = {
     displayName: resolved.displayName,
     command: resolved.command,
@@ -250,19 +310,21 @@ export function apply(ctx: Context, config: Config): void {
     spawn: request => ctx.subprocess.spawn(request),
     warn: (message, error) => { ctx.logger.warn(`harness-engine-acp "${resolved.engine}": ${message}: %o`, error) },
   }
+  const routes = harnessRoutes(resolved.routes, read)
   ctx.harness.registerEngine({
     id: resolved.engine,
     launch: { command: resolved.command, args: resolved.args },
     displayName: resolved.displayName,
     preset: resolved.preset,
-    routes: harnessRoutes(resolved.routes),
-    defaultModel: defaultModel(resolved.engine, resolved.routes),
+    routes,
+    get defaultModel() { return selectionOf(resolved.engine, resolved.routes, read) },
     ...resolved.auxiliaryRoute === undefined ? {} : { auxiliaryRoute: resolved.auxiliaryRoute },
     permission: { presets: permission.presets, fallback: permission.fallback },
     idleTimeoutMs: resolved.idleTimeoutMs,
     ...resolved.approvalTimeoutMs === undefined ? {} : { approvalTimeoutMs: resolved.approvalTimeoutMs },
     open: request => openAcpConversation(spec, request),
   })
+  if (catalogFile !== undefined) watchCatalog(ctx, resolved.engine, catalogFile, routes)
   if (typeof ctx.harness.registerAcpFactory === 'function') {
     ctx.effect(() => ctx.harness.registerAcpFactory(({ id, name, command, args, model }) => {
       const custom: AcpConversationSpec = {
@@ -275,7 +337,7 @@ export function apply(ctx: Context, config: Config): void {
       return {
         id, displayName: name, preset: 'harness-' + id,
         launch: { command, args },
-        routes: harnessRoutes({ [id]: { displayName: name, models: [{ id: model }] } }),
+        routes: harnessRoutes({ [id]: { displayName: name, models: [{ id: model }] } }, route => route.models),
         defaultModel: { provider: id, model },
         permission: { presets: {}, fallback: 'ask' },
         idleTimeoutMs: resolved.idleTimeoutMs,
@@ -283,4 +345,51 @@ export function apply(ctx: Context, config: Config): void {
       }
     }), 'harness-engine-acp factory')
   }
+}
+
+/** Reload the composer catalog when CC Switch or agy rewrites the effective config file. */
+function watchCatalog(
+  ctx: Context,
+  engine: string,
+  file: string,
+  routes: Record<string, HarnessEngineRoute>,
+): void {
+  const base = basename(file)
+  let previous = catalogKey(routes)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let watcher: FSWatcher
+  try {
+    watcher = watch(dirname(file), { persistent: false }, (_event, filename) => {
+      if (filename != null && basename(filename.toString()) !== base) return
+      if (timer !== undefined) clearTimeout(timer)
+      timer = setTimeout(() => {
+        timer = undefined
+        invalidateAgyCatalog(file)
+        const next = catalogKey(routes)
+        if (next === previous) return
+        previous = next
+        for (const provider of Object.keys(routes)) ctx.emit('llm/models-updated', provider)
+      }, 200)
+    })
+  } catch (error: unknown) {
+    const detail = error instanceof Error ? error.message : 'watch failed'
+    ctx.logger.warn(`harness-engine-acp "${engine}": not watching ${file}: ${detail}`)
+    return
+  }
+  watcher.on('error', (error: unknown) => {
+    ctx.logger.warn(`harness-engine-acp "${engine}": stopped watching ${file}: %o`, error)
+    if (timer !== undefined) clearTimeout(timer)
+    timer = undefined
+    watcher.close()
+  })
+  ctx.effect(() => () => {
+    if (timer !== undefined) clearTimeout(timer)
+    watcher.close()
+  }, `harness-engine-acp "${engine}": catalog watch`)
+}
+
+function catalogKey(routes: Record<string, HarnessEngineRoute>): string {
+  return Object.entries(routes).map(([provider, route]) =>
+    `${provider}\n${route.models.map(model => `${model.id}\t${model.name}\t${model.contextWindow ?? ''}\t${model.defaultEffort ?? ''}\t${(model.efforts ?? []).join(',')}\t${(model.inputModalities ?? ['text']).join(',')}`).join('\n')}`,
+  ).join('\n')
 }
