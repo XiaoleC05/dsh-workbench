@@ -20,6 +20,7 @@ window.__ModuleLoader__.load({
         openUnavailable: '先启用插件才能打开。', notInstalledHint: '请从 GitHub Release 或社区插件市场安装。',
         version: '版本', latestLabel: '最新', sourceDev: '开发链接', sourceRelease: '发布包', errorPrefix: '错误：',
         actionFailed: '操作失败：', toggleFailed: '切换失败：', updateDone: '更新完成。', updateSomeFailed: '部分插件更新失败。',
+        install: '安装', installing: '安装中…', installDone: '安装完成。', installFailed: '安装失败：', readyInstall: '可安装',
       },
       en: {
         panelName: 'Workbench', title: 'Self-developed plugin workbench', subtitle: 'One place for entry buttons, versions, switches and updates.',
@@ -32,6 +33,7 @@ window.__ModuleLoader__.load({
         openUnavailable: 'Enable the plugin before opening.', notInstalledHint: 'Install it from GitHub Releases or the community market.',
         version: 'Version', latestLabel: 'Latest', sourceDev: 'Dev link', sourceRelease: 'Release package', errorPrefix: 'Error: ',
         actionFailed: 'Action failed: ', toggleFailed: 'Toggle failed: ', updateDone: 'Update complete.', updateSomeFailed: 'Some updates failed.',
+        install: 'Install', installing: 'Installing…', installDone: 'Installed.', installFailed: 'Install failed: ', readyInstall: 'Ready to install',
       },
     };
 
@@ -88,6 +90,8 @@ window.__ModuleLoader__.load({
       if (s === 'downloading') return { tone: 'info', key: 'downloading' };
       if (s === 'outdated') return { tone: 'warn', key: 'needsUpdate' };
       if (s === 'updating') return { tone: 'info', key: 'updating' };
+      if (s === 'installing') return { tone: 'info', key: 'installing' };
+      if (s === 'ready-to-install') return { tone: 'info', key: 'readyInstall' };
       if (s === 'restart-required') return { tone: 'info', key: 'restart' };
       if (s === 'not-installed') return { tone: 'muted', key: 'notInstalled' };
       if (s === 'download-error') return { tone: 'error', key: 'downloadError' };
@@ -180,6 +184,17 @@ window.__ModuleLoader__.load({
         finally { if (aliveRef.current) setBusy('') }
       }, [call, t]);
 
+      const install = useCallback(async (id) => {
+        setBusy('install:' + id); setNotice('');
+        try {
+          const out = await call('/install', { method: 'POST', body: { id } });
+          if (out && out.state && aliveRef.current) setData(out.state);
+          const failed = (out?.results || []).filter(item => !item.ok);
+          if (aliveRef.current) setNotice(failed.length ? t('installFailed') + failed.map(item => item.message).join('；') : t('installDone'));
+        } catch (error) { if (aliveRef.current) setNotice(t('installFailed') + (error instanceof Error ? error.message : String(error))) }
+        finally { if (aliveRef.current) setBusy('') }
+      }, [call, t]);
+
       const openItem = useCallback(async (item) => {
         if (!item.installed || !item.enabled) { setNotice(t('openUnavailable')); return }
         const layout = ctx.layout;
@@ -200,7 +215,7 @@ window.__ModuleLoader__.load({
         }
       }, [ctx, t]);
 
-      return { data, loading, busy, notice, fatal, load, check, updateOne, updateAll, toggle, openItem, setNotice };
+      return { data, loading, busy, notice, fatal, load, check, updateOne, updateAll, toggle, install, openItem, setNotice };
     }
 
     function WorkbenchPage() {
@@ -241,6 +256,7 @@ window.__ModuleLoader__.load({
             items.map(item => {
               const info = statusInfo(item, busy);
               const itemBusy = busy === ('update:' + item.id) || busy === ('toggle:' + item.id);
+              const installBusy = busy === ('install:' + item.id);
               const canOpen = item.installed && item.enabled && (item.panelId || item.rightbar);
               const sourceIsDev = typeof item.source === 'string' && item.source.startsWith('link:');
               return h('article', { key: item.id, style: S.card, 'data-plugin-id': item.id },
@@ -259,6 +275,10 @@ window.__ModuleLoader__.load({
                     className: 'wb-switch', role: 'switch', 'aria-checked': item.enabled, 'aria-label': (item.enabled ? t('disabled') : t('enabled')) + ' ' + item.title, title: item.enabled ? t('disabled') : t('enabled'),
                     style: { ...S.sw, ...(item.enabled ? S.swOn : {}) }, disabled: Boolean(busy) || itemBusy, onClick: () => wb.toggle(item, !item.enabled),
                   }, h('span', { style: S.swKnob(item.enabled), 'aria-hidden': true })) : null,
+                  !item.installed ? h('button', {
+                    className: 'wb-btn-primary', style: { ...S.btnPrimary, opacity: (!item.canInstall || busy || installBusy) ? 0.5 : 1 },
+                    disabled: !item.canInstall || Boolean(busy) || installBusy, onClick: () => wb.install(item.id),
+                  }, installBusy ? t('installing') : t('install')) : null,
                   h('button', { className: 'wb-btn', style: { ...S.btn, opacity: canOpen ? 1 : 0.5 }, disabled: !canOpen || Boolean(busy), title: canOpen ? t('open') : t('openUnavailable'), onClick: () => wb.openItem(item) }, t('open')),
                   h('span', { style: S.spacer }),
                   item.needsUpdate && item.status !== 'restart-required' ? h('button', {

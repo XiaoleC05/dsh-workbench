@@ -30,6 +30,7 @@ export class WorkbenchManager {
     this.checkedAt = null
     this.checking = false
     this.updating = false
+    this.installing = false
     this.error = null
     this.runtime = new Map(MANAGED_PLUGINS.map(meta => [meta.id, {
       latestVersion: null, latestTag: null, assetName: null, assetUrl: null, extraAssets: [], downloadedPath: null,
@@ -54,11 +55,12 @@ export class WorkbenchManager {
       const version = installed ? (bundle.version ?? null) : null
       const latestVersion = r.latestVersion
       const needsUpdate = Boolean(installed && latestVersion && isNewer(latestVersion, version))
-      const downloaded = Boolean(needsUpdate && r.downloadedPath && existsSync(r.downloadedPath))
+      const downloaded = Boolean(r.downloadedPath && existsSync(r.downloadedPath))
       let status
-      if (r.phase === 'updating') status = 'updating'
+      if (r.phase === 'installing') status = 'installing'
+      else if (r.phase === 'updating') status = 'updating'
       else if (r.restartRequired && needsUpdate) status = 'restart-required'
-      else if (!installed) status = 'not-installed'
+      else if (!installed) status = downloaded ? 'ready-to-install' : 'not-installed'
       else if (r.error) status = 'error'
       else if (!latestVersion) status = 'unknown'
       else if (!needsUpdate) status = 'latest'
@@ -74,13 +76,14 @@ export class WorkbenchManager {
         latestVersion, latestTag: r.latestTag, assetName: r.assetName,
         needsUpdate, downloaded, status,
         canUpdate: Boolean(installed && needsUpdate && downloaded && !this.updating && r.phase !== 'updating' && !r.restartRequired),
+        canInstall: Boolean(!installed && downloaded && !this.updating && !this.installing && r.phase !== 'installing'),
         health: !installed ? 'not-installed' : bundle?.error ? 'error' : !enabled ? 'disabled' : 'ok',
         error: r.error || r.downloadError || (bundle?.error ? String(bundle.error) : null),
       })
     }
     return {
       repository: this.repository, runtimeVersion: this.runtimeVersion, workbenchVersion: this.workbenchVersion,
-      checkedAt: this.checkedAt, checking: this.checking, updating: this.updating, error: this.error, items,
+      checkedAt: this.checkedAt, checking: this.checking, updating: this.updating, installing: this.installing, error: this.error, items,
     }
   }
 
@@ -163,6 +166,12 @@ export class WorkbenchManager {
           try { await this.download(meta) }
           catch (error) { r.downloadError = errorMessage(error) }
           finally { r.downloading = false }
+        } else if (bundle?.installed !== true) {
+          // 新拆出的功能插件尚未安装，也先取好匹配资产，供用户一键安装。
+          r.downloading = true
+          try { await this.download(meta) }
+          catch (error) { r.downloadError = errorMessage(error) }
+          finally { r.downloading = false }
         }
       }
       this.checkedAt = new Date().toISOString()
@@ -237,7 +246,7 @@ export class WorkbenchManager {
   }
 
   async update(id) {
-    if (this.updating) return { error: '当前有更新正在进行', results: [] }
+    if (this.updating || this.installing) return { error: '当前有更新或安装正在进行', results: [] }
     const meta = MANAGED_PLUGINS.find(entry => entry.id === id)
     if (!meta) return { error: '未知插件', results: [] }
     this.updating = true
@@ -250,7 +259,7 @@ export class WorkbenchManager {
   }
 
   async updateAll() {
-    if (this.updating) return { error: '当前有更新正在进行', results: [] }
+    if (this.updating || this.installing) return { error: '当前有更新或安装正在进行', results: [] }
     this.updating = true
     try {
       const state = await this.getState()
@@ -275,5 +284,47 @@ export class WorkbenchManager {
     } catch (error) {
       return { ok: false, error: errorMessage(error) }
     }
+  }
+
+  async applyInstall(meta, item) {
+    const r = this.runtime.get(meta.id)
+    if (item.installed) return { id: meta.id, ok: false, message: '插件已安装' }
+    if (!item.latestVersion) return { id: meta.id, ok: false, message: '请先检查更新' }
+    r.phase = 'installing'
+    try {
+      let dest = r.latestVersion === item.latestVersion && r.downloadedPath && existsSync(r.downloadedPath) ? r.downloadedPath : null
+      if (!dest) {
+        r.downloading = true
+        try { dest = await this.download(meta) } finally { r.downloading = false }
+      }
+      if (r.latestVersion !== item.latestVersion) throw new Error('检查结果已变化，请重试')
+      const installSource = await this.prepareBundleSource(meta, r, dest)
+      const result = await this.pluginManager.installBundle(installSource, { enabled: true, expected: { name: meta.bundleName, version: item.latestVersion } })
+      const ok = result?.application === 'applied' || result?.application === 'restart-required'
+      if (ok) {
+        r.restartRequired = result.application === 'restart-required'
+        r.downloadError = null
+        await this.pruneOlderDownloads(meta, dest)
+        return { id: meta.id, ok: true, application: result.application, message: result.application === 'restart-required' ? '已安装，重启 DSH 生效' : '已安装' }
+      }
+      return { id: meta.id, ok: false, message: result?.error?.diagnostic || result?.error?.code || result?.application || '安装失败' }
+    } catch (error) {
+      return { id: meta.id, ok: false, message: errorMessage(error) }
+    } finally {
+      r.phase = 'idle'
+    }
+  }
+
+  async install(id) {
+    if (this.updating || this.installing) return { error: '当前有更新或安装正在进行', results: [] }
+    const meta = MANAGED_PLUGINS.find(entry => entry.id === id)
+    if (!meta) return { error: '未知插件', results: [] }
+    this.installing = true
+    try {
+      const state = await this.getState()
+      const item = state.items.find(entry => entry.id === id)
+      const result = await this.applyInstall(meta, item)
+      return { results: [result], state: await this.getState() }
+    } finally { this.installing = false }
   }
 }

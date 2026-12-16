@@ -29,7 +29,11 @@ class FakePluginManager {
   }
   async installBundle(path, options) {
     this.installs.push({ path, options })
-    const bundle = this.bundles.find(item => item.name === options.expected.name)
+    let bundle = this.bundles.find(item => item.name === options.expected.name)
+    if (!bundle) {
+      bundle = { name: options.expected.name, installed: true, enabled: true, version: options.expected.version, source: 'file:' + path }
+      this.bundles.push(bundle)
+    }
     bundle.version = options.expected.version
     if (typeof options.enabled === 'boolean') bundle.enabled = options.enabled
     return { application: 'applied' }
@@ -128,5 +132,29 @@ test('updating a disabled plugin keeps it disabled', async () => {
     assert.equal(out.results.every(result => result.ok), true)
     assert.equal(pm.installs.find(call => call.options.expected.name === 'dsh-assist-suite').options.enabled, false)
     assert.equal(out.state.items.find(item => item.id === 'assist').enabled, false)
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('an uninstalled managed plugin is downloaded and can be installed', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    pm.bundles = pm.bundles.filter(bundle => bundle.name !== 'dsh-work-pets')
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl: fakeFetch().impl, repository: 'X/test' })
+    const checked = await manager.check()
+    const item = checked.items.find(entry => entry.id === 'work-pets')
+    assert.equal(item.installed, false)
+    assert.equal(item.downloaded, true)
+    assert.equal(item.status, 'ready-to-install')
+    assert.equal(item.canInstall, true)
+    assert.equal(existing(join(dir, 'downloads', 'work-pets', '0.1.0.tgz')), true)
+    const out = await manager.install('work-pets')
+    assert.equal(out.results[0].ok, true)
+    assert.equal(pm.installs.length, 1)
+    assert.deepEqual(pm.installs[0].options.expected, { name: 'dsh-work-pets', version: '0.1.0' })
+    assert.equal(pm.installs[0].options.enabled, true)
+    const installed = out.state.items.find(entry => entry.id === 'work-pets')
+    assert.equal(installed.installed, true)
+    assert.equal(installed.enabled, true)
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
