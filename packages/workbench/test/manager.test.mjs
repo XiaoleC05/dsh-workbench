@@ -88,6 +88,7 @@ test('check downloads outdated assets and update applies current version', async
     assert.equal(input.needsUpdate, true)
     assert.equal(input.downloaded, true)
     assert.equal(input.status, 'ready')
+    assert.equal(checked.items.find(item => item.id === 'github-workflow').action, 'conversation')
     assert.equal(existing(join(dir, 'downloads', 'input-studio', '0.2.0.tgz')), true)
     const out = await manager.update('input-studio')
     assert.equal(out.results[0].ok, true)
@@ -131,10 +132,13 @@ test('state joins bundle rows with live plugin entries and reports partial activ
     let item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
     assert.equal(item.rowCount, 2)
     assert.equal(item.enabledRowCount, 1)
+    assert.equal(item.activeRowCount, 1)
     assert.equal(item.partial, true)
     assert.equal(item.health, 'partial')
     assert.equal(item.rows[0].enabled, true)
+    assert.equal(item.rows[0].active, true)
     assert.equal(item.rows[1].enabled, false)
+    assert.equal(item.rows[1].active, false)
     assert.equal(item.error, null)
 
     pm.plugins[1] = { ...pm.plugins[1], diagnostic: 'row failed to start' }
@@ -146,6 +150,113 @@ test('state joins bundle rows with live plugin entries and reports partial activ
     pm.bundles[0].error = { code: 'incompatible-version', diagnostic: 'host version rejected' }
     item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
     assert.equal(item.error, 'host version rejected')
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('enabled rows without an active fiber are not reported healthy', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    pm.bundles[0].rows = [{ rowId: 'row-a', moduleName: 'pkg/a', entryId: 'entry-a' }]
+    pm.plugins = [{ entryId: 'entry-a', moduleName: 'pkg/a', enabled: true, fiberPhase: 'pending' }]
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl: fakeFetch().impl, repository: 'X/test' })
+    let item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
+    assert.equal(item.enabledRowCount, 1)
+    assert.equal(item.activeRowCount, 0)
+    assert.equal(item.rows[0].enabled, true)
+    assert.equal(item.rows[0].active, false)
+    assert.equal(item.partial, true)
+    assert.equal(item.health, 'partial')
+
+    pm.plugins[0] = { ...pm.plugins[0], fiberPhase: 'failed' }
+    item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
+    assert.equal(item.health, 'partial', 'a failed fiber without a diagnostic is still not healthy')
+    assert.equal(item.activeRowCount, 0)
+
+    pm.plugins[0] = { ...pm.plugins[0], fiberPhase: 'failed', diagnostic: 'startup failed' }
+    item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
+    assert.equal(item.health, 'error')
+    assert.equal(item.error, 'startup failed')
+
+    pm.plugins[0] = { entryId: 'entry-a', moduleName: 'pkg/a', enabled: true, fiberPhase: 'active' }
+    item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
+    assert.equal(item.activeRowCount, 1)
+    assert.equal(item.partial, false)
+    assert.equal(item.health, 'ok')
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('a version change invalidates an older cached download', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    let releases = releaseList()
+    let failDownloads = false
+    const fetchImpl = async (url) => {
+      if (url.includes('/releases?')) return new Response(JSON.stringify(releases), { status: 200 })
+      if (failDownloads) throw new Error('offline-download')
+      return new Response(Buffer.from('fake-tgz-' + url), { status: 200 })
+    }
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl, repository: 'X/test', timeoutMs: 1000 })
+    await manager.check()
+    const oldTgz = join(dir, 'downloads', 'input-studio', '0.2.0.tgz')
+    assert.equal(existing(oldTgz), true)
+
+    releases = [
+      release('input-studio-v0.3.0', 'dsh-input-studio-0.3.0.tgz', 'https://example.test/input-0.3.0.tgz'),
+      ...releaseList().filter(entry => !entry.tag_name.startsWith('input-studio-v')),
+    ]
+    failDownloads = true
+    const after = await manager.check()
+    const input = after.items.find(item => item.id === 'input-studio')
+    assert.equal(input.latestVersion, '0.3.0')
+    assert.equal(input.downloaded, false)
+    assert.equal(input.canUpdate, false)
+    assert.equal(input.status, 'download-error')
+    assert.equal(input.error, 'offline-download')
+    assert.equal(manager.runtime.get('input-studio').downloadedPath, null)
+    assert.equal(existing(oldTgz), true, 'the old file remains on disk but is not reusable for the new version')
+
+    manager.runtime.get('input-studio').downloadedPath = oldTgz
+    const forged = (await manager.getState()).items.find(item => item.id === 'input-studio')
+    assert.equal(forged.downloaded, false, 'cache validation requires the exact path for latestVersion')
+    assert.equal(forged.canUpdate, false)
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('update and install restart requirements survive a later update check', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    pm.bundles = pm.bundles.filter(bundle => bundle.name !== 'dsh-work-pets')
+    const original = pm.installBundle.bind(pm)
+    pm.installBundle = async (path, options) => {
+      await original(path, options)
+      return { application: 'restart-required', restartReason: 'host-module' }
+    }
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl: fakeFetch().impl, repository: 'X/test' })
+    await manager.check()
+
+    const updated = await manager.update('input-studio')
+    assert.equal(updated.results[0].ok, true)
+    let input = updated.state.items.find(item => item.id === 'input-studio')
+    assert.equal(input.pendingRestart, true)
+    assert.equal(input.restartReason, 'host-module')
+
+    const installed = await manager.install('work-pets')
+    assert.equal(installed.results[0].ok, true)
+    let pets = installed.state.items.find(item => item.id === 'work-pets')
+    assert.equal(pets.pendingRestart, true)
+    assert.equal(pets.restartReason, 'host-module')
+
+    await manager.check()
+    const state = await manager.getState()
+    input = state.items.find(item => item.id === 'input-studio')
+    pets = state.items.find(item => item.id === 'work-pets')
+    assert.equal(input.pendingRestart, true, 'a release check must not clear an update restart')
+    assert.equal(input.restartReason, 'host-module')
+    assert.equal(pets.pendingRestart, true, 'a release check must not clear an install restart')
+    assert.equal(pets.restartReason, 'host-module')
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 
@@ -230,4 +341,5 @@ test('the workbench catalog follows the nine-package architecture', () => {
   ])
   assert.equal(MANAGED_PLUGINS.some(item => item.id === 'assist'), false)
   assert.equal(MANAGED_PLUGINS.find(item => item.id === 'github-workflow').panelId, null)
+  assert.equal(MANAGED_PLUGINS.find(item => item.id === 'github-workflow').action, 'conversation')
 })

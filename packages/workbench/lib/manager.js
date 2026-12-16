@@ -65,17 +65,20 @@ export class WorkbenchManager {
       const version = installed ? (bundle.version ?? null) : null
       const latestVersion = r.latestVersion
       const needsUpdate = Boolean(installed && latestVersion && isNewer(latestVersion, version))
-      const downloaded = Boolean(r.downloadedPath && existsSync(r.downloadedPath))
+      const downloaded = this.cachedDownload(meta, r) !== null
       const rows = (Array.isArray(bundle?.rows) ? bundle.rows : []).map(row => {
         const entry = row.entryId ? entriesById.get(row.entryId) || null : null
+        const rowEnabled = installed && entry?.enabled === true
         return {
           rowId: row.rowId, moduleName: row.moduleName, entryId: row.entryId ?? null,
-          enabled: installed && entry?.enabled === true, fiberPhase: entry?.fiberPhase ?? null,
+          enabled: rowEnabled, active: rowEnabled && entry?.fiberPhase === 'active',
+          fiberPhase: entry?.fiberPhase ?? null,
           error: entry?.diagnostic ? String(entry.diagnostic) : null,
         }
       })
       const enabledRowCount = rows.filter(row => row.enabled).length
-      const partial = Boolean(installed && enabled && rows.length > 0 && enabledRowCount < rows.length)
+      const activeRowCount = rows.filter(row => row.active).length
+      const partial = Boolean(installed && enabled && rows.length > 0 && activeRowCount < rows.length)
       const bundleError = bundle?.error
         ? (typeof bundle.error === 'string' ? bundle.error : bundle.error.diagnostic || bundle.error.code || JSON.stringify(bundle.error))
         : null
@@ -96,9 +99,10 @@ export class WorkbenchManager {
       items.push({
         id: meta.id, bundleName: meta.bundleName, title: meta.title, description: meta.description,
         panelId: meta.panelId ?? null, rightbar: meta.rightbar === true,
+        action: meta.action ?? null,
         rightbarTabKind: meta.rightbarTabKind ?? null,
         installed, enabled, version, source: bundle?.source ?? null,
-        rows, rowCount: rows.length, enabledRowCount, partial,
+        rows, rowCount: rows.length, enabledRowCount, activeRowCount, partial,
         pendingRestart: Boolean(r.restartRequired || r.toggleRestartRequired),
         restartReason: r.toggleRestartRequired ? r.toggleRestartReason : (r.restartRequired ? r.restartReason : null),
         latestVersion, latestTag: r.latestTag, assetName: r.assetName,
@@ -118,6 +122,12 @@ export class WorkbenchManager {
   downloadPath(meta, version) {
     if (meta.memberPackages) return join(this.storageDir, 'downloads', meta.id, version, `${meta.bundleName}-${version}.tgz`)
     return join(this.storageDir, 'downloads', meta.id, `${version}.tgz`)
+  }
+
+  cachedDownload(meta, r) {
+    if (!r.latestVersion || !r.downloadedPath) return null
+    const expected = this.downloadPath(meta, r.latestVersion)
+    return r.downloadedPath === expected && existsSync(expected) ? expected : null
   }
 
   async fetchToFile(url, dest) {
@@ -163,16 +173,17 @@ export class WorkbenchManager {
         const r = this.runtime.get(meta.id)
         r.error = null
         r.downloadError = null
-        r.restartRequired = false
-        r.restartReason = null
         const latest = selectLatestRelease(releases, meta.tagPrefix)
         if (!latest) {
           r.latestVersion = null; r.latestTag = null; r.assetName = null; r.assetUrl = null; r.extraAssets = []
+          r.downloadedPath = null
           r.error = `未找到以 ${meta.tagPrefix} 开头的 GitHub Release`
           continue
         }
+        const previousLatestVersion = r.latestVersion
         r.latestVersion = latest.version
         r.latestTag = latest.tagName
+        if (previousLatestVersion !== latest.version) r.downloadedPath = null
         const release = releases.find(entry => entry.tag_name === latest.tagName)
         const asset = selectReleaseAsset(release, meta.assetPrefix)
         r.assetName = asset?.name ?? null
@@ -250,7 +261,7 @@ export class WorkbenchManager {
     if (!isNewer(item.latestVersion, item.version)) return { id: meta.id, ok: false, message: '已是最新版本' }
     r.phase = 'updating'
     try {
-      let dest = r.latestVersion === item.latestVersion && r.downloadedPath && existsSync(r.downloadedPath) ? r.downloadedPath : null
+      let dest = r.latestVersion === item.latestVersion ? this.cachedDownload(meta, r) : null
       if (!dest) {
         r.downloading = true
         try { dest = await this.download(meta) } finally { r.downloading = false }
@@ -327,7 +338,7 @@ export class WorkbenchManager {
     if (!item.latestVersion) return { id: meta.id, ok: false, message: '请先检查更新' }
     r.phase = 'installing'
     try {
-      let dest = r.latestVersion === item.latestVersion && r.downloadedPath && existsSync(r.downloadedPath) ? r.downloadedPath : null
+      let dest = r.latestVersion === item.latestVersion ? this.cachedDownload(meta, r) : null
       if (!dest) {
         r.downloading = true
         try { dest = await this.download(meta) } finally { r.downloading = false }
