@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { WorkbenchManager, errorMessage } from './lib/manager.js'
+import { createOverviewRegistry } from './lib/overview.js'
 
 const API_BASE = '/dsh-workbench/api'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
@@ -78,6 +79,11 @@ async function readJsonBody(req, maxBytes = 64 * 1024) {
 }
 
 export function apply(ctx, config = {}) {
+  const summaries = createOverviewRegistry({ timeoutMs: 2500 })
+  // 先提供服务，其他插件才能在自己的 apply 中可选注册摘要。
+  try { ctx.provide?.('dshWorkbenchSummaries', summaries) } catch (error) {
+    try { ctx.logger?.warn?.('dsh-workbench: summary service unavailable: ' + errorMessage(error)) } catch {}
+  }
   const webServer = safeGet(ctx, 'webServer')
   const pluginManager = safeGet(ctx, 'pluginManager')
   if (!webServer || typeof webServer.register !== 'function' || !pluginManager) return
@@ -129,6 +135,18 @@ export function apply(ctx, config = {}) {
 
   const disposers = []
   disposers.push(registerRoute('state', ['GET'], () => manager.getState()))
+  disposers.push(registerRoute('overview', ['GET'], async () => {
+    const state = await manager.getState()
+    const installed = state.items.filter(item => item.installed).length
+    const enabled = state.items.filter(item => item.installed && item.enabled).length
+    const pendingUpdates = state.items.filter(item => item.needsUpdate).length
+    const providers = await summaries.collect()
+    return {
+      generatedAt: new Date().toISOString(), runtimeVersion: state.runtimeVersion, workbenchVersion: state.workbenchVersion,
+      summary: { total: state.items.length, installed, enabled, pendingUpdates },
+      providers,
+    }
+  }))
   disposers.push(registerRoute('check', ['POST'], () => manager.check()))
   disposers.push(registerRoute('update', ['POST'], async (_method, req) => {
     let body

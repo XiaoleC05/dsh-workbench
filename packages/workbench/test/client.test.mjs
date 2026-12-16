@@ -9,3 +9,13 @@ test('the pixel office entry opens the dedicated rightbar tab', () => {
   assert.match(client, /sidebarRight\.openTab\(item\.rightbarTabKind\)/)
   assert.doesNotMatch(client, /layout\.openRightbar\(/)
 })
+
+test('workbench separates home, runtime overview, plugin management, app and diagnostics views', () => {
+  const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  for (const view of ['homeView', 'overviewView', 'pluginsView', 'appView', 'diagnosticsView']) {
+    assert.equal(client.includes('function ' + view + '('), true)
+  }
+  assert.match(client, /groupChat: '对话与偏好'/)
+  assert.match(client, /dshDesktop/)
+  assert.match(client, /openFeature/)
+})
