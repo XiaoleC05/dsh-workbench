@@ -82,6 +82,11 @@ test('the Host plugin keeps the prompt section, tool name and all actions', () =
   assert.match(source, /name: 'github_workflow'/)
   assert.match(source, /properties: RESULT_FIELDS/)
   assert.match(source, /verify: args\.verify/)
+  assert.match(source, /packagePath: args\.package_path/)
+  assert.match(source, /tagPrefix: args\.tag_prefix/)
+  assert.match(source, /assets: args\.assets/)
+  assert.match(source, /memberPackages: args\.member_packages/)
+  assert.match(source, /targetCommit: args\.target_commit/)
   assert.deepEqual(
     [...RESULT_ACTIONS],
     ['precheck', 'create_issue', 'prepare_branch', 'open_pr', 'pr_status', 'merge_pr', 'close_issue', 'release'],

@@ -9,6 +9,8 @@ import { test } from 'node:test'
 
 import {
   checkReleaseConsistency,
+  checkModuleReleaseConsistency,
+  moduleTagVersion,
   normalizeVersion,
   readReleaseFacts,
 } from '../lib/release-check.js'
@@ -78,6 +80,7 @@ test('readReleaseFacts 从仓库根读 package.json 与 docs/CHANGELOG.md', () =
     const readText = (file) => readFileSync(file, 'utf8')
     const facts = readReleaseFacts(repo.split('\\').join('/'), readText)
     assert.equal(facts.version, '0.1.0')
+    assert.equal(facts.name, 'fixture')
     assert.match(String(facts.changelog), /## 0\.1\.0/u)
     assert.deepEqual(facts.warnings, [])
   } finally {
@@ -92,4 +95,70 @@ test('readReleaseFacts 缺文件时给 warning 而不是抛错', () => {
   assert.equal(facts.version, undefined)
   assert.equal(facts.changelog, undefined)
   assert.equal(facts.warnings.length, 2)
+})
+
+test('moduleTagVersion 保留模块前缀与完整预发布版本，不把连字符当分隔符', () => {
+  assert.equal(moduleTagVersion('github-workflow-v0.1.1', 'github-workflow-v'), '0.1.1')
+  assert.equal(moduleTagVersion('rd-v2.0.3', 'rd-v'), '2.0.3')
+  assert.equal(moduleTagVersion('engines-v0.3.0-alpha.2', 'engines-v'), '0.3.0-alpha.2')
+  assert.equal(moduleTagVersion('engines-v0.3.0-alpha.2+build.7', 'engines-v'), '0.3.0-alpha.2+build.7')
+  assert.equal(moduleTagVersion('github-workflow-vv0.1.1', 'github-workflow-v'), null)
+  assert.equal(moduleTagVersion('v0.1.1', 'github-workflow-v'), null)
+  assert.equal(moduleTagVersion('github-workflow-v0.1', 'github-workflow-v'), null)
+  assert.equal(moduleTagVersion('github-workflow-v0.1.1', ''), null)
+})
+
+test('checkModuleReleaseConsistency 严格校验 tag、包版本（含 prerelease）与 CHANGELOG', () => {
+  const ok = checkModuleReleaseConsistency({
+    tag: 'engines-v0.3.0-alpha.2',
+    tagPrefix: 'engines-v',
+    version: '0.3.0-alpha.2',
+    changelog: '# 变更日志\n\n## 0.3.0-alpha.2 — 2026-12-17\n- 修复。\n',
+  })
+  assert.equal(ok.ok, true)
+  assert.deepEqual(ok.errors, [])
+  assert.equal(ok.version, '0.3.0-alpha.2')
+
+  const prereleaseMismatch = checkModuleReleaseConsistency({
+    tag: 'engines-v0.3.0-alpha.2',
+    tagPrefix: 'engines-v',
+    version: '0.3.0-alpha.3',
+    changelog: '## 0.3.0-alpha.3 — 2026-12-17\n',
+  })
+  assert.equal(prereleaseMismatch.ok, false)
+  assert.match(prereleaseMismatch.errors[0], /0\.3\.0-alpha\.3.*0\.3\.0-alpha\.2/u)
+
+  const wrongPrefix = checkModuleReleaseConsistency({
+    tag: 'v0.3.0-alpha.2',
+    tagPrefix: 'engines-v',
+    version: '0.3.0-alpha.2',
+    changelog: '## 0.3.0-alpha.2\n',
+  })
+  assert.equal(wrongPrefix.ok, false)
+  assert.match(wrongPrefix.errors.join(' '), /tag_prefix/u)
+
+  const missingVersion = checkModuleReleaseConsistency({
+    tag: 'engines-v0.3.0-alpha.2',
+    tagPrefix: 'engines-v',
+    changelog: '## 0.3.0-alpha.2\n',
+  })
+  assert.equal(missingVersion.ok, false)
+  assert.match(missingVersion.errors.join(' '), /package\.json.*version/u)
+
+  const missingChangelog = checkModuleReleaseConsistency({
+    tag: 'engines-v0.3.0-alpha.2',
+    tagPrefix: 'engines-v',
+    version: '0.3.0-alpha.2',
+  })
+  assert.equal(missingChangelog.ok, false)
+  assert.match(missingChangelog.errors.join(' '), /CHANGELOG/u)
+
+  const missingHeading = checkModuleReleaseConsistency({
+    tag: 'engines-v0.3.0-alpha.2',
+    tagPrefix: 'engines-v',
+    version: '0.3.0-alpha.2',
+    changelog: '## 0.3.0-alpha.3 — 2026-12-17\n',
+  })
+  assert.equal(missingHeading.ok, false)
+  assert.match(missingHeading.errors.join(' '), /CHANGELOG 里没有 0\.3\.0-alpha\.2/u)
 })

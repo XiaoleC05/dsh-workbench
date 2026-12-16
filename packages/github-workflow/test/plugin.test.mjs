@@ -52,6 +52,17 @@ test('apply registers the fixed prompt section and the github_workflow tool', as
   const actionParam = tools[0].parameters.properties.action
   assert.deepEqual(actionParam.enum, [...RESULT_ACTIONS])
   assert.equal(tools[0].parameters.properties.verify.type, 'boolean')
+  for (const name of ['package_path', 'tag_prefix', 'target_commit']) {
+    assert.equal(tools[0].parameters.properties[name].type, 'string', name)
+  }
+  for (const name of ['assets', 'member_packages']) {
+    assert.equal(tools[0].parameters.properties[name].type, 'array', name)
+    assert.equal(tools[0].parameters.properties[name].items.type, 'string', name)
+  }
+  assert.equal(RESULT_FIELDS.releaseDraft.type, 'boolean')
+  assert.equal(RESULT_FIELDS.releaseCommit.type, 'string')
+  assert.equal(RESULT_FIELDS.releaseAssets.type, 'array')
+  assert.deepEqual(Object.keys(RESULT_FIELDS.releaseAssets.items.properties), ['name', 'size', 'digest'])
   assert.equal(injections.length, 1)
   assert.deepEqual(injections[0].deps, ['dshWorkbenchSummaries'])
 

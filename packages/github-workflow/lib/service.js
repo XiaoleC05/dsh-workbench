@@ -9,12 +9,18 @@
  */
 
 import { readFileSync, statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 
 import { withRetry } from './retry.js'
 import { checkBranchPlan, parseBranchName } from './branch-name.js'
 import { checkGhVersion, parseGhVersion } from './gh-version.js'
-import { checkReleaseConsistency, readReleaseFacts } from './release-check.js'
+import {
+  checkModuleReleaseConsistency,
+  checkReleaseConsistency,
+  moduleTagVersion,
+  readReleaseFacts,
+} from './release-check.js'
 import {
   buildIssueBody,
   GIT_CLEAR_ENV,
@@ -34,6 +40,7 @@ const GIT_TIMEOUT_MS = 20_000
 const GH_TIMEOUT_MS = 30_000
 const PR_VIEW_FIELDS =
   'number,url,state,isDraft,mergeable,reviewDecision,statusCheckRollup,baseRefName,headRefName'
+const RELEASE_VIEW_FIELDS = 'tagName,isDraft,isPrerelease,url,targetCommitish,assets,body'
 
 const GH_INSTALL_GUIDANCE =
   'Install the GitHub CLI and make it available on the PATH of the DeepSeek Harness Host, then retry. ' +
@@ -2010,30 +2017,605 @@ export async function mergePr(run, options = {}) {
 }
 
 /**
- * Publish one semantic-version release.
+ * Build the npm-style `<name>-<version>.tgz` prefix used by Workbench.
+ * @param {string} packageName - package.json name.
+ * @returns {string} normalized asset prefix.
+ */
+function moduleAssetPrefix(packageName) {
+  return `${String(packageName).replace(/^@/u, '').replaceAll('/', '-')}-`
+}
+
+/**
+ * Inspect one release asset and compute its SHA-256 and byte size.
+ * @param {string} repositoryRoot - repository root for relative paths.
+ * @param {unknown} entry - local asset path.
+ * @returns {{ asset?: { name: string; path: string; size: number; digest: string }; problem?: string }} result.
+ */
+function inspectReleaseAsset(repositoryRoot, entry) {
+  const raw = typeof entry === 'string' ? entry.trim() : ''
+  if (raw === '') return { problem: '资产路径必须是非空字符串' }
+  const filePath = path.resolve(repositoryRoot, raw)
+  let info
+  try {
+    info = statSync(filePath)
+  } catch {
+    return { problem: `资产不存在：${raw}` }
+  }
+  if (!info.isFile()) return { problem: `资产不是普通文件：${raw}` }
+  if (info.size <= 0) return { problem: `资产为空：${raw}` }
+  let bytes
+  try {
+    bytes = readFileSync(filePath)
+  } catch {
+    return { problem: `资产读取失败：${raw}` }
+  }
+  const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+  return { asset: { name: path.basename(filePath), path: filePath, size: info.size, digest } }
+}
+
+/**
+ * Build a structured precondition failure for a module release.
+ * @param {string} action - tool action.
+ * @param {object} check - precheck result.
+ * @param {string} tag - release tag.
+ * @param {string} message - failure summary.
+ * @param {string} guidance - next step.
+ * @param {Record<string, unknown>} [extra] - extra result fields.
+ * @returns {Record<string, unknown>} failure result.
+ */
+function releasePreconditionFailure(action, check, tag, message, guidance, extra = {}) {
+  return failure(action, 'RELEASE_PRECONDITION_FAILED', message, {
+    ...repositoryIdentity(check),
+    tag,
+    ...extra,
+    guidance,
+  })
+}
+
+/**
+ * Publish a module release with strict module facts, asset naming, clean
+ * default-branch targeting and readback verification.
  * @param {Function} run - command runner.
- * @param {{ path?: string; sessionCwd?: string; signal?: AbortSignal; tag?: unknown; title?: unknown; notes?: unknown; draft?: unknown }} options - release content.
+ * @param {object} options - normalized release options.
+ * @param {object} check - precheck result.
+ * @param {{ tag: string; tagPrefix: string; title: string; notes: string }} releaseInfo - resolved release text.
  * @returns {Promise<Record<string, unknown>>} structured result.
  */
-export async function release(run, options = {}) {
+async function releaseModule(run, options, check, { tag, tagPrefix, title, notes }) {
   const action = 'release'
-  const tag = typeof options.tag === 'string' ? options.tag.trim() : ''
-  if (!/^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/u.test(tag)) {
-    return failure(
+  const root = check.repositoryRoot
+  const remote =
+    typeof check.remoteName === 'string' && check.remoteName.trim() !== ''
+      ? check.remoteName.trim()
+      : 'origin'
+  const signal = options.signal
+  const draft = options.draft === true
+  const packagePath =
+    typeof options.packagePath === 'string' && options.packagePath.trim() !== ''
+      ? options.packagePath.trim()
+      : '.'
+  const packageDir = path.resolve(root, packagePath)
+  const relativePackage = path.relative(root, packageDir)
+  if (
+    path.isAbsolute(packagePath) ||
+    relativePackage === '..' ||
+    relativePackage.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relativePackage)
+  ) {
+    return failure(action, 'INVALID_ARGUMENTS', '`package_path` 必须位于仓库根内。', {
+      guidance: 'Pass a repository-relative module directory such as packages/github-workflow.',
+    })
+  }
+
+  const facts = readReleaseFacts(packageDir, (file) => readFileSync(file, 'utf8'))
+  const verdict = checkModuleReleaseConsistency({
+    tag,
+    tagPrefix,
+    version: facts.version,
+    changelog: facts.changelog,
+  })
+  const moduleVersion = moduleTagVersion(tag, tagPrefix)
+  if (options.verify !== false && !verdict.ok) {
+    return failure(action, 'RELEASE_INCONSISTENT', `拒绝发版：${verdict.errors.join('；')}`, {
+      ...repositoryIdentity(check),
+      tag,
+      ...(facts.warnings.length === 0 ? {} : { warnings: facts.warnings }),
+      guidance:
+        '先把模块 package.json 与模块 CHANGELOG 对齐到完整 SemVer（含预发布标识），再重新发版。',
+    })
+  }
+  if (moduleVersion === null) {
+    return failure(action, 'INVALID_ARGUMENTS', `Module tag ${tag} does not match tag_prefix ${tagPrefix} + SemVer.`, {
+      guidance: 'Pass tag_prefix and the exact module tag, then retry release.',
+    })
+  }
+  if (typeof facts.name !== 'string' || facts.name.trim() === '') {
+    return failure(action, 'RELEASE_INCONSISTENT', '拒绝发版：模块 package.json 缺少 name，无法校验资产命名。', {
+      ...repositoryIdentity(check),
+      tag,
+      guidance: 'Ensure package_path points at a module package.json with name and version.',
+    })
+  }
+
+  if (check.workingTreeClean !== true) {
+    return releasePreconditionFailure(
       action,
-      'INVALID_ARGUMENTS',
-      '`tag` must be a semantic version such as `v1.4.0`.',
+      check,
+      tag,
+      '拒绝发版：工作区有未提交改动；必须从干净的默认分支发布。',
+      'Commit or stash all changes, switch to the default branch, and retry release.',
       {
-        guidance: 'Pass the version tag to publish, then retry release.',
+        ...(typeof check.changedFileCount === 'number' ? { changedFileCount: check.changedFileCount } : {}),
       },
     )
   }
+  if (
+    typeof check.defaultBranch !== 'string' ||
+    check.defaultBranch === '' ||
+    check.branch !== check.defaultBranch
+  ) {
+    return releasePreconditionFailure(
+      action,
+      check,
+      tag,
+      `拒绝发版：当前分支 ${String(check.branch || '(detached)')} 不是默认分支 ${String(check.defaultBranch ?? '(unknown)')}；模块发布必须在默认分支进行。`,
+      'Switch to the default branch and retry release.',
+      {
+        ...(typeof check.branch === 'string' ? { branch: check.branch } : {}),
+        ...(typeof check.defaultBranch === 'string' ? { baseBranch: check.defaultBranch } : {}),
+      },
+    )
+  }
+  if (
+    (typeof check.ahead === 'number' && check.ahead !== 0) ||
+    (typeof check.behind === 'number' && check.behind !== 0)
+  ) {
+    return releasePreconditionFailure(
+      action,
+      check,
+      tag,
+      `拒绝发版：本地默认分支与远端跟踪分支不同步（ahead ${String(check.ahead ?? 0)}，behind ${String(check.behind ?? 0)}）。`,
+      'Pull/push so the default branch matches its remote tracking branch, then retry release.',
+    )
+  }
+
+  const headResult = await runGit(run, ['-C', root, 'rev-parse', 'HEAD'], root, signal)
+  if (headResult.exitCode !== 0) {
+    return failure(
+      action,
+      'GIT_COMMAND_FAILED',
+      `git rev-parse HEAD failed: ${firstDiagnosticLine(headResult.stderr) || firstDiagnosticLine(headResult.stdout) || 'unknown error'}`,
+      { ...repositoryIdentity(check), tag, guidance: 'Check the repository state, then retry release.' },
+    )
+  }
+  const localHead = headResult.stdout.trim().split(/\s+/u)[0] ?? ''
+  if (localHead === '') {
+    return failure(action, 'GIT_COMMAND_FAILED', 'git rev-parse HEAD returned an empty commit SHA.', {
+      ...repositoryIdentity(check),
+      tag,
+      guidance: 'Check the repository state, then retry release.',
+    })
+  }
+  let targetCommit = localHead
+  const rawTarget = typeof options.targetCommit === 'string' ? options.targetCommit.trim() : ''
+  if (rawTarget !== '') {
+    if (!/^[0-9a-f]{7,64}$/iu.test(rawTarget)) {
+      return failure(action, 'INVALID_ARGUMENTS', '`target_commit` 必须是 commit SHA。', {
+        guidance: 'Pass the full default-branch commit SHA or omit target_commit to use the current HEAD.',
+      })
+    }
+    if (rawTarget.toLowerCase() !== localHead.toLowerCase()) {
+      const resolved = await runGit(
+        run,
+        ['-C', root, 'rev-parse', '--verify', `${rawTarget}^{commit}`],
+        root,
+        signal,
+      )
+      if (resolved.exitCode !== 0) {
+        return failure(action, 'INVALID_ARGUMENTS', `target_commit ${rawTarget} 不是已知提交。`, {
+          guidance: 'Check the target commit and retry release.',
+        })
+      }
+      targetCommit = resolved.stdout.trim().split(/\s+/u)[0] ?? ''
+    }
+  }
+  if (targetCommit.toLowerCase() !== localHead.toLowerCase()) {
+    return releasePreconditionFailure(
+      action,
+      check,
+      tag,
+      `拒绝发版：target_commit ${targetCommit || rawTarget} 不是当前 HEAD ${localHead}。`,
+      'Check out the verified default-branch commit and retry release.',
+      { releaseCommit: targetCommit },
+    )
+  }
+
+  const remoteHeadResult = await runGit(
+    run,
+    ['-C', root, 'ls-remote', '--heads', remote, `refs/heads/${check.defaultBranch}`],
+    root,
+    signal,
+  )
+  if (remoteHeadResult.exitCode !== 0) {
+    return releasePreconditionFailure(
+      action,
+      check,
+      tag,
+      `无法读取远端默认分支 ${remote}/${check.defaultBranch}：${firstDiagnosticLine(remoteHeadResult.stderr) || 'unknown error'}`,
+      'Check network/remote access and retry release while the default branch is clean.',
+    )
+  }
+  const remoteHead = (remoteHeadResult.stdout.trim().split(/\s+/u)[0] ?? '').toLowerCase()
+  if (remoteHead === '') {
+    return releasePreconditionFailure(
+      action,
+      check,
+      tag,
+      `远端 ${remote} 不存在默认分支 ${check.defaultBranch}。`,
+      'Fetch/push the default branch and retry release.',
+    )
+  }
+  if (remoteHead !== localHead.toLowerCase()) {
+    return releasePreconditionFailure(
+      action,
+      check,
+      tag,
+      `拒绝发版：本地 HEAD ${localHead} 与远端 ${remote}/${check.defaultBranch} ${remoteHead} 不一致。`,
+      'Pull/rebase/push so the clean default branch matches its remote tip, then retry release.',
+    )
+  }
+
+  const localTag = await runGit(
+    run,
+    ['-C', root, 'rev-parse', '--verify', '--quiet', `refs/tags/${tag}`],
+    root,
+    signal,
+  )
+  if (localTag.exitCode === 0) {
+    return releasePreconditionFailure(
+      action,
+      check,
+      tag,
+      `拒绝发版：本地 tag ${tag} 已存在，不能覆盖。`,
+      'Use a new version/tag; do not overwrite an existing release tag.',
+    )
+  }
+  const remoteTag = await runGit(
+    run,
+    ['-C', root, 'ls-remote', '--tags', remote, `refs/tags/${tag}`],
+    root,
+    signal,
+  )
+  if (remoteTag.exitCode !== 0) {
+    return releasePreconditionFailure(
+      action,
+      check,
+      tag,
+      `无法检查远端 tag ${tag}：${firstDiagnosticLine(remoteTag.stderr) || 'unknown error'}`,
+      'Check network/remote access and retry release before creating the tag.',
+    )
+  }
+  if (remoteTag.stdout.trim() !== '') {
+    return releasePreconditionFailure(
+      action,
+      check,
+      tag,
+      `拒绝发版：远端 tag ${tag} 已存在，不能覆盖。`,
+      'Use a new version/tag; do not overwrite an existing release tag.',
+    )
+  }
+  const existingRelease = await runGh(
+    run,
+    ['release', 'view', tag, '--repo', check.slug, '--json', 'tagName'],
+    root,
+    signal,
+  )
+  if (existingRelease.exitCode === 0) {
+    return releasePreconditionFailure(
+      action,
+      check,
+      tag,
+      `拒绝发版：GitHub Release ${tag} 已存在，不能覆盖。`,
+      'Use a new version/tag; do not overwrite an existing release.',
+    )
+  }
+  const existingDiagnostic =
+    firstDiagnosticLine(existingRelease.stderr) || firstDiagnosticLine(existingRelease.stdout)
+  if (!/release not found|not found|404/iu.test(existingDiagnostic)) {
+    return releasePreconditionFailure(
+      action,
+      check,
+      tag,
+      `无法确认 Release ${tag} 不存在：${existingDiagnostic || 'gh release view failed'}`,
+      'Check gh authentication/network and retry release; do not overwrite an existing release.',
+    )
+  }
+
+  const expectedNames = [
+    `${moduleAssetPrefix(facts.name)}${moduleVersion}.tgz`,
+    ...(Array.isArray(options.memberPackages)
+      ? options.memberPackages.map((name) => `${name.trim()}-${moduleVersion}.tgz`)
+      : []),
+  ]
+  const expectedSet = new Set(expectedNames)
+  if (expectedSet.size !== expectedNames.length) {
+    return failure(action, 'INVALID_ARGUMENTS', '`member_packages` 与主资产名重复，无法形成唯一资产清单。', {
+      guidance: 'Remove duplicate package names from member_packages and retry release.',
+    })
+  }
+  const assetsByName = new Map()
+  const assetProblems = []
+  for (const entry of options.assets) {
+    const inspected = inspectReleaseAsset(root, entry)
+    if (inspected.problem !== undefined) {
+      assetProblems.push(inspected.problem)
+      continue
+    }
+    if (assetsByName.has(inspected.asset.name)) {
+      assetProblems.push(`资产名重复：${inspected.asset.name}`)
+      continue
+    }
+    assetsByName.set(inspected.asset.name, inspected.asset)
+  }
+  if (assetProblems.length > 0) {
+    return failure(action, 'INVALID_ARGUMENTS', `资产校验失败：${assetProblems.join('；')}`, {
+      ...repositoryIdentity(check),
+      tag,
+      guidance: `Provide existing non-empty .tgz files with unique names; expected exactly: ${expectedNames.join(', ')}.`,
+    })
+  }
+  const missing = expectedNames.filter((name) => !assetsByName.has(name))
+  const extra = [...assetsByName.keys()].filter((name) => !expectedSet.has(name))
+  if (missing.length > 0 || extra.length > 0) {
+    const details = [
+      ...missing.map((name) => `缺少 ${name}`),
+      ...extra.map((name) => `不应上传 ${name}`),
+    ]
+    return failure(action, 'INVALID_ARGUMENTS', `资产命名不符合模块契约：${details.join('；')}`, {
+      ...repositoryIdentity(check),
+      tag,
+      guidance: `Expected exactly: ${expectedNames.join(', ')}.`,
+    })
+  }
+  const verifiedAssets = expectedNames.map((name) => assetsByName.get(name))
+
+  try {
+    const argv = [
+      'release',
+      'create',
+      tag,
+      ...verifiedAssets.map((asset) => asset.path),
+      '--repo',
+      check.slug,
+      '--title',
+      title,
+      '--target',
+      targetCommit,
+    ]
+    if (notes === '') argv.push('--generate-notes')
+    else argv.push('--notes', notes)
+    if (draft) argv.push('--draft')
+    const created = await runGh(run, argv, root, signal)
+    if (created.exitCode !== 0) {
+      const classified = classifyGitHubDiagnostic(created.stderr || created.stdout, check.host)
+      return failure(
+        action,
+        classified.code,
+        `gh release create ${tag} failed: ${classified.diagnostic}`,
+        {
+          ...repositoryIdentity(check),
+          tag,
+          guidance: `${classified.guidance} Do not claim a release exists.`,
+        },
+      )
+    }
+    const createdUrl = extractReleaseUrl(created.stdout)
+    const viewed = await runGh(
+      run,
+      ['release', 'view', tag, '--repo', check.slug, '--json', RELEASE_VIEW_FIELDS],
+      root,
+      signal,
+    )
+    if (viewed.exitCode !== 0) {
+      const diagnostic =
+        firstDiagnosticLine(viewed.stderr) || firstDiagnosticLine(viewed.stdout) || 'unknown error'
+      return failure(action, 'RELEASE_READBACK_FAILED', `gh release view ${tag} failed: ${diagnostic}`, {
+        ...repositoryIdentity(check),
+        tag,
+        ...(createdUrl === null ? {} : { releaseUrl: createdUrl }),
+        guidance: 'Do not report the release as published. Inspect the GitHub release/tag/assets and retry readback.',
+      })
+    }
+    let info = null
+    try {
+      info = JSON.parse(viewed.stdout)
+    } catch {
+      info = null
+    }
+    if (info === null || typeof info !== 'object' || Array.isArray(info)) {
+      return failure(action, 'RELEASE_READBACK_FAILED', `gh release view ${tag} returned an unreadable response.`, {
+        ...repositoryIdentity(check),
+        tag,
+        ...(createdUrl === null ? {} : { releaseUrl: createdUrl }),
+        guidance: 'Do not report the release as published. Inspect the GitHub release and retry readback.',
+      })
+    }
+    const problems = []
+    const infoTag = typeof info.tagName === 'string' ? info.tagName : ''
+    if (infoTag !== tag) problems.push(`tagName 是 ${infoTag || '(missing)'}，期望 ${tag}`)
+    if (info.isDraft !== draft)
+      problems.push(`isDraft 是 ${String(info.isDraft)}，期望 ${String(draft)}`)
+    const targetCommitish =
+      typeof info.targetCommitish === 'string' ? info.targetCommitish.trim() : ''
+    const normalizedTargetCommitish = targetCommitish.replace(/^refs\/heads\//u, '')
+    const targetOk =
+      targetCommitish !== '' &&
+      (targetCommitish.toLowerCase() === targetCommit.toLowerCase() ||
+        normalizedTargetCommitish === check.defaultBranch)
+    if (!targetOk) {
+      problems.push(
+        `targetCommitish 是 ${targetCommitish || '(missing)'}，期望 ${targetCommit} 或默认分支 ${check.defaultBranch}`,
+      )
+    }
+    if (!Array.isArray(info.assets)) {
+      problems.push('assets 字段缺失或不是数组')
+    } else {
+      const actualNames = info.assets.map((asset) =>
+        asset !== null && typeof asset === 'object' ? asset.name : undefined,
+      )
+      if (new Set(actualNames).size !== actualNames.length) problems.push('assets 有重复名称')
+      for (const expected of verifiedAssets) {
+        const actual = info.assets.find(
+          (asset) => asset !== null && typeof asset === 'object' && asset.name === expected.name,
+        )
+        if (actual === undefined) {
+          problems.push(`缺少资产 ${expected.name}`)
+          continue
+        }
+        if (actual.size !== expected.size)
+          problems.push(`资产 ${expected.name} 的 size 是 ${String(actual.size)}，期望 ${expected.size}`)
+        if (
+          typeof actual.digest !== 'string' ||
+          actual.digest.toLowerCase() !== expected.digest.toLowerCase()
+        ) {
+          problems.push(`资产 ${expected.name} 的 digest 是 ${String(actual.digest)}，期望 ${expected.digest}`)
+        }
+      }
+      for (const actual of info.assets) {
+        const name = actual !== null && typeof actual === 'object' ? actual.name : undefined
+        if (!expectedSet.has(name)) problems.push(`回读到未上传资产 ${String(name)}`)
+      }
+    }
+    const releaseUrl =
+      typeof info.url === 'string' && info.url.trim() !== ''
+        ? info.url
+        : (createdUrl === null ? undefined : createdUrl)
+    if (problems.length > 0) {
+      return failure(action, 'RELEASE_READBACK_FAILED', `Release ${tag} 回读校验失败：${problems.join('；')}`, {
+        ...repositoryIdentity(check),
+        tag,
+        ...(releaseUrl === undefined ? {} : { releaseUrl }),
+        guidance:
+          'Do not report the release as verified. Inspect the GitHub release/tag/assets and repair before retrying.',
+      })
+    }
+    return compact({
+      ok: true,
+      action,
+      ...repositoryIdentity(check),
+      tag,
+      ...(releaseUrl === undefined ? {} : { releaseUrl }),
+      releaseDraft: draft,
+      releaseCommit: targetCommit,
+      releaseAssets: verifiedAssets.map((asset) => ({
+        name: asset.name,
+        size: asset.size,
+        digest: asset.digest,
+      })),
+      message: draft
+        ? `Draft release ${tag} created and read back; Workbench ignores drafts, so it is not visible to the updater yet.`
+        : `Published release ${tag} with ${verifiedAssets.length} verified asset(s).`,
+      guidance: draft
+        ? 'Promote the draft release to a non-draft release before expecting Workbench to detect it. Do not claim it is visible to the Workbench updater yet.'
+        : 'Record the tag and release URL in the delivery report. Publish only versions whose checks already passed.',
+    })
+  } catch (error) {
+    return executionFailure(action, error)
+  }
+}
+
+export async function release(run, options = {}) {
+  const action = 'release'
+  const tag = typeof options.tag === 'string' ? options.tag.trim() : ''
+  const tagPrefix = typeof options.tagPrefix === 'string' ? options.tagPrefix.trim() : ''
+  const moduleMode = tagPrefix !== ''
+  const moduleArgsUsed =
+    options.packagePath !== undefined ||
+    options.assets !== undefined ||
+    options.memberPackages !== undefined ||
+    options.targetCommit !== undefined
+
+  if (!moduleMode) {
+    if (moduleArgsUsed) {
+      return failure(
+        action,
+        'INVALID_ARGUMENTS',
+        'package_path/assets/member_packages/target_commit 需要与 tag_prefix 一起用于模块发布。',
+        {
+          guidance:
+            'Plain-tag releases keep the legacy repository-root behaviour; pass tag_prefix for a module release.',
+        },
+      )
+    }
+    if (!/^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/u.test(tag)) {
+      return failure(
+        action,
+        'INVALID_ARGUMENTS',
+        '`tag` must be a semantic version such as `v1.4.0`.',
+        { guidance: 'Pass the version tag to publish, then retry release.' },
+      )
+    }
+  } else {
+    if (moduleTagVersion(tag, tagPrefix) === null) {
+      return failure(
+        action,
+        'INVALID_ARGUMENTS',
+        `模块 tag 必须等于 tag_prefix + 完整 SemVer（例如 ${tagPrefix}0.1.1）。`,
+        { guidance: 'Pass tag_prefix and the exact module tag, then retry release.' },
+      )
+    }
+    if (
+      options.packagePath !== undefined &&
+      (typeof options.packagePath !== 'string' || options.packagePath.trim() === '')
+    ) {
+      return failure(action, 'INVALID_ARGUMENTS', '`package_path` 必须是非空目录路径。', {
+        guidance: 'Pass the module directory relative to the repository root.',
+      })
+    }
+    if (
+      !Array.isArray(options.assets) ||
+      options.assets.length === 0 ||
+      options.assets.some((entry) => typeof entry !== 'string' || entry.trim() === '')
+    ) {
+      return failure(action, 'INVALID_ARGUMENTS', '模块 release 需要非空的 `assets` 列表（本地 .tgz 路径）。', {
+        guidance:
+          'Pack the module first and pass every required .tgz asset; missing assets cannot be installed by Workbench.',
+      })
+    }
+    if (
+      options.memberPackages !== undefined &&
+      (!Array.isArray(options.memberPackages) ||
+        options.memberPackages.some((entry) => typeof entry !== 'string' || entry.trim() === ''))
+    ) {
+      return failure(action, 'INVALID_ARGUMENTS', '`member_packages` 必须是包名字符串数组。', {
+        guidance:
+          'Pass member package names such as dsh-harness and dsh-harness-engine-*, then retry release.',
+      })
+    }
+    if (
+      options.targetCommit !== undefined &&
+      (typeof options.targetCommit !== 'string' || options.targetCommit.trim() === '')
+    ) {
+      return failure(action, 'INVALID_ARGUMENTS', '`target_commit` 必须是非空的 commit SHA。', {
+        guidance: 'Pass the default-branch commit SHA or omit target_commit to use the current HEAD.',
+      })
+    }
+  }
+
   const gate = await ready(run, options, action)
   if (gate.blocked !== undefined) return gate.blocked
   const check = gate.check
   const title =
     typeof options.title === 'string' && options.title.trim() !== '' ? options.title.trim() : tag
   const notes = typeof options.notes === 'string' ? options.notes.trim() : ''
+
+  if (moduleMode) {
+    try {
+      return await releaseModule(run, options, check, { tag, tagPrefix, title, notes })
+    } catch (error) {
+      return executionFailure(action, error)
+    }
+  }
 
   // 发版前先核对版本号与 CHANGELOG：不一致就不发，避免发出错误的版本。
   const releaseWarnings = []
@@ -2072,15 +2654,20 @@ export async function release(run, options = {}) {
       )
     }
     const releaseUrl = extractReleaseUrl(created.stdout)
+    const draft = options.draft === true
     return compact({
       ok: true,
       action,
       ...repositoryIdentity(check),
       tag,
       ...(releaseUrl === null ? {} : { releaseUrl }),
-      message: `Published release ${tag}.`,
-      guidance:
-        'Record the tag and release URL in the delivery report. Publish only versions whose checks already passed.',
+      releaseDraft: draft,
+      message: draft
+        ? `Draft release ${tag} created; Workbench ignores drafts, so it is not visible to the updater yet.`
+        : `Published release ${tag}.`,
+      guidance: draft
+        ? 'Promote the draft release to a non-draft release before expecting Workbench to detect it. Do not claim it is visible to the Workbench updater yet.'
+        : 'Record the tag and release URL in the delivery report. Publish only versions whose checks already passed.',
     })
   } catch (error) {
     return executionFailure(action, error)

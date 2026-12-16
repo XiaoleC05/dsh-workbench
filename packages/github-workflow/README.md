@@ -22,9 +22,34 @@ GitHub 交付插件：把 GitHub 仓库的 Issue → 分支 → PR → 检查 �
 | `pr_status` | 读取检查、评审与可合并状态；未就绪时给出具体阻断原因 |
 | `merge_pr` | 满足 OPEN、非 draft、`MERGEABLE`、评审通过、检查无失败/待定时合并（`auto: true` 可等待待定检查；默认 squash 并删分支） |
 | `close_issue` | 写入验证评论并确认 Issue 为 CLOSED |
-| `release` | 校验版本与 CHANGELOG 后创建 SemVer tag 与发布说明；`verify: false` 仅用于用户明确要求跳过校验 |
+| `release` | 校验版本与 CHANGELOG 后创建 tag 与发布说明；模块模式要求干净默认分支、精确资产、`--target` 与回读校验；`verify: false` 仅用于用户明确要求跳过内容校验 |
 
 `pr_status` 与 `merge_pr` 的 `pr` 参数统一接受数字、数字字符串、PR URL 或分支名；省略时使用当前分支。`release` 默认校验版本与 CHANGELOG，只有用户明确同意时才传 `verify: false`。
+
+## 模块模式发版
+
+不传 `tag_prefix` 时保留旧单包模式：plain `v1.4.0`/`1.4.0` tag，读仓库根 `package.json` 与 `CHANGELOG.md`/`docs/CHANGELOG.md`。传 `tag_prefix` 时进入模块模式：
+
+- `tag` 必须精确等于 `tag_prefix` + `package_path/package.json` 的完整 SemVer（含 prerelease）；`package_path/CHANGELOG.md`（或 `docs/CHANGELOG.md`）必须有同版本标题，缺文件或不匹配返回 `RELEASE_INCONSISTENT`。
+- `assets` 必须精确匹配主包 `<归一化包名>-<version>.tgz` 与每个 `member_packages` 的 `<name>-<version>.tgz`；缺失、多余、空文件或错误版本名会在创建 Release 前拒绝。engines 需要 bundle 与 5 个成员包共 6 个资产。
+- 要求工作区干净、当前为默认分支、HEAD 与远端默认分支一致、`target_commit`（默认 HEAD）一致，并且本地/远端 tag 与 GitHub Release 不存在。
+- `gh release create` 会带上 `--target <commit>` 与全部资产；随后用 `gh release view` 回读，只有 `tagName`、`isDraft`、`targetCommitish`、每个资产的 `name`/`size`/`digest` 全部匹配才返回 `ok: true`，否则返回 `RELEASE_READBACK_FAILED`。成功结果包含 `releaseDraft`、`releaseCommit` 与 `releaseAssets`。
+- `draft: true` 只在回读确认后返回 `ok: true`，并标记 `releaseDraft: true`、明确提示 Workbench 在发布前看不到该 Release，不会报告为 Published。
+
+示例（tag 前缀与 Workbench catalog 对齐）：
+
+```js
+await github_workflow({
+  action: 'release',
+  package_path: 'packages/github-workflow',
+  tag_prefix: 'github-workflow-v',
+  tag: 'github-workflow-v0.1.1',
+  assets: ['.release-assets/dsh-github-workflow-0.1.1.tgz'],
+  target_commit: '<default-branch-sha>',
+})
+```
+
+模块发布前应确认该版本已经通过 `test-all`/`check-all`；工具不会实际运行测试，只在创建前核对版本、CHANGELOG、目标提交与资产契约。
 
 ## 配置
 
