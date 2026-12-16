@@ -1,6 +1,6 @@
 # 迁移指南
 
-从旧的六个包迁移到目标结构：Workbench 管理器 + 8 个功能插件，另有独立的 MCP 配置 bundle。新包不自动搬走旧 loader 行里的自定义配置；数据目录和旧路由保留。
+从旧的六个包迁移到目标结构：Workbench 管理器 + 8 个功能插件，另有独立的 MCP 配置 bundle。新包不自动搬走旧 loader 行里的自定义配置；数据目录和旧路由保留。**本机已完成切换**：新包已装入 desktop profile、旧 `assist-suite` bundle 与源码已删除；下列步骤保留给其他环境或回退时参考。
 
 ## 包去向
 
@@ -43,9 +43,9 @@
 2. 安装新包（发布后可点卡片“安装”；本地源码目录可由 DSH 插件管理/`plugin_manager.install_bundle` 安装）。若使用本地目录，先把新包作为 profile 依赖装上。
 3. 启用新包前**先停用旧 `dsh-assist-suite` bundle**，避免重复注册 `/assist-suite/*` 路由、技能、回答模式 guard、slot 与功能开关。
 4. 按上表对照配置；保存后分别验证：输入增强的语音模型缓存、个性化读取到旧画像/规则卡、回答模式读到旧会话状态、多模型协作可用、GitHub 工具出现。
-5. 确认新包工作后，再停止/移除旧 `assist-suite`。迁移期旧目录暂时保留，不进入 Workbench 受管目录。
+5. 确认新包工作后，再停止/移除旧 `assist-suite`。本机已移除旧 bundle 与 `packages/assist-suite`、旧历史 bundle 与 tgz，并清掉旧 `assist-core` 行配置。
 6. 启用 `mcp-config` 后，在 DSH 插件管理里查看三个 MCP 行状态；Playwright 与 codebase-memory 默认禁用，按需启用。
 
 ## 本机当前 profile 说明
 
-`D:\05_Code\dsh-workbench` 中的旧包仍是 `link:` 安装；本轮没有修改 `desktop` profile，也没有发布新包 Release。因此 Workbench 对新包可能显示未找到发布版/未安装。以上迁移需在发布后或使用本地目录安装时执行；不要直接手改 profile 配置文件来替代插件的受控安装流程。
+`desktop` profile 已通过 `plugin_manager.install_bundle` 以 `link:` 装入 `input-studio`、`personalization`、`session-control`、`github-workflow`、`mcp-config`；旧配置已迁到 `input-studio`、`personalization`、`session-control` 行，旧的 `assist-core` 覆盖已移除。`dsh-assist-suite` 依赖与 bundle 选择已移除。引擎套件已用本地工作区产物更新；新插件 release 尚未发布时 Workbench 会显示未找到 release，发布后消除。

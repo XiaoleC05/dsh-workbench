@@ -16,16 +16,15 @@
 | 像素办公室 | `packages/work-pets` | `dsh-work-pets` | 右侧栏 `work-pets-office` |
 | 引擎与模型 | `packages/harness-engines` | `dsh-harness-bundle` 及成员包 | 主面板 `harness-engines`、输入框模型控件 |
 
-另有两个支撑包：
+另有一个支撑包：
 
 - `packages/mcp-config`：配置型 bundle `dsh-mcp-config`，承载 Context7、Playwright、codebase-memory 三条 MCP 行；无自研界面，由 DSH profile/plugin manager 管理。
-- `packages/assist-suite`：迁移期保留的旧对话助手；不再出现在 Workbench 受管目录。新安装使用上面的拆分插件；确认迁移完成后可下线。
 
 ## 开发
 
 先 `pnpm install`，再在仓库根目录运行：
 
-- `node scripts/test-all.mjs`：各包测试（含旧 assist-suite 的过渡测试）。
+- `node scripts/test-all.mjs`：各包测试。
 - `node scripts/check-all.mjs`：入口与客户端语法检查。
 
 管理器插件在 `packages/workbench`。各包保留自己的测试、构建与文档命令；旧 `docs/migration/` 只存历史包与旧 stash。

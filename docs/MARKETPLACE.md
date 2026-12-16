@@ -15,7 +15,7 @@
 | 引擎与模型 | `dsh-harness-bundle` | `packages/harness-engines/harness-bundle` |
 | MCP 配置（配置型） | `dsh-mcp-config` | `packages/mcp-config` |
 
-旧 `dsh-assist-suite` 仅迁移期保留，不再进入新上架清单。
+旧 `dsh-assist-suite` 已在本机切换后删除并转为私有仓库，不再进入新上架清单。新拆分插件各自有公开的独立 GitHub 仓库，同时保留本 monorepo 的 Release 发布源。
 
 上架前需要核验市场是否支持“一个仓库多个插件子目录”以及 Release 资产安装。如果市场只接受仓库根插件，则保留各插件旧仓库为上架源，由 monorepo 发布对应版本资产。当前没有向任何公开市场提交审核。
 

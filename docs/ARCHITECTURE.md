@@ -2,7 +2,7 @@
 
 ## 工作区
 
-当前 `pnpm-workspace.yaml` 覆盖 `packages/*`。目标是 **1 个 Workbench 管理器 + 8 个功能插件**；另外保留配置型的 `mcp-config` bundle 和迁移期的旧 `assist-suite` 源码。`packages/harness-engines` 仍保留自己的多包布局，统一版本发布。
+当前 `pnpm-workspace.yaml` 覆盖 `packages/*`。当前结构是 **1 个 Workbench 管理器 + 8 个功能插件**，另有一个配置型的 `mcp-config` bundle。旧 `assist-suite` 在本机切换完成后已删除。`packages/harness-engines` 仍保留自己的多包布局，统一版本发布。
 
 ```text
 dsh-workbench
@@ -20,11 +20,10 @@ dsh-workbench
 │   └── harness-engines     引擎适配、模型路由、会话绑定与运维
 ├── 可选扩展
 │   └── work-pets           像素办公室
-├── mcp-config              Context7 / Playwright / codebase-memory 独立配置行
-└── assist-suite            迁移期旧对话助手（不在 Workbench 受管目录）
+└── mcp-config              Context7 / Playwright / codebase-memory 独立配置行
 ```
 
-旧 `assist-suite` 的 `assist-core` 行仍保留在 profile 中直到迁移完成；不要和拆分后的包同时启用那些重复功能：路由、slot、回答模式与技能会冲突。
+旧 `assist-suite` 源码、profile bundle 与旧 tgz 已移除。保留的旧路由名和存储目录名只用于兼容，不再是旧插件依赖；不要从历史仓库重新安装旧 bundle。
 
 ## 入口与页面
 
@@ -62,7 +61,7 @@ ctx.inject(['dshWorkbenchSummaries'], scope => {
 })
 ```
 
-`GET /dsh-workbench/api/overview` 收集摘要（2.5s 超时与异常隔离），连同 Workbench 自己的插件计数返回。摘要用扁平原始字段，便于通用的键值渲染。
+`GET /dsh-workbench/api/overview` 收集 Host 摘要（2.5s 超时与异常隔离），连同 Workbench 自己的插件计数返回。摘要用扁平原始字段，便于通用的键值渲染。客户端插件（`session-control`、`game-sim`）通过 Workbench 客户端提供的同名 `dshWorkbenchSummaries` 注册表注册，概览加载/刷新时与 Host 摘要按 id 去重合并。
 
 ## 数据与 API 兼容
 
