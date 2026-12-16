@@ -186,7 +186,16 @@ window.__ModuleLoader__.load({
         if (!layout) { setNotice(t('actionFailed') + 'layout service unavailable'); return }
         if (item.panelId) { try { layout.selectPanel(item.panelId) } catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) } }
         else if (item.rightbar) {
-          try { layout.selectPanel(null); if (typeof layout.openRightbar === 'function') layout.openRightbar('session', false) }
+          try {
+            layout.selectPanel(null)
+            let sidebarRight
+            try { sidebarRight = typeof ctx.get === 'function' ? ctx.get('sidebarRight') : ctx.sidebarRight } catch {}
+            if (!sidebarRight || typeof sidebarRight.openTab !== 'function' || !item.rightbarTabKind) {
+              setNotice(t('actionFailed') + 'sidebar right service unavailable')
+              return
+            }
+            sidebarRight.openTab(item.rightbarTabKind)
+          }
           catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) }
         }
       }, [ctx, t]);

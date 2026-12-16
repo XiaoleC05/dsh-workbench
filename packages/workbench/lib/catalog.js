@@ -35,6 +35,7 @@ export const MANAGED_PLUGINS = Object.freeze([
     "description": "右侧栏像素动物办公室与会话导航。",
     "panelId": null,
     "rightbar": true,
+    "rightbarTabKind": "work-pets-office",
     "tagPrefix": "work-pets-v",
     "assetPrefix": "dsh-work-pets-"
   },
