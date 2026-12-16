@@ -1,6 +1,23 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 02:42（Asia/Shanghai）。
+时间：2026-12-17 06:05（Asia/Shanghai）。
+
+## 本轮界面修复
+
+- PR #44（`5a87e45`）：重排 Workbench 首页，移除无效“返回对话”，增加统一线性图标、紧凑协作入口与仅在 Workbench 发起导航后出现的“返回工作台”浮层；返回时恢复来源 tab 与滚动位置，普通对话/右栏入口不显示。
+- PR #47（`553b25d`）：Workbench 订阅 `plugin-manager/changed` 与 `connection/reset` 自动刷新；管理器合并 bundle rows 与实时插件条目，展示部分启用计数、条目错误与待重启原因；官方与 Workbench 开关双向同步。
+- PR #45（`0daa990`）：回答模式可切换时用 pointer，禁用时保留原生 disabled 并由可悬停外层显示原因；回答/输入阶段结束后强制刷新覆盖旧轮询，空闲轮询由 3s 缩短为 1s。
+- PR #46（`95fce2e`）：快捷提问在最新回答结束且输入阶段为 plain 时保留，普通草稿/附件/光标移动不再隐藏；刷新按会话保留有效列表，显式空数组清空；有草稿时仅插入，空草稿才发送。
+- PR #48（`0423bd9`）：引擎面板增加“已选择 / 已锁定”和显式“锁定当前选择”，服务端 `lock` 写入同一条绑定记录并沿用守卫；锁定后只读显示引擎、模型、推理档位并提供新建会话。新增稳定的 dock 摘要；协作开关与进程/上下文读数在短暂缺数据或失败时保留最近有效状态，进程失败做有限重试。
+
+## 本轮验证与限制
+
+- 根 `node scripts/test-all.mjs`：10 组，1191 通过 / 6 跳过；`node scripts/check-all.mjs` 通过。
+- 用 `plugin_manager remove_bundle` + `install_bundle` 换入新的 `dsh-harness-bundle` 本地 tarball（移除时自动保留配置），再对 workbench / input-studio / session-control 执行 `set_plugin` 重载；`desktop.mjs --check` 7 项哈希通过，harness 6 行均 active。
+- 实机窗口观察到新的底部 dock 摘要（引擎/模型/推理档位、“已锁定”“新建会话”）与协作模式状态、快捷提问胶囊正常渲染；未对锁按钮、草稿插入及 Workbench 新首页做逐项实机点击回归（避免打断当前工作会话），这部分由组件/状态测试与构建校验覆盖。
+- `dsh-purge-community` 1.8.7 未改动、未启用：profile 配置 `enabled: false`，最近 5 次启动日志均为 `[boot] enabled=false`；因 0.3.0-rc.3 下 `qualified=false / sealed_host=true` 被自检标为未验证，上游 1.8.11 已声明 rc.3 适配，是否升级另议。
+
+以下为切换完成时的历史记录：
 
 ## 本机完整切换
 
@@ -26,19 +43,19 @@
 
 ## 自动验证
 
-根 `node scripts/test-all.mjs` 通过（10 组，1160 通过 / 6 跳过）；`node scripts/check-all.mjs` 通过：
+根 `node scripts/test-all.mjs` 通过（10 组，1191 通过 / 6 跳过）；`node scripts/check-all.mjs` 通过：
 
 | 包 | 通过 | 跳过 |
 |---|---:|---:|
-| workbench | 16 | 0 |
-| input-studio | 102 | 0 |
+| workbench | 20 | 0 |
+| input-studio | 105 | 0 |
 | personalization | 37 | 0 |
-| session-control | 82 | 0 |
+| session-control | 85 | 0 |
 | rd-suite | 323 | 0 |
 | github-workflow | 113 | 0 |
 | game-sim | 206 | 1 |
 | work-pets | 63 | 0 |
-| harness-engines | 206 | 5 |
+| harness-engines | 227 | 5 |
 | mcp-config | 12 | 0 |
 
 ## GitHub 仓库与 Release
