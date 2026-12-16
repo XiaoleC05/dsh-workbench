@@ -15,3 +15,11 @@
 点击“检查更新”后，管理器读取 GitHub Release、比较版本，并在发现新版本时自动下载 `.tgz`。以后可以逐个更新或全部更新；更新不会改变已停用状态。未安装的受管插件下载好后显示“安装”。
 
 更新包来源为 `XiaoleC05/dsh-workbench` 的 GitHub Release。不保留旧版本、不做回退。
+
+## 更新包校验
+
+- Releases API 按 `per_page=100` 逐页读取，直到返回不足一页；不再只看前 100 条。
+- tag 必须严格等于 `<tagPrefix><bare semver>`：版本后缀不带 `v`/`vv`、空白或前导零；`draft: true` 的 Release 会被忽略。已发布的预发布版本仍按 SemVer 顺序参与选择。
+- 普通模块的资产名必须精确等于 `<assetPrefix><version>.tgz`。`engines` 还必须同时带有 `dsh-harness-bundle` 与五个成员包的精确资产名 `<成员包名>-<version>.tgz`，缺一个就拒绝该 Release。
+- GitHub API 的每个资产都必须提供正整数 `size` 与 `sha256:<64 位十六进制>` 的 `digest`。缺失或格式错误的资产直接报错，不进入下载、不进入安装。**无 digest 的旧资产不提供未校验回退**；需要继续使用时应由发布端重新上传取得摘要，或保持不可用。
+- 管理器记录期望的 `assetSize` / `assetSha256` 以及成员资产的 size/sha256。缓存命中前同时核对精确版本路径、文件大小与 SHA-256；不匹配就清理该组缓存并把 `downloaded` 置为 false。下载时边写 `.part` 边计算 SHA-256，字节数与摘要都通过后才原子改名；失败会清理临时文件，`canUpdate` / `canInstall` 保持 false，`installBundle` 不会被调用。
