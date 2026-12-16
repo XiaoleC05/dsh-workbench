@@ -2,9 +2,9 @@
  * 发版一致性校验的验证：版本号规范化、tag 与 package.json 对比、CHANGELOG 标题匹配。
  */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
 import {
@@ -13,7 +13,6 @@ import {
   readReleaseFacts,
 } from '../lib/release-check.js'
 
-const here = dirname(fileURLToPath(import.meta.url))
 
 test('版本号规范化：去 v 前缀与构建后缀', () => {
   assert.equal(normalizeVersion('v1.4.0'), '1.4.0')
@@ -71,11 +70,19 @@ test('读不到的信息记 warning，不冒充通过也不阻断', () => {
 })
 
 test('readReleaseFacts 从仓库根读 package.json 与 docs/CHANGELOG.md', () => {
-  const readText = (file) => readFileSync(file, 'utf8')
-  const facts = readReleaseFacts(join(here, '..', '..').split('\\').join('/'), readText)
-  assert.match(String(facts.version), /^\d+\.\d+\.\d+/u)
-  assert.match(String(facts.changelog), /## /u)
-  assert.deepEqual(facts.warnings, [])
+  const repo = mkdtempSync(join(tmpdir(), 'ghw-release-facts-'))
+  try {
+    writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'fixture', version: '0.1.0' }), 'utf8')
+    mkdirSync(join(repo, 'docs'))
+    writeFileSync(join(repo, 'docs', 'CHANGELOG.md'), '# Changelog\n\n## 0.1.0 — 2026-12-17\n', 'utf8')
+    const readText = (file) => readFileSync(file, 'utf8')
+    const facts = readReleaseFacts(repo.split('\\').join('/'), readText)
+    assert.equal(facts.version, '0.1.0')
+    assert.match(String(facts.changelog), /## 0\.1\.0/u)
+    assert.deepEqual(facts.warnings, [])
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
+  }
 })
 
 test('readReleaseFacts 缺文件时给 warning 而不是抛错', () => {

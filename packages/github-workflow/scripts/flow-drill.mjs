@@ -23,7 +23,7 @@ import {
   prepareBranch,
   precheck,
   prStatus,
-} from '../github/lib/service.js'
+} from '../lib/service.js'
 
 const FLOW_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 

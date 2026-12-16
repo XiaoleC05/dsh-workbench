@@ -1,0 +1,64 @@
+{
+  "name": "dsh-github-workflow",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "GitHub 交付插件：通过 github_workflow 工具与固定提示词完成预检、Issue、分支、PR、检查合并、关闭 Issue 与 Release。",
+  "icon": "icon.svg",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs/DETAIL.md",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\""
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-tools": "0.2.3-alpha.4",
+    "@deepseek-ai/schemastery": "~3.19.0"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.3-alpha.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/XiaoleC05/dsh-workbench.git",
+    "directory": "packages/github-workflow"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "github",
+    "workflow",
+    "issue-first"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "author": "XiaoleC05",
+  "homepage": "https://github.com/XiaoleC05/dsh-workbench#readme",
+  "bugs": {
+    "url": "https://github.com/XiaoleC05/dsh-workbench/issues"
+  }
+}

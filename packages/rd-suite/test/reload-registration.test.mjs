@@ -2,17 +2,13 @@
  * 热重载注册回归：根插件装配不得改写宿主的 tools.register。
  *
  * 宿主服务由多个插件共享，包装器必须只作用于本插件提交的工具定义。
+ * GitHub 工具已拆到独立插件 dsh-github-workflow；本包不再注册模型工具。
  */
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 
 import { apply } from '../index.js'
-import { resetToolTiming, summarizeToolTiming } from '../lib/tool-timing.js'
-
-after(() => {
-  resetToolTiming()
-})
 
 /** 建一个足够根插件装配的假上下文，记录注册到的工具。 */
 function fixtureContext(registered) {
@@ -45,8 +41,7 @@ test('根插件装配不覆盖 tools.register，连续装配保持原函数引�
     const { ctx, service, original } = fixtureContext(registered)
     apply(ctx, {})
     assert.equal(service.register, original, 'tools.register 必须保持宿主原引用')
-    assert.ok(registered.some((tool) => tool.name === 'github_workflow'))
-    assert.equal(registered.some((tool) => tool.name.startsWith('memory_')), false, '长期记忆已下线')
+    assert.equal(registered.length, 0, 'rd-suite 不再注册 github_workflow 或其他模型工具')
   }
 })
 
@@ -74,19 +69,7 @@ test('旧版残留的共享 register 自有覆盖会被清理并恢复原型方�
   apply(ctx, {})
   assert.equal(Object.hasOwn(service, 'register'), false, '自有覆盖必须被清理')
   assert.equal(service.register, prototype.register)
-  assert.ok(registered.some((tool) => tool.name === 'github_workflow'))
-})
-
-test('计时包装后的工具调用进入耗时统计，失败也记', async () => {
-  resetToolTiming()
-  const registered = []
-  const { ctx, service, original } = fixtureContext(registered)
-  apply(ctx, {})
-  const workflow = registered.find((tool) => tool.name === 'github_workflow')
-  const result = await workflow.execute({ action: 'precheck' }, {})
-  assert.equal(result.ok, false, '假 subprocess 下预检应当失败')
-  assert.equal(service.register, original)
-  assert.ok(summarizeToolTiming().some((row) => row.tool === 'github_workflow' && row.calls === 1))
+  assert.equal(registered.length, 0, '不再注册模型工具')
 })
 
 test('状态路由接受新版宿主已鉴权的 Peer，缺少凭据时关闭', async () => {

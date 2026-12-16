@@ -11,7 +11,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 
-import { withRetry } from '../../lib/retry.js'
+import { withRetry } from './retry.js'
 import { checkBranchPlan, parseBranchName } from './branch-name.js'
 import { checkGhVersion, parseGhVersion } from './gh-version.js'
 import { checkReleaseConsistency, readReleaseFacts } from './release-check.js'
@@ -1063,7 +1063,7 @@ export async function createIssue(run, options = {}) {
             '--color',
             'ededed',
             '--description',
-            'created by rd-suite',
+            'created by dsh-github-workflow',
             '--force',
           ],
           check.repositoryRoot,

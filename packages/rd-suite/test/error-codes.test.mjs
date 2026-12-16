@@ -15,7 +15,7 @@ import { describeErrorCode, ERROR_CODES, knownCodes, retryableCodes } from '../l
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 
 /** 参与扫描的源码目录。 */
-const SOURCE_DIRECTORIES = ['github', 'code-pipeline', 'lib']
+const SOURCE_DIRECTORIES = ['code-pipeline', 'lib']
 
 /** 递归收集 .js 文件。 */
 function collect(directory, found = []) {
@@ -60,7 +60,8 @@ test('源码里的错误码全部登记在册', () => {
       )
     }
   }
-  assert.ok(seen.size > 10, `扫到的错误码只有 ${seen.size} 个，扫描逻辑可能失效`)
+  // GitHub 交付的几十个错误码已随模块迁到 dsh-github-workflow；本包剩下 code-pipeline 的码。
+  assert.ok(seen.size > 0, `扫到的错误码只有 ${seen.size} 个，扫描逻辑可能失效`)
   const missing = [...seen.entries()].filter(([code]) => ERROR_CODES[code] === undefined)
   assert.deepEqual(
     missing,

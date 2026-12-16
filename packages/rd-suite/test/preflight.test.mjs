@@ -33,14 +33,12 @@ test('聚合：多个失败按顺序列全', () => {
   assert.deepEqual(summary.failed, ['a', 'c'])
 })
 
-test('在本仓库跑一次：五道门禁全过', async () => {
+test('在本仓库跑一次：四道门禁全过', async () => {
   const { gates, summary } = await runPreflight()
   assert.deepEqual(
     gates.map((gate) => gate.name),
-    ['打包校验', '安装冒烟', '流程演练', '文档示例', 'CI 覆盖'],
+    ['打包校验', '安装冒烟', '文档示例', 'CI 覆盖'],
   )
   for (const gate of gates) assert.ok(gate.detail !== '', `${gate.name} 要有可读的结论行`)
-  assert.deepEqual(summary, { ok: true, passed: 5, failed: [] })
-  const drill = gates.find((gate) => gate.name === '流程演练')
-  assert.match(drill.detail, /7 步全过/u)
+  assert.deepEqual(summary, { ok: true, passed: 4, failed: [] })
 })

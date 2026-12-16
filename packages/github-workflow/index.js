@@ -1,7 +1,7 @@
 /**
  * Host half of the GitHub flow.
  *
- * The flow is part of the mode, not a setting: this plugin always owns one
+ * Standalone Host plugin (`dsh-github-workflow`): this plugin always owns one
  * system-prompt section and one model-facing `github_workflow` tool. The tool
  * runs `git`/`gh` through the Host `subprocess` service and returns structured
  * failures with actionable guidance, so a missing or unauthenticated GitHub CLI
@@ -16,7 +16,6 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 
 import { createRunner, describeError } from './lib/process.js'
 import { RESULT_ACTIONS, RESULT_FIELDS } from './lib/result-schema.js'
-import { wrapToolForTiming } from '../lib/tool-timing.js'
 import {
   closeIssue,
   createIssue,
@@ -30,15 +29,15 @@ import {
 import { WORKFLOW_PROMPT } from './lib/workflow-prompt.js'
 
 /** Stable Cordis plugin name. */
-export const name = 'github-issue-first-workflow'
+export const name = 'github-workflow'
 
 /** Services required by the workflow and its tool. */
 export const inject = ['tools', 'systemPrompt', 'subprocess', 'workingDirectory']
 
 /**
- * Settings surface. The GitHub flow itself is not optional, so this row only
- * keeps accepting the legacy `githubIssueFirstWorkflow` field that older
- * profile patches still carry; it no longer gates anything.
+ * Settings surface. The GitHub flow itself is not optional. The legacy
+ * `githubIssueFirstWorkflow` field stays accepted only so old profile patches
+ * keep loading; it never gates the tool or the prompt section.
  */
 export const Config = z.object({
   githubIssueFirstWorkflow: z.boolean().default(false).volatile(),
@@ -79,6 +78,20 @@ function sessionCwd(ctx, exec) {
  */
 export function apply(ctx, config) {
   const run = createRunner(ctx)
+  const summaryState = {
+    lastAction: null,
+    lastSlug: null,
+    lastIssue: null,
+    lastPr: null,
+  }
+
+  const remember = (args, result) => {
+    if (typeof args?.action === 'string') summaryState.lastAction = args.action
+    if (typeof result?.slug === 'string') summaryState.lastSlug = result.slug
+    if (Number.isInteger(result?.issueNumber)) summaryState.lastIssue = result.issueNumber
+    if (Number.isInteger(result?.prNumber)) summaryState.lastPr = result.prNumber
+    return result
+  }
 
   ctx.systemPrompt.section({
     name: WORKFLOW_SECTION,
@@ -88,7 +101,7 @@ export function apply(ctx, config) {
   })
 
   ctx.tools.register(
-    wrapToolForTiming(defineTool({
+    defineTool({
       name: 'github_workflow',
       description:
         'Run the mandatory GitHub flow for this mode: precheck the Git/GitHub state, file one issue per module, ' +
@@ -222,11 +235,13 @@ export function apply(ctx, config) {
           signal: exec.signal,
         }
         try {
+          let result
           switch (args.action) {
             case 'precheck':
-              return await precheck(run, options)
+              result = await precheck(run, options)
+              break
             case 'create_issue':
-              return await createIssue(run, {
+              result = await createIssue(run, {
                 ...options,
                 module: args.module,
                 title: args.title,
@@ -235,14 +250,16 @@ export function apply(ctx, config) {
                 fixPlan: args.fix_plan,
                 labels: args.labels,
               })
+              break
             case 'prepare_branch':
-              return await prepareBranch(run, {
+              result = await prepareBranch(run, {
                 ...options,
                 branch: args.branch,
                 base: args.base,
               })
+              break
             case 'open_pr':
-              return await openPr(run, {
+              result = await openPr(run, {
                 ...options,
                 title: args.title,
                 body: args.body,
@@ -251,33 +268,38 @@ export function apply(ctx, config) {
                 draft: args.draft,
                 issue: args.issue,
               })
+              break
             case 'pr_status':
-              return await prStatus(run, { ...options, pr: args.pr })
+              result = await prStatus(run, { ...options, pr: args.pr })
+              break
             case 'merge_pr':
-              return await mergePr(run, {
+              result = await mergePr(run, {
                 ...options,
                 pr: args.pr,
                 method: args.method,
                 deleteBranch: args.delete_branch,
                 auto: args.auto,
               })
+              break
             case 'close_issue':
-              return await closeIssue(run, {
+              result = await closeIssue(run, {
                 ...options,
                 issue: args.issue,
                 comment: args.comment,
                 reason: args.reason,
               })
+              break
             case 'release':
-              return await release(run, {
+              result = await release(run, {
                 ...options,
                 tag: args.tag,
                 title: args.title,
                 notes: args.notes,
                 draft: args.draft,
               })
+              break
             default:
-              return {
+              result = {
                 ok: false,
                 action: 'precheck',
                 code: 'INVALID_ARGUMENTS',
@@ -285,17 +307,45 @@ export function apply(ctx, config) {
                 guidance: `Use one of: ${RESULT_ACTIONS.join(', ')}.`,
               }
           }
+          return remember(args, result)
         } catch (error) {
-          return {
+          return remember(args, {
             ok: false,
             action: args.action,
             code: 'INTERNAL_ERROR',
             message: `github_workflow failed: ${describeError(error)}`,
             guidance:
               'Report this failure to the user; do not start editing files until the workflow is available.',
-          }
+          })
         }
       },
-    })),
+    }),
   )
+
+  // Workbench is optional: register a runtime summary only when its service
+  // is present, and never make the core tool depend on it.
+  if (typeof ctx.inject === 'function') {
+    try {
+      ctx.inject(['dshWorkbenchSummaries'], (scope) => {
+        const service =
+          scope?.dshWorkbenchSummaries ??
+          (typeof scope?.get === 'function' ? scope.get('dshWorkbenchSummaries') : undefined)
+        if (service === null || typeof service !== 'object' || typeof service.register !== 'function')
+          return
+        const off = service.register('github-workflow', () => ({
+          headline: 'GitHub delivery workflow for the current Host process',
+          actions: RESULT_ACTIONS.length,
+          lastAction: summaryState.lastAction ?? 'none',
+          lastRepository: summaryState.lastSlug ?? 'none',
+          lastIssue: summaryState.lastIssue ?? 0,
+          lastPr: summaryState.lastPr ?? 0,
+        }))
+        return () => {
+          if (typeof off === 'function') off()
+        }
+      })
+    } catch {
+      // Summary registration is best effort; the tool stays usable without Workbench.
+    }
+  }
 }

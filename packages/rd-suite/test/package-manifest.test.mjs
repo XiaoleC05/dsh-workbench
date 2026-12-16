@@ -15,7 +15,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 
 /** 需要被白名单覆盖的目录。 */
-const DIRECTORIES = ['scripts', 'lib', 'skills', 'code-pipeline/lib', 'github/lib', 'locale']
+const DIRECTORIES = ['scripts', 'lib', 'skills', 'code-pipeline/lib', 'locale']
 
 /**
  * 递归列出目录下的文件（相对仓库根）。
@@ -54,15 +54,14 @@ test('白名单覆盖运行时目录下的文件', () => {
   }
 })
 
-test('安装包排除废弃入口、成员测试及独立安装资源', () => {
-  assert.equal(covered('github/index.js'), true)
+test('安装包不再包含拆出的 GitHub 插件、测试与废弃入口', () => {
+  assert.equal(pkg.exports['./github'], undefined)
   assert.equal(pkg.exports['./code-pipeline'], undefined)
+  assert.equal(pkg.files.some((entry) => entry === 'github' || entry.startsWith('github/')), false)
   for (const file of [
-    ...walk('github/test'),
-    'github/package.json',
-    'github/cordis.patch.yml',
-    'github/icon.svg',
-    'github/locale/zh.json',
+    'github/index.js',
+    'github/lib/service.js',
+    'github/test/manifest.test.mjs',
     'code-pipeline/README.md',
   ]) {
     assert.equal(covered(file), false, file)

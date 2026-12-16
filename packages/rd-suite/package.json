@@ -4,15 +4,14 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build-client.mjs",
-    "test": "node --test \"test/**/*.test.mjs\" \"code-pipeline/test/*.test.mjs\" \"github/test/*.test.mjs\""
+    "test": "node --test \"test/**/*.test.mjs\""
   },
-  "description": "研发工作台：一个模式覆盖完整研发流程（分级 → 侦察 → 实现 → 验证 → 独立验收 → 交付），集成只读工作台面板、8 个按需技能与 GitHub Issue 优先流程。一个仓库、一个安装项。",
+  "description": "研发模式：分级 → 侦察 → 实现 → 验证 → 独立验收 → 交付；含只读研发工作台、8 个按需技能与 GitHub 交付规范。GitHub 工具由独立插件 dsh-github-workflow 提供。",
   "icon": "icon.svg",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
-    "./github": "./github/index.js",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
@@ -22,8 +21,6 @@
     "client.js",
     "cordis.patch.yml",
     "code-pipeline/lib",
-    "github/index.js",
-    "github/lib",
     "lib",
     "skills",
     "scripts",

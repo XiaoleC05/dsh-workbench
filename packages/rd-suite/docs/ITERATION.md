@@ -22,7 +22,7 @@ node scripts/round-report.mjs <轮次>
 
 ## 交付前一条命令
 
-`node scripts/rd-doctor.mjs` 跑完六项自检（含五道交付门禁），全过再提交。漏跑某条专项检查的情况不会再发生——清单在脚本里。
+`node scripts/rd-doctor.mjs` 跑完六项自检（含四道交付门禁），全过再提交。漏跑某条专项检查的情况不会再发生——清单在脚本里。
 
 ## 记账
 
@@ -52,7 +52,7 @@ node scripts/resume.mjs
 |---|---|---|
 | 1 复盘 | 读上一轮记录与本轮相关模块的现状：测试数、告警、未完成项 | 一句话说明本轮要解决什么 |
 | 2 选模块 | 从账本里挑一条未完成项；同一轮只动一个模块 | 本轮范围（文件清单） |
-| 3 建 Issue | `github_workflow` 建 Issue，写症状、范围、验收标准、计划 | Issue 号 |
+| 3 建 Issue | 用独立插件提供的 `github_workflow` 建 Issue，写症状、范围、验收标准、计划 | Issue 号 |
 | 4 实现 | 只改该模块；先读后改，沿用既有结构与命名 | diff |
 | 5 测试 | 跑该模块单测 + 全量 `node --test`；涉及密钥/提交跑对应脚本 | 命令与输出 |
 | 6 提交 | Conventional Commits，窄行宽正文，`Closes #N` | commit |

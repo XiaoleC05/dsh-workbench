@@ -1,17 +1,17 @@
 /**
  * 研发套件的融合插件（包根 Loader 行）。
  *
- * 一个插件主体同时承载：
- *   - GitHub Issue 优先流程（github_workflow 工具与提示词 section）
+ * 一个插件主体承载：
  *   - 概览页的数据源（/dsh-code-pipeline/api/status）
  *   - 工具耗时统计
+ *
+ * GitHub 交付流程已拆到独立插件 dsh-github-workflow；本包只在 preset-rd 里保留交付规范。
  *
  * 代码修正与长期记忆已按需求下线：代码格式交给项目自己的
  * oxfmt / prettier / eslint / biome，这里只保留只读 status 路由给概览页用。
  */
 import { readFileSync } from 'node:fs'
 import z from '@deepseek-ai/schemastery'
-import * as github from './github/index.js'
 import { collectStatus } from './code-pipeline/lib/status.js'
 import { collectRoots, pickHttpRoot } from './code-pipeline/lib/roots.js'
 import { createRequestGuard, REJECTION_HEADERS } from './code-pipeline/lib/trust.js'
@@ -23,10 +23,10 @@ export const name = 'rd-suite'
 export const inject = ['webServer', 'tools', 'systemPrompt', 'subprocess', 'workingDirectory']
 
 /**
- * 融合配置。
+ * 研发套件配置。
  *
- * 格式审查与 GitHub 流程都是模式的固定流程，不再有开关；这两个字段只为兼容
- * 既有 profile 覆盖（按行 id 传入的旧值）而保留，读入后不使用。
+ * GitHub 流程已拆到独立插件；githubIssueFirstWorkflow 仍接受旧 profile 的覆盖值，
+ * 读入后不使用，也不门控任何能力。codePipeline 同为旧 profile 兼容字段。
  */
 export const Config = z.object({
   githubIssueFirstWorkflow: z.boolean().default(false),
@@ -96,11 +96,4 @@ export function apply(ctx, config) {
       },
     }),
   )
-
-  // The GitHub flow is part of the mode: the member always registers its prompt
-  // section and tool, and only keeps accepting the legacy setting for older
-  // profile patches.
-  github.apply(ctx, {
-    githubIssueFirstWorkflow: config?.githubIssueFirstWorkflow === true,
-  })
 }

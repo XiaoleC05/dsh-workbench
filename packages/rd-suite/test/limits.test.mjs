@@ -5,7 +5,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { LIMITS, truncateText } from '../lib/limits.js'
-import { COMMAND_OUTPUT_LIMIT_BYTES, firstDiagnosticLine } from '../github/lib/process.js'
 
 test('上限表齐全且都是正整数', () => {
   for (const [key, value] of Object.entries(LIMITS)) {
@@ -13,20 +12,6 @@ test('上限表齐全且都是正整数', () => {
     assert.ok(value > 0, `${key} 必须为正`)
   }
   assert.ok(Object.keys(LIMITS).length >= 5)
-})
-
-test('成员导出的是共享常量，不是自己的一份', () => {
-  assert.equal(COMMAND_OUTPUT_LIMIT_BYTES, LIMITS.commandOutputBytes, 'github 的命令输出上限已漂移')
-})
-
-test('诊断行按共享字符上限截断', () => {
-  const long = 'x'.repeat(LIMITS.diagnosticChars + 50)
-  const line = firstDiagnosticLine(long)
-  assert.equal(line.length, LIMITS.diagnosticChars + 1, '截断后带一个省略号')
-  assert.ok(line.endsWith('…'))
-
-  const short = 'ok'
-  assert.equal(firstDiagnosticLine(short), 'ok', '短文本不截断也不加省略号')
 })
 
 test('truncateText：不超限原样返回', () => {

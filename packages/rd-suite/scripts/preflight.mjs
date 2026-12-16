@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * 交付前门禁：一条命令跑完五项检查。
+ * 交付前门禁：一条命令跑完四项检查。
  *
- * 五道关口各自有脚本，但人总会漏跑一两个。这里把它们串成一条命令，
+ * 四道关口各自有脚本，但人总会漏跑一两个。这里把它们串成一条命令，
  * 任一失败就整体失败，省掉「我记得好像跑过」这种判断。
  *
  * 用法：
@@ -16,7 +16,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { verifyPackage } from './verify-package.mjs'
 import { smokeInstall } from './smoke-install.mjs'
-import { runDrill } from './flow-drill.mjs'
 import { DOCUMENTS as CMD_DOCUMENTS, checkDocuments } from './doc-cmd-check.mjs'
 import { compareCoverage, extractRunCommands, readWorkflows } from './ci-parity.mjs'
 import { existsSync } from 'node:fs'
@@ -85,26 +84,12 @@ function docCommandGate() {
   }
 }
 
-/** 流程演练门禁：七步走通才算过。 */
-async function drillGate() {
-  const { steps, problem } = await runDrill()
-  const failedStep = steps.find((step) => !step.ok)
-  return {
-    name: '流程演练',
-    ok: problem === null,
-    detail:
-      problem === null
-        ? `${steps.length} 步全过`
-        : `${failedStep === undefined ? problem : `${failedStep.name}：${failedStep.detail}`}`,
-  }
-}
-
 /**
  * 跑完全部门禁。
  * @returns {Promise<{ gates: { name: string; ok: boolean; detail: string }[]; summary: { ok: boolean; passed: number; failed: string[] } }>} 结果
  */
 export async function runPreflight() {
-  const gates = [packageGate(), await smokeGate(), await drillGate(), docCommandGate(), ciCoverageGate()]
+  const gates = [packageGate(), await smokeGate(), docCommandGate(), ciCoverageGate()]
   return { gates, summary: summarizeGates(gates) }
 }
 

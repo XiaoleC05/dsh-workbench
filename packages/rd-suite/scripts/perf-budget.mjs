@@ -26,7 +26,6 @@ export const TARGETS = [
       '--test',
       'test/**/*.test.mjs',
       'code-pipeline/test/*.test.mjs',
-      'github/test/*.test.mjs',
     ],
     budgetMs: 180_000,
     note: 'node --test 跑全部用例',

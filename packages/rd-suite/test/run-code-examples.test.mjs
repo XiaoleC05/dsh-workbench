@@ -14,7 +14,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const file = join(root, 'skills', 'rd-ecosystem', 'references', 'run-code-examples.md')
 const markdown = readFileSync(file, 'utf8')
 
-/** 本包已注册的工具名（与 manifest 测试共用同一事实来源）。 */
+/** 本包、宿主或独立 GitHub 交付插件提供的工具名。 */
 const KNOWN_TOOLS = new Set([
   'github_workflow',
   'read',

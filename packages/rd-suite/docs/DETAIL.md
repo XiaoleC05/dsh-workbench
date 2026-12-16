@@ -1,6 +1,6 @@
 # 研发工作台
 
-一个入口装好整套研发能力：一个研发模式 + GitHub Issue 流程 + context7 文档检索。
+一个入口装好研发底盘：一个研发模式 + 只读工作台 + context7 文档检索；GitHub 交付由独立插件 `dsh-github-workflow` 提供。
 
 ## 侧栏入口页
 
@@ -10,9 +10,9 @@
 - **状态 KPI 卡**：插件版本（附最新变更版本）、已迭代轮次（附账本行数）、工具调用总数（附失败计数，失败标黄）、最慢工具（平均耗时超 2 秒标黄）。数据来自 `/dsh-code-pipeline/api/status`，读不到就不显示。
 - **三步开始**：新建会话选研发模式 → 写清目标与验收标准 → 照验收表核对结果。
 - **流水线 S1–S8**：常驻首屏；S5、S6 标「关卡」，不接受口头通过。
-- **折叠明细**：GitHub 固定流程 G0–G7、分级与关卡、工具耗时表、已装能力、模式差异，默认收起，标题常驻，点开才展开。
+- **折叠明细**：GitHub 交付规范 G0–G7（需独立插件 `dsh-github-workflow` 提供工具）、分级与关卡、工具耗时表、已装能力、模式差异，默认收起，标题常驻，点开才展开。
 - **容错**：每个页签包错误边界，单卡崩溃只降级该卡并给重试；接口失败翻译成原因与下一步（信任闸门 / Connection 服务 / HTTP 码 / 路由不可达），保留上次成功数据并标「陈旧」。
-- **只读**：面板只观测不写文件；唯一动作是刷新。写操作发生在会话与 GitHub 流程里，高危动作按宪章红线先征得同意。本地单用户工具，无租户切换；服务端路由有宿主 Connection 信任闸门。
+- **只读**：面板只观测不写文件；唯一动作是刷新。写操作发生在会话与已安装的 GitHub 交付插件里，高危动作按宪章红线先征得同意。本地单用户工具，无租户切换；服务端路由有宿主 Connection 信任闸门。
 
 代码格式不由面板负责：仓库自带格式化或 lint 时先跑它的命令，结果写进交付报告。
 
@@ -20,12 +20,12 @@
 
 - **研发模式**：唯一模式；侦察与验收是流程内的子代理角色（`subagent` / `review_agent` 复用同一个 rd 预设）。
 - **入口页**：状态横幅、状态 KPI 卡、三步开始、S1–S8 流水线、五组折叠明细、Ctrl+K 命令面板。
-- **融合插件主体**：`github_workflow`（8 个动作）与固定流程提示词；只读状态路由供概览页取数。
+- **Host 半**：只读状态路由供概览页取数；`github_workflow` 工具与 `github:issue-first-workflow` 提示词已拆到独立插件 `dsh-github-workflow`，`preset-rd` 保留 GitHub 交付规范。
 - **context7 MCP**：文档检索工具。
 
 ## 维护
 
-源码全部在本仓库：融合入口 `index.js`，成员在 `code-pipeline/`、`github/`，界面在 `client-sources/`（入口页 `hub-rd.js`，卡片源由 `scripts/vendor-cards.mjs` 生成），技能在 `skills/`，测试在 `test/`。改完界面运行 `node scripts/build-client.mjs`；`npm test` 跑全部用例。
+源码全部在本仓库：入口 `index.js`，状态数据在 `code-pipeline/`，界面在 `client-sources/`（入口页 `hub-rd.js`，卡片源由 `scripts/vendor-cards.mjs` 生成），技能在 `skills/`，测试在 `test/`。GitHub 交付源码在独立包 `packages/github-workflow/`。改完界面运行 `node scripts/build-client.mjs`；`npm test` 跑全部用例。
 
 ## 已知限制
 

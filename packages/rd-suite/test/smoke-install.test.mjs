@@ -74,10 +74,25 @@ test('问题判定：没有工具、没有路由、缺成员都要报', () => {
   )
 })
 
+test('能力预期：允许零工具时仍检查路由与成员', () => {
+  assert.deepEqual(
+    collectSmokeProblems(
+      { tools: 0, routes: 1, members: [], patchMembers: [] },
+      { allowZeroTools: true },
+    ),
+    [],
+  )
+  assert.equal(
+    collectSmokeProblems({ tools: 0, routes: 0, members: [], patchMembers: [] }, { allowZeroTools: true })
+      .length,
+    1,
+  )
+})
+
 test('在本仓库上真跑一次：副本能加载并注册齐全', async () => {
   const result = await smokeInstall()
   assert.deepEqual(result.problems, [], `冒烟不通过：${result.problems.join('；')}`)
   assert.ok(result.files > 50, `副本文件数偏少：${result.files}`)
-  assert.ok(result.tools >= 1, `注册工具数偏少：${result.tools}`)
+  assert.equal(result.tools, 0, 'GitHub 工具已拆到独立插件')
   assert.ok(result.routes >= 1, `注册路由数偏少：${result.routes}`)
 })

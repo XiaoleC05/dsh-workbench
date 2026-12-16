@@ -1,6 +1,6 @@
 # dsh-rd-suite
 
-DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和 GitHub Issue 优先交付固化成一条流程，改完说得清对不对。
+DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和领域技能固化成一条流程，改完说得清对不对。GitHub 交付由独立插件 `dsh-github-workflow` 提供，本套件保留交付规范。
 
 [![checks](https://github.com/XiaoleC05/dsh-rd-suite/actions/workflows/checks.yml/badge.svg)](https://github.com/XiaoleC05/dsh-rd-suite/actions/workflows/checks.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -9,7 +9,7 @@ DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和
 
 - **分级流水线**：任务先分 L0–L3。小改直接干；大改先出规格卡与验收标准（AC），实现后逐条给真实运行证据。
 - **两道关卡**：S5 验证不接受口头通过；L3 由独立验收子代理 `review_agent` 不带作者上下文亲自重跑，先给 VERDICT。
-- **GitHub 固定流程**：`github_workflow` 一个工具 8 个动作——预检 → 建单 → 分支 → 提交 → PR → 合并 → 关单 → 发版，一个模块一个 Issue 一次原子提交。
+- **GitHub 交付规范**：`preset-rd` 保留 G0–G7 规范（预检 → 建单 → 分支 → 提交 → PR → 合并 → 关单 → 发版）；`github_workflow` 工具与提示词由独立插件 `dsh-github-workflow` 提供，需要时另装并启用。
 - **8 个按需技能**：规格与方案（含 worktree 隔离）、编码规范、测试与调试、Web（含 Vercel React 性能规则与设计品味）、数据、AI/Agent、生态评估、安装自检。
 - **研发工作台面板**：只读观测——状态横幅、状态 KPI、数据新鲜度、工具耗时、折叠明细、Ctrl+K 跳转；单卡失败只降级该卡。
 - **文档检索**：context7 MCP 查库的最新官方文档；playwright / codebase-memory MCP 已布线，按需启用。
@@ -19,7 +19,7 @@ DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和
 ### 前置要求
 
 - DeepSeek Harness Desktop ≥ 0.2.3-alpha.1（Windows x64 为主）。
-- GitHub 流程需要联网并登录 `gh` CLI。GitHub 仓库预检失败时，先按提示恢复访问。
+- 使用 GitHub 交付时需另装 `dsh-github-workflow`，并联网、登录 `gh` CLI。GitHub 仓库预检失败时，先按提示恢复访问。
 - 开发者另需 Node.js ≥ 22 与 pnpm。
 
 ### 安装与运行
@@ -44,7 +44,7 @@ plugin_manager install_bundle target="link:D:\path\dsh-rd-suite"
 
 第一条回复会给出分级（如【L2｜跨文件功能】），随后是规格卡、实现与带证据的验收表。
 
-从已分开安装的旧版本升级时，先停用 `@local/github-issue-first-workflow`。确认套件中的 `github_workflow` 工具可用后，可以移除旧插件和用不到的 `.tgz`。
+`dsh-rd-suite` 不再内置 `github_workflow`：需要 GitHub 交付时另装 `dsh-github-workflow`（row id `github-workflow`，包名 `dsh-github-workflow`）。旧 profile 的 `github-issue-first-workflow` 行仍对应本套件。
 
 ## 使用场景
 
@@ -54,7 +54,7 @@ plugin_manager install_bundle target="link:D:\path\dsh-rd-suite"
 
 **缺陷排查**：`rd-testing` 四阶段——稳定复现 → 定位到文件与行 → 最小修复 → 补一条会在旧代码上失败的测试。
 
-**带 GitHub 流程交付**：L2 以上自动走 Issue 优先流程；提交信息用 `node scripts/commit-msg.mjs <消息文件>` 校验，提交前 `node scripts/secret-scan.mjs --staged` 扫密钥。
+**带 GitHub 流程交付**：安装并启用独立插件 `dsh-github-workflow` 后，L2 以上按预设里的 G0–G7 规范走；提交信息用 `node scripts/commit-msg.mjs <消息文件>` 校验，提交前 `node scripts/secret-scan.mjs --staged` 扫密钥。
 
 打开侧栏「研发工作台」查看插件版本、工作区迭代轮次、工具调用次数、失败次数和最慢工具。数据每 30 秒刷新，页面隐藏时暂停。
 
@@ -62,7 +62,7 @@ plugin_manager install_bundle target="link:D:\path\dsh-rd-suite"
 
 | 配置 | 默认 | 作用 |
 |---|---|---|
-| `githubIssueFirstWorkflow` | `false` | 兼容旧预设的占位字段，读入后不使用；流程恒为开启 |
+| `githubIssueFirstWorkflow` | `false` | 兼容旧 profile 的占位字段，读入后不使用，也不门控任何能力；GitHub 流程由独立插件提供 |
 | `codePipeline` | 无 | 兼容旧 profile 覆盖的占位字段 |
 
 ## 可选能力（默认禁用）
@@ -86,7 +86,7 @@ PTC 执行器待宿主提供 `@deepseek-ai/dsh-tool-executor-ptc` 包；提供�
 | 能力 | 要网络吗 | 要额外依赖吗 | 说明 |
 |---|---|---|---|
 | 面板、技能、状态路由 | 不要 | 不要 | 纯本地文件与浏览器模块 |
-| GitHub 流程 | 要 | 要 `gh` CLI | 无网络或未登录时 precheck 会失败，此时只做本地改动 |
+| GitHub 流程（独立插件） | 要 | 要 `gh` CLI 与 `dsh-github-workflow` | 未安装时只影响 GitHub 交付；安装后无网络或未登录则 precheck 会失败 |
 | context7 文档检索 | 要 | MCP 连接 | 未连时不影响其它能力 |
 
 引入新依赖的门槛写在 [docs/REFERENCES.md](docs/REFERENCES.md)：说清装什么、解决什么、缺失时降级成什么。
@@ -95,11 +95,10 @@ PTC 执行器待宿主提供 `@deepseek-ai/dsh-tool-executor-ptc` 包；提供�
 
 | 目录 / 文件 | 作用 |
 |---|---|
-| `index.js` | 融合插件：组合 `github/` 成员与只读状态路由 |
-| `cordis.patch.yml` | 预设、融合行与 MCP 行的完整声明 |
+| `index.js` | 融合插件：只读状态路由与浏览器模块的 Host 半 |
+| `cordis.patch.yml` | 预设、根行与 MCP 行的完整声明 |
 | `client.js` | 合并后的浏览器模块（`node scripts/build-client.mjs` 生成，勿手改） |
 | `code-pipeline/lib` | 只读状态读取、宿主鉴权与工作区根策略 |
-| `github/index.js`、`github/lib` | `github_workflow` 工具与 Issue 优先提示词 |
 | `lib/` | 共享底座：错误码表、体积上限、重试判定、工具耗时统计 |
 | `skills/` | 8 个 rd-* 技能目录（正文 + references） |
 | `client-sources/` | 工作台入口页 `hub-rd.js`、模式卡片 `cards.js`（`scripts/vendor-cards.mjs` 生成）、`code-pipeline.js` 占位 |
@@ -116,7 +115,7 @@ PTC 执行器待宿主提供 `@deepseek-ai/dsh-tool-executor-ptc` 包；提供�
 
 | 脚本 | 作用 |
 |---|---|
-| `scripts/preflight.mjs` | 交付门禁：打包 / 冒烟 / 流程演练 / 文档示例 / CI 覆盖五合一 |
+| `scripts/preflight.mjs` | 交付门禁：打包 / 冒烟 / 文档示例 / CI 覆盖四合一 |
 | `scripts/rd-doctor.mjs` | 六项自检一个入口：工具清单 / 技能版本 / 引用完整 / git 网络 / CI 覆盖 / 交付门禁 |
 | `scripts/health.mjs` | 横向体检：宪章体积 / 技能 / 测试 / 打包缺口 |
 | `scripts/perf-budget.mjs` | 自检与全量测试的耗时预算 |
@@ -124,7 +123,6 @@ PTC 执行器待宿主提供 `@deepseek-ai/dsh-tool-executor-ptc` 包；提供�
 | `scripts/vendor-cards.mjs` | 从宿主预设卡片生成 cards.js |
 | `scripts/smoke-install.mjs` | 按清单制作副本，验证入口、语言文件和注册结果 |
 | `scripts/verify-package.mjs` | 打包校验：files 覆盖 / frontmatter / 成员目录 / client 新鲜度 |
-| `scripts/flow-drill.mjs` | 假 git/gh 跑通 GitHub 七步 |
 | `scripts/rollback-drill.mjs` | 临时仓库真跑 revert 的回滚演练 |
 | `scripts/repo-map.mjs` | 仓库地图：按字符预算输出骨架 |
 | `scripts/secret-scan.mjs` | 提交前密钥扫描，命中打码输出 |
@@ -170,7 +168,7 @@ PTC 执行器待宿主提供 `@deepseek-ai/dsh-tool-executor-ptc` 包；提供�
 | 现象 | 先查 |
 |---|---|
 | 侧栏没有图标 | 宿主日志里有没有 `dsh-rd-suite: failed to import`；依赖装没装 |
-| 工具列表里没有 `github_workflow` | 预设是否选中研发模式；插件是否启用 |
+| 工具列表里没有 `github_workflow` | 是否安装并启用了独立插件 `dsh-github-workflow`；预设是否选中研发模式 |
 | 面板显示「不可达」 | bundle 是否启用；从侧栏图标打开而不是直接访问接口 |
 | `git push` 报连不上代理 | 关掉代理软件后清 `http.https://github.com.proxy`，或启动代理 |
 
@@ -179,7 +177,7 @@ PTC 执行器待宿主提供 `@deepseek-ai/dsh-tool-executor-ptc` 包；提供�
 - 一个 bundle 只有一个浏览器模块（模块 id = 包名）；改完界面必须 `node scripts/build-client.mjs` 并刷新页面。
 - 预设行与 MCP 行是 DSH 机制要求的独立行，不能并入融合主体。
 - `client-sources/cards.js`、`VENDORED` 常量与 `@local/dsh-rd-mode-cards` 是历史命名，改名要同时改 `scripts/vendor-cards.mjs` 并重新生成。
-- 面板只读：不写文件、不做配置变更；写操作发生在会话与 GitHub 流程里。
+- 面板只读：不写文件、不做配置变更；写操作发生在会话与已安装的 GitHub 交付插件里。
 
 ## 许可
 

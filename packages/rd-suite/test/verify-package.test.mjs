@@ -25,7 +25,7 @@ test('覆盖齐全时不报问题', () => {
 
 test('漏目录或漏文件要逐条报出来', () => {
   const problems = checkFilesCoverage({ files: ['index.js', 'code-pipeline'] })
-  assert.ok(problems.some((problem) => problem.includes('缺少目录 github')))
+  assert.ok(problems.some((problem) => problem.includes('缺少目录 skills')))
   assert.ok(problems.some((problem) => problem.includes('缺少文件 client.js')))
   assert.equal(
     problems.some((problem) => problem.includes('缺少目录 code-pipeline')),
@@ -42,7 +42,7 @@ test('子路径写法也能覆盖目录', () => {
       'cordis.patch.yml',
       'README.md',
       'code-pipeline/**',
-      'github/',
+      'skills/',
       'skills',
       'scripts',
       'docs',

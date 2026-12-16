@@ -1,7 +1,7 @@
 # run_code 示例库
 
 示例展示**调用形状**，不保证每个工具在你这一轮都能用：以当轮工具列表为准。
-下面所有工具名都在宿主或本包的工具清单里，测试会核对这一点。
+下面所有工具名都在宿主、本包或独立 GitHub 交付插件的工具清单里，测试会核对这一点。
 PTC 执行器当前禁用（宿主缺包）；执行器可用后这些形状才适用，原生调用时按普通工具调用写。
 
 ## 什么时候值得用
@@ -27,7 +27,7 @@ return { total: opened.length, failing: opened.filter((item) => item.failed > 0)
 ## 二、扇出扫描再合并
 
 ```js
-const paths = ['package.json', 'github/index.js', 'code-pipeline/README.md']
+const paths = ['package.json', 'index.js', 'docs/INDEX.md']
 const reads = await Promise.all(paths.map((path) => tools.read({ path })))
 const sizes = reads.map((result, index) => ({ path: paths[index], bytes: (result.content ?? '').length }))
 return { scanned: paths.length, largest: sizes.sort((a, b) => b.bytes - a.bytes)[0] }
@@ -36,7 +36,7 @@ return { scanned: paths.length, largest: sizes.sort((a, b) => b.bytes - a.bytes)
 ## 三、筛选与统计替代逐条翻看
 
 ```js
-const found = await tools.grep({ pattern: 'github_workflow', path: 'github' })
+const found = await tools.grep({ pattern: 'github_workflow', path: '.' })
 const byFile = {}
 for (const match of found.matches ?? []) {
   byFile[match.path] = (byFile[match.path] ?? 0) + 1

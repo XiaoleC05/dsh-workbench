@@ -46,9 +46,9 @@ test('同一文件多个工具都能抽出来，且不重复', () => {
   assert.deepEqual(extractToolNames(source), ['memory_list', 'memory_read'])
 })
 
-test('真实仓库：工具清单只剩 github_workflow', () => {
+test('真实仓库：研发套件不再注册模型工具', () => {
   const names = inventory()
-  assert.deepEqual(names, ['github_workflow'], '记忆与代码修正工具已下线')
+  assert.deepEqual(names, [], 'GitHub 工具已拆到独立插件 dsh-github-workflow')
 })
 
 test('文档对账：漏写会被点名', () => {

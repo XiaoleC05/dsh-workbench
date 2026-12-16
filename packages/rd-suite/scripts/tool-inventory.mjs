@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 
 /** 声明工具的源码位置。 */
-export const SOURCES = ['github/index.js', 'code-pipeline/index.js', 'index.js']
+export const SOURCES = ['index.js']
 
 /** 文档里会列工具名的地方。 */
 export const DOCUMENTS = ['README.md', join('cordis.patch.yml')]

@@ -3,7 +3,7 @@
  *
  * 按控制面板六维度组织：
  *   1 信息层级：状态横幅 → 状态 KPI 卡 → 三步开始 → 流水线；低频明细全部收进折叠区。
- *   2 操作安全：面板只读，唯一动作是刷新；写操作发生在会话与 GitHub 流程里。
+ *   2 操作安全：面板只读，唯一动作是刷新；写操作发生在会话与 GitHub 交付插件里。
  *   3 数据流：30 秒轮询 /status（显式带当前 root 与 sessionId），页面隐藏时暂停，回前台立即补一次；
  *     切换作用域立即重取，AbortController + 序号丢弃迟到响应；单卡错误边界 + 重试。
  *   4 状态标识：横幅常驻连接状态与数据新鲜度（本地单用户，无租户）。
@@ -55,8 +55,8 @@ window.__ModuleLoader__.load({
         flowTitle: '流水线 S1–S8',
         flowHint:
           '标「关卡」的两步不接受口头通过：S5 要有本会话真实运行过的输出，S6 由 review_agent 亲自重跑。',
-        ghTitle: 'GitHub 固定流程',
-        ghHint: '有 GitHub 远程仓库时照这条走，没有开关；预检不通过就停下报告，不绕路。',
+        ghTitle: 'GitHub 交付（独立插件）',
+        ghHint: 'GitHub 交付规范保留在研发模式里；github_workflow 工具由独立插件 dsh-github-workflow 提供，安装并启用后按这条流程走。',
         ghSteps: [
           'G0 预检 strategy',
           'G1 每模块一个 Issue',
@@ -107,10 +107,10 @@ window.__ModuleLoader__.load({
         caps: [
           '执行方式|当前原生工具调用；PTC 执行器待宿主提供后启用，可把多次调用合并成一个程序。',
           'context7|直接检索库的最新官方文档，版本敏感的参数不凭记忆写。',
-          'GitHub 流程|仓库有 GitHub 远程时按固定流程走：先建 Issue，再改代码，最后一个模块一次提交。',
+          'GitHub 交付|独立插件 dsh-github-workflow 提供 github_workflow：有 GitHub 远程时按固定流程走，预检不通过就停下报告。',
           '定时任务|把巡检、回归、报表排成周期任务，不占当前会话。',
           '领域技能|rd-spec、rd-code-standards、rd-testing、rd-web、rd-data、rd-ai、rd-ecosystem、rd-selftest，按需加载。',
-          '只读面板|本面板只观测不写文件；改动发生在会话与 GitHub 流程里，高危动作在宪章红线内先征得同意。',
+          '只读面板|本面板只观测不写文件；改动发生在会话与独立 GitHub 交付插件里，高危动作在宪章红线内先征得同意。',
         ],
         diffTitle: '和其他模式的区别',
         diffs: [
@@ -173,9 +173,9 @@ window.__ModuleLoader__.load({
         flowTitle: 'Pipeline S1–S8',
         flowHint:
           'Steps marked "gate" never pass on words alone: S5 needs output actually produced in this session, S6 reruns the checks through review_agent.',
-        ghTitle: 'Fixed GitHub flow',
+        ghTitle: 'GitHub delivery (separate plugin)',
         ghHint:
-          'Used whenever the remote is GitHub; there is no switch, and a failed preflight stops the task.',
+          'R&D mode keeps the GitHub delivery rules; the github_workflow tool comes from the separate dsh-github-workflow plugin. Install and enable it to use this flow.',
         ghSteps: [
           'G0 preflight strategy',
           'G1 one issue per module',
@@ -226,10 +226,10 @@ window.__ModuleLoader__.load({
         caps: [
           'Execution|Native tool calls today; the PTC executor arrives with a future host and can fold calls into one program.',
           'context7|Reads the latest official documentation for a library instead of relying on memory.',
-          'GitHub workflow|With a GitHub remote the flow is fixed: issue first, then the edit, then one commit per module.',
+          'GitHub delivery|The separate dsh-github-workflow plugin provides github_workflow: on a GitHub remote, follow the fixed flow and stop on a failed preflight.',
           'Scheduled tasks|Run recurring checks, regressions, or reports without occupying this session.',
           'Domain skills|rd-spec, rd-code-standards, rd-testing, rd-web, rd-data, rd-ai, rd-ecosystem, rd-selftest, loaded on demand.',
-          'Read-only panel|This panel observes and never writes files; changes happen in the session and the GitHub flow, and risky actions ask first.',
+          'Read-only panel|This panel observes and never writes files; changes happen in the session and the separate GitHub delivery plugin, and risky actions ask first.',
         ],
         diffTitle: 'Differences from other modes',
         diffs: [
