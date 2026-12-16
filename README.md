@@ -1,6 +1,6 @@
 # dsh-workbench
 
-自研 DSH 插件的统一工作区：一个 Workbench 管理器和八个功能插件。目标架构见 [架构说明](docs/ARCHITECTURE.md)，迁移步骤见 [迁移指南](docs/MIGRATION.md)。
+自研 DSH 插件的统一工作区：一个 Workbench 管理器和八个功能插件。`XiaoleC05/dsh-workbench` 是这些插件的唯一开发、文档与 Release 发布源。目标架构见 [架构说明](docs/ARCHITECTURE.md)，迁移步骤见 [迁移指南](docs/MIGRATION.md)。
 
 ## 插件
 
@@ -20,18 +20,11 @@
 
 - `packages/mcp-config`：配置型 bundle `dsh-mcp-config`，承载 Context7、Playwright、codebase-memory 三条 MCP 行；无自研界面，由 DSH profile/plugin manager 管理。
 
-## 独立仓库
+## 安装来源
 
-新拆出的插件各有公开的独立 GitHub 仓库，monorepo 继续作为集成开发与 Workbench Release 发布源：
+所有模块统一从本仓库的 [GitHub Releases](https://github.com/XiaoleC05/dsh-workbench/releases) 安装；旧拆分仓库和旧 `dsh-assist-suite` / `dsh-rd-mode` 不再作为安装来源，也不要与新包同时启用。Workbench 管理的八个功能插件（input-studio、personalization、session-control、rd、github-workflow、game-sim、work-pets、engines）在 Workbench 的插件管理中检查更新、安装或一次性升级；Workbench 自身和不在管理目录的 `mcp-config` 由 DSH 插件管理安装对应 Release 资产。
 
-- [dsh-input-studio](https://github.com/XiaoleC05/dsh-input-studio)
-- [dsh-personalization](https://github.com/XiaoleC05/dsh-personalization)
-- [dsh-session-control](https://github.com/XiaoleC05/dsh-session-control)
-- [dsh-github-workflow](https://github.com/XiaoleC05/dsh-github-workflow)
-- [dsh-mcp-config](https://github.com/XiaoleC05/dsh-mcp-config)
-- [dsh-work-pets](https://github.com/XiaoleC05/dsh-work-pets)
-
-在用的 `dsh-workbench`、`dsh-rd-suite`、`dsh-game-sim`、`dsh-harness-engines` 保持公开；旧 `dsh-assist-suite`、`dsh-rd-mode` 已转私密。
+每个 Release 的 tag 前缀与资产名见 [docs/RELEASE.md](docs/RELEASE.md)。版本变化必须同步 `package.json` 与模块 CHANGELOG 后再发布；合并到 main 只代表代码进入 GitHub，不等于 Workbench 已能看到或安装新版。
 
 ## 开发
 
@@ -46,4 +39,10 @@
 
 本地工作区只用于开发。已安装版本由 Workbench 对照 GitHub Release 检查；更新只从 Release 资产下载并安装，不保留旧版本，不做回退。更新保留插件原有的启用/停用状态；未安装的受管插件下载完成后可一键安装。
 
+Workbench 只读取非 draft Release 的全部分页，要求 tag 严格等于模块前缀加 bare semver、资产名精确匹配，并校验资产大小与 SHA-256；engines 的六个资产逐项校验。缺失或非法摘要不会进入安装流程。
+
 发布前缀见 [docs/RELEASE.md](docs/RELEASE.md)，当前验证与未完成项见 [docs/STATUS.md](docs/STATUS.md)，迁移指南见 [docs/MIGRATION.md](docs/MIGRATION.md)。
+
+## 许可
+
+各包均为 MIT 许可，见各包目录的 `LICENSE`；版权归 XiaoleC05。

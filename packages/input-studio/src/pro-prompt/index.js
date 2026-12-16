@@ -16,7 +16,7 @@ import { safeMessage } from './lib/errors.js';
 export const inject = ['webServer'];
 
 export const name = 'pro-prompt';
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 export { DEFAULTS };
 export { resolveDshHome } from '../kit.js';
 

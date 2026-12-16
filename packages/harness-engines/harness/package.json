@@ -1,11 +1,11 @@
 {
   "name": "dsh-harness",
   "description": "Per-Session harness binding: lock each Session's engine and model, and answer external agent engine routes",
-  "version": "0.3.0-alpha.2",
+  "version": "0.3.0-alpha.3",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/XiaoleC05/dsh-harness-engines.git",
-    "directory": "harness"
+    "url": "git+https://github.com/XiaoleC05/dsh-workbench.git",
+    "directory": "packages/harness-engines/harness"
   },
   "type": "module",
   "main": "lib/index.js",
@@ -59,6 +59,10 @@
     "src"
   ],
   "license": "MIT",
+  "engines": {
+    "node": ">=22",
+    "dsh": "^0.3.0-rc.3"
+  },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-agent": "workspace:*",

@@ -2,9 +2,10 @@
 
 一个模型提方案，几个模型按预设标准串联审查，链末裁决。全 PASS 提前收工，出现异议就逐条采纳或驳回。**没有 API Key 也能跑完全程。**
 
-[![CI](https://github.com/XiaoleC05/dsh-game-sim/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoleC05/dsh-game-sim/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node >= 22](https://img.shields.io/badge/node-%3E%3D22-339933)
+
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.11.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/game-sim`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 DSH 插件，也能独立跑。解决的是「单个模型说的方案，没人复核就直接用了」——把审查做成流水线，把异议、理由和 Token 花销全部留痕，事后能回放、能追问、能从任意节点分叉重跑。
 
@@ -22,8 +23,8 @@ Token   1254/120000
 前置要求：Node ≥ 22。不需要数据库、不需要 Redis、不需要 API Key、不需要构建步骤。
 
 ```bash
-git clone https://github.com/XiaoleC05/dsh-game-sim.git
-cd dsh-game-sim
+git clone https://github.com/XiaoleC05/dsh-workbench.git
+cd dsh-workbench/packages/game-sim
 node bin/cascade.js run --question "单体订单系统要不要拆微服务？" --scenario architecture --channel sim
 ```
 
@@ -44,13 +45,13 @@ npm run accept:cascade           # 20 项离线验收，不联网
 
 需要 DSH `0.3.0-rc.3` 或更高的 `0.3.x`；更早的 `0.2.x` 请继续用插件的 `0.9.1`。
 
-从 [GitHub Releases](https://github.com/XiaoleC05/dsh-game-sim/releases/latest) 下载 Assets 下的 `.tgz`，在下载目录执行安装命令。
+唯一安装源是 monorepo GitHub Releases：tag `game-sim-v0.11.0`，资产 `local-dsh-game-sim-0.11.0.tgz`（显示名与 panel id 兼容历史命名）。在 [GitHub Releases](https://github.com/XiaoleC05/dsh-workbench/releases) 找到该 tag 下载资产，在下载目录执行安装命令。
 
 ```powershell
-dsh plugin add ./local-dsh-game-sim-0.10.0.tgz
+dsh plugin add ./local-dsh-game-sim-0.11.0.tgz
 ```
 
-在 DSH 插件管理页也可添加安装包的绝对路径。开发时用源码目录的绝对路径。安装结果为 `applied` 时立即生效，为 `restart-required` 时按提示重启。
+Workbench 受管的 `game-sim` 可在工作台插件管理中检查更新，一次性升级到 0.11.0；不保留旧版本。也可在 DSH 插件管理页添加安装包的绝对路径，开发时用源码目录的绝对路径。安装结果为 `applied` 时立即生效，为 `restart-required` 时按提示重启。旧独立 `dsh-game-sim` 仓库不再作为安装来源。
 
 升级前备份自定义配置和任务数据。安装时如返回 `already-installed`，在同一 profile 中移除旧包后再添加新版。
 
@@ -182,13 +183,13 @@ test/                  单元、集成、视图级与依赖守卫
 | [docs/CASCADE.md](docs/CASCADE.md) | 级联规则、状态机、落盘、指标口径、评测方法、已知限制 |
 | [docs/API.md](docs/API.md) | HTTP 接口全表、SSE 事件、鉴权与错误码 |
 | [docs/CONFIG.md](docs/CONFIG.md) | 配置项、环境变量、通道选择、限额、CLI、落盘位置 |
-| [CONTRIBUTING.md](https://github.com/XiaoleC05/dsh-game-sim/blob/main/CONTRIBUTING.md) | 开发环境、测试、提交与 PR 规范 |
-| [ROADMAP.md](https://github.com/XiaoleC05/dsh-game-sim/blob/main/ROADMAP.md) | 已完成、待补、需要外部条件才能做的事 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 开发环境、测试、提交与 PR 规范 |
+| [ROADMAP.md](ROADMAP.md) | 已完成、待补、需要外部条件才能做的事 |
 | [CHANGELOG.md](CHANGELOG.md) | 版本变更 |
 
 ## 项目状态
 
-当前版本为 0.10.0，适配 DSH `0.3.0-rc.3` 的插件工具契约。
+当前版本为 0.11.0，适配 DSH `0.3.0-rc.3` 的插件工具契约。
 
 限制见 [docs/CASCADE.md](docs/CASCADE.md)。
 
@@ -199,7 +200,7 @@ test/                  单元、集成、视图级与依赖守卫
 
 ## 贡献
 
-贡献流程和协作规则见 [CONTRIBUTING.md](https://github.com/XiaoleC05/dsh-game-sim/blob/main/CONTRIBUTING.md) 与 [CODE_OF_CONDUCT.md](https://github.com/XiaoleC05/dsh-game-sim/blob/main/CODE_OF_CONDUCT.md)。
+贡献流程和协作规则见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。源码与问题跟踪在 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) 的 `packages/game-sim`。
 
 ## 协议
 

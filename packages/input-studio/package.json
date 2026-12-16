@@ -1,8 +1,13 @@
 {
   "name": "dsh-input-studio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "XiaoleC05",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/XiaoleC05/dsh-workbench.git",
+    "directory": "packages/input-studio"
+  },
   "type": "module",
   "description": "输入增强：提示词优化与每条已完成回答的快捷提问；离线语音已下线，源码与模型缓存保留。",
   "keywords": [

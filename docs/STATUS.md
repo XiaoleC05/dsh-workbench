@@ -2,6 +2,12 @@
 
 时间：2026-12-17 07:07（Asia/Shanghai）。
 
+## 第四轮发布准备（2026-12-17，尚未发布）
+
+- 本轮准备版本：workbench 0.2.0、input-studio 0.2.0、github-workflow 0.2.0、game-sim 0.11.0、rd-suite 2.1.0、session-control 0.1.1、harness 六包 0.3.0-alpha.3（六包同版）；personalization、work-pets、mcp-config 保持 0.1.0。本轮只补文档、CHANGELOG、包元数据与版本同步；没有执行 release、没有创建 tag、没有更换 profile。发布参数、打包与两项验收见 [RELEASE.md](RELEASE.md)。
+- agy ACP 直接调用证据（2026-12-17，不是 DSH 端回归）：使用 `D:\02_AI_Tools\agy\cli\agy.exe acp` 直接执行 `initialize`、`session/new`、`set_config_option(model, thought_level=low)` 与 `session/prompt("只回复 OK")`，不经过 DSH、不启用工具、不带附件。`gemini-4-hydrogen`、`gemini-4-neon`、`gemini-4-carbon` 均返回 `stopReason=end_turn` 并回复 `OK`；usage 分别为 hydrogen `6920/30`（total `6950`）、neon/carbon `11273/1`（total `11274`）。`gemini-4-argon` 返回 `400 model_deprecated`（`The requested model has been deprecated and is no longer available`），无 usage。agy ACP 日志显示每次 prompt 对 hydrogen/neon/carbon 都会同时发出两个 Gateway 请求：一个固定为默认 `gemini-4-hydrogen`，另一个为所选 family；argon 同样先发 hydrogen，再发 argon 并以 400 失败。
+- 已知限制：四个 Gemini family 并非全部有效（argon 不可用），且 ACP 内部还有一次固定默认模型请求。以上仅为 agy ACP 的直接调用证据，**不是 DSH 端完整真实调用回归**（DSH UI 未点测），也不代表上游模型身份已独立验证。harness 变更日志同步记录，尚未发布。
+
 ## 第三轮全插件自检与修复
 
 - PR #63（`09d8a40`）会话控制：主面板回答模式在忙碌结束/功能开关变化后强制刷新；side、rewind、历史 fork 不再被当作子代理；协作方式读取 `modelSelectionLock` 并禁用解释；面板挂载刷新新会话默认；更正“只影响之后新建的会话”的说明。

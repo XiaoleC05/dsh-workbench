@@ -20,7 +20,7 @@ function walk(directory, found = []) {
 
 test('package.json declares the bundle, exports, dependency pins and files whitelist', () => {
   assert.equal(pkg.name, 'dsh-input-studio');
-  assert.equal(pkg.version, '0.1.0');
+  assert.equal(pkg.version, '0.2.0');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.main, './index.js');
   assert.equal(pkg.license, 'MIT');

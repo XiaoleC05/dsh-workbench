@@ -2,8 +2,9 @@
 
 DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和领域技能固化成一条流程，改完说得清对不对。GitHub 交付由独立插件 `dsh-github-workflow` 提供，MCP 配置由独立 bundle `dsh-mcp-config` 提供；本套件保留交付规范与 MCP 技能。
 
-[![checks](https://github.com/XiaoleC05/dsh-rd-suite/actions/workflows/checks.yml/badge.svg)](https://github.com/XiaoleC05/dsh-rd-suite/actions/workflows/checks.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 2.1.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/rd-suite`） · [变更日志](docs/CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 特性
 
@@ -18,6 +19,8 @@ DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和
 
 ## 安装
 
+唯一安装源是 monorepo GitHub Releases：tag `rd-v2.1.0`，资产 `dsh-rd-suite-2.1.0.tgz`。已在 Workbench 中的用户从插件管理检查更新，一次性升级到 2.1.0；不保留旧版本。旧独立 `dsh-rd-suite` 仓库与旧 `dsh-assist-suite` 不再作为安装来源或共存组件。
+
 ### 前置要求
 
 - DeepSeek Harness Desktop ≥ 0.3.0-rc.3（Windows x64 为主；PTC registry 行随该版本提供）。
@@ -27,7 +30,7 @@ DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和
 
 ### 安装与运行
 
-从 [GitHub Releases](https://github.com/XiaoleC05/dsh-rd-suite/releases) 下载 `dsh-rd-suite-<版本>.tgz`，在 DSH 中用「插件 → 添加插件」选择该文件。也可以在会话中指定本地文件。
+从 [GitHub Releases](https://github.com/XiaoleC05/dsh-workbench/releases) 的 `rd-v2.1.0` Release 下载 `dsh-rd-suite-2.1.0.tgz`（或后续版本同名模板资产），在 DSH 中用「插件 → 添加插件」选择该文件。也可以在会话中指定本地文件。
 
 ```bash
 plugin_manager install_bundle target="file:C:\path\dsh-rd-suite-X.Y.Z.tgz"
@@ -36,7 +39,7 @@ plugin_manager install_bundle target="file:C:\path\dsh-rd-suite-X.Y.Z.tgz"
 开发时可以链接仓库根目录。
 
 ```bash
-plugin_manager install_bundle target="link:D:\path\dsh-rd-suite"
+plugin_manager install_bundle target="link:D:\path\dsh-workbench\packages\rd-suite"
 ```
 
 安装后在 Workbench 首页点「研发模式」打开研发工作台（Workbench 启用时会收起独立的「研发工作台」侧栏图标；停用 Workbench 后才从侧栏进入）。新建会话选「研发模式」，写清要改什么和怎么验收。
@@ -55,7 +58,7 @@ plugin_manager install_bundle target="link:D:\path\dsh-rd-suite"
 
 **日常小改**：说清要改什么。L0/L1 不写规格卡，直接改、直接验，一行「验证：命令 → 结果」。
 
-**接手陌生仓库**：先用 read / glob / grep 与 README、构建配置画出目录与入口骨架；只有当前仓库是 `dsh-rd-suite` 源码仓库（存在 `scripts/repo-map.mjs`）时才运行 `node scripts/repo-map.mjs <目录> --budget 3000`，其他仓库不要假设有该脚本。`rd-spec` 先给 2–3 个方案与取舍。
+**接手陌生仓库**：先用 read / glob / grep 与 README、构建配置画出目录与入口骨架；只有在本套件源码目录（当前仓库的 `packages/rd-suite`，存在 `scripts/repo-map.mjs`）时才运行 `node scripts/repo-map.mjs <目录> --budget 3000`，其他仓库不要假设有该脚本。`rd-spec` 先给 2–3 个方案与取舍。
 
 **缺陷排查**：`rd-testing` 四阶段——稳定复现 → 定位到文件与行 → 最小修复 → 补一条会在旧代码上失败的测试。
 
@@ -159,6 +162,7 @@ PTC 已启用：`preset-rd` 使用 DSH 0.3.0-rc.3 官方 ptc 预设同款 `@deep
 - [设计取舍](docs/DESIGN.md) · [实现明细](docs/DETAIL.md) · [能力登记簿](docs/REGISTRY.md)。
 - [超限行为](docs/OVERFLOW.md) · [技能版本表](docs/SKILL-VERSIONS.md) · [参考与致谢](docs/REFERENCES.md)。
 - [贡献指南](CONTRIBUTING.md)：开发环境、门禁与提交流程。
+- [变更日志](docs/CHANGELOG.md)：按版本记录改动；本轮版本为 2.1.0。
 
 ## 贡献
 
@@ -188,6 +192,6 @@ PTC 已启用：`preset-rd` 使用 DSH 0.3.0-rc.3 官方 ptc 预设同款 `@deep
 
 ## 许可
 
-MIT，版权归 XiaoleC05。见 [LICENSE](LICENSE)。
+MIT，版权归 XiaoleC05。见 [LICENSE](LICENSE) 与 [docs/CHANGELOG.md](docs/CHANGELOG.md)。源码与问题跟踪在 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) 的 `packages/rd-suite`；发布流程见仓库 [docs/RELEASE.md](../../docs/RELEASE.md)。
 
 致谢：流程与脚本做法参考 [github/spec-kit](https://github.com/github/spec-kit)、[Aider](https://github.com/Aider-AI/aider)、[gitleaks](https://github.com/gitleaks/gitleaks)、[commitlint](https://github.com/conventional-changelog/commitlint)、[release-please](https://github.com/googleapis/release-please)；技能参考接入 Vercel React Best Practices（MIT）、superpowers 的 verification-before-completion 与 tasteskill 设计研究，详见 [docs/REFERENCES.md](docs/REFERENCES.md)。

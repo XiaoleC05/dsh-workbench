@@ -4,6 +4,8 @@ GitHub 交付插件：把 GitHub 仓库的 Issue → 分支 → PR → 检查 �
 
 原先由 `dsh-rd-suite` 内置，现在独立为 `dsh-github-workflow`，版本从 0.1.0 开始。研发套件的 `preset-rd` 仍保留 GitHub 交付规范；`github_workflow` 工具由本插件提供。
 
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.2.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/github-workflow`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+
 ## 功能
 
 - 注册 `github_workflow` 工具，保留全部 8 个动作与原有输出 schema。
@@ -43,8 +45,8 @@ await github_workflow({
   action: 'release',
   package_path: 'packages/github-workflow',
   tag_prefix: 'github-workflow-v',
-  tag: 'github-workflow-v0.1.1',
-  assets: ['.release-assets/dsh-github-workflow-0.1.1.tgz'],
+  tag: 'github-workflow-v0.2.0',
+  assets: ['.release-assets/dsh-github-workflow-0.2.0.tgz'],
   target_commit: '<default-branch-sha>',
 })
 ```
@@ -79,9 +81,13 @@ await github_workflow({
 | `docs/DETAIL.md` | 明细文档 |
 | `test/` | 单元、流程与隔离检查；不随包分发 |
 
+## 兼容性
+
+已在 DSH 0.3.0-rc.3、Node.js 22 上验证；需要本机 `git`、已登录且满足最低版本的 `gh` CLI 与 GitHub 网络。
+
 ## 安装与测试
 
-在 DSH 的「插件 → 添加插件」中添加本目录，或使用 `plugin_manager install_bundle` 指向 `packages/github-workflow`。
+本包在 Workbench 受管目录中（`github-workflow`）。唯一安装源是 monorepo GitHub Releases：tag `github-workflow-v0.2.0`，资产 `dsh-github-workflow-0.2.0.tgz`。在 Workbench 插件管理中检查更新即可从 0.1.0 一次性升级到 0.2.0；不保留旧版本。手动安装时在 DSH 的「插件 → 添加插件」中选择 Release 资产，开发时也可选择本目录；或用 `plugin_manager install_bundle` 指向本目录。
 
 ```bash
 node --test "test/**/*.test.mjs"
@@ -89,4 +95,4 @@ node --test "test/**/*.test.mjs"
 
 ## 许可
 
-MIT，版权归 XiaoleC05。见 [LICENSE](LICENSE)。
+MIT，版权归 XiaoleC05。见 [LICENSE](LICENSE) 与 [CHANGELOG.md](CHANGELOG.md)。源码与问题跟踪在 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) 的 `packages/github-workflow`；发布流程见仓库 [docs/RELEASE.md](../../docs/RELEASE.md)。

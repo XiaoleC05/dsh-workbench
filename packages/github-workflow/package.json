@@ -1,6 +1,6 @@
 {
   "name": "dsh-github-workflow",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "GitHub 交付插件：通过 github_workflow 工具与固定提示词完成预检、Issue、分支、PR、检查合并、关闭 Issue 与 Release。",
   "icon": "icon.svg",

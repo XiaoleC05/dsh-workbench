@@ -2,6 +2,8 @@
 
 DSH 右侧栏像素动物办公室，按真实会话活动显示角色，并提供项目内的新建与恢复入口。
 
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.1.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/work-pets`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+
 ## 功能
 
 - 六个固定工位，主工位和五个子智能体工位。
@@ -15,11 +17,13 @@ DSH 右侧栏像素动物办公室，按真实会话活动显示角色，并提�
 
 ## 安装
 
-在 DSH 的 Plugins 页面选择 Add plugin，然后选择本目录。
+本包在 Workbench 受管目录中（`work-pets`）。唯一安装源是 monorepo GitHub Releases：tag `work-pets-v0.1.0`，资产 `dsh-work-pets-0.1.0.tgz`。已安装时在 Workbench 插件管理检查更新；首次安装可从 Release 下载资产，在 DSH 的 Plugins 页面选择 Add plugin 选中该资产，或调用 `plugin_manager` 的 `install_bundle` 操作。开发时也可选择本目录。
 
-或调用 `plugin_manager` 的 `install_bundle` 操作并指定本目录绝对路径。
+## 配置
 
-## 开发
+没有必填的 loader 配置；办公室开关偏好保存在本机 `localStorage` 的 `dsh.work-pets.open`。
+
+## 开发与验证
 
 ```powershell
 npm.cmd test
@@ -28,6 +32,10 @@ npm.cmd run build
 ```
 
 `build` 会生成原创像素素材并构建客户端模块。
+
+## 兼容性
+
+已在 DSH 0.3.0-rc.3、Node.js 22 上验证；需要宿主的右侧栏槽位、工作区导航与会话导航接口。
 
 ## 隐私
 
@@ -43,4 +51,4 @@ npm.cmd run build
 
 ## 许可
 
-代码与原创像素素材均采用 MIT 许可。
+代码与原创像素素材均采用 MIT 许可。见 [LICENSE](LICENSE) 与 [CHANGELOG.md](CHANGELOG.md)；源码在 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) 的 `packages/work-pets`。

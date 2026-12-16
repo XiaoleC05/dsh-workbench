@@ -2,6 +2,12 @@
 
 自研 DSH 插件的统一入口和管理器：一个管理器和八个功能插件从这里打开、安装、启停和更新。
 
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.2.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/workbench`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+
+## 安装与升级
+
+Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是 monorepo GitHub Releases：tag `workbench-v0.2.0`，资产 `dsh-workbench-0.2.0.tgz`；在 DSH「插件 → 添加插件」选择资产，或开发时选择本目录。已在 0.1.x 的用户一次性安装 0.2.0；不保留旧版本，也不提供回退。
+
 ## 功能
 
 - **首页**：分为常用功能、更多功能、多模型协作、可选扩展四组，并显示各自是否已安装/启用。
@@ -9,6 +15,15 @@
 - **插件管理**：版本、来源、检查更新、单插件/全部更新、启停、安装未安装插件。
 - **应用管理**：DSH 运行时与 Workbench 版本，桌面重启与桌面更新检查（按 `window.dshDesktop` 可用性展示）。
 - **运行诊断**：受管插件健康状态、错误与摘要来源列表。
+
+## 配置
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `repository` | `XiaoleC05/dsh-workbench` | GitHub Releases 所在仓库；通常无需修改 |
+| `checkTimeoutMs` | `20000` | 单次 Releases/资产请求超时 |
+
+下载缓存位于 `<DSH_HOME>/storages/dsh-workbench/downloads`（`DSH_HOME` 为空时为 `~/.dsh`）。
 
 ## 入口与导航
 
@@ -22,6 +37,13 @@
 - 未安装：下载后显示安装，调用 `/dsh-workbench/api/install`，成功后启用。
 - 不保留旧版本，不提供回退。
 
+校验规则：
+
+- Releases API 按 `per_page=100&page=N` 读取全部分页。
+- tag 必须严格等于 `<tagPrefix><bare semver>`，拒绝重复 `v`、空白或不规范版本；draft 被忽略。
+- 资产名精确匹配 `<assetPrefix><version>.tgz`；engines 的 `dsh-harness-bundle` 与五个成员包逐项匹配 `<成员包名>-<version>.tgz`。
+- 每个资产必须有正整数 `size` 与 `sha256` digest；下载时流式计算摘要，缓存命中前核对路径、大小与 SHA-256。不匹配就清理缓存并报错，失败不会调用 `installBundle`；缺失摘要的旧资产不提供未校验回退。详见 [docs/DETAIL.md](docs/DETAIL.md)。
+
 ## 摘要契约
 
 其他 Host 插件可选消费服务：`ctx.inject(['dshWorkbenchSummaries'], scope => scope.dshWorkbenchSummaries.register('id', () => summary))`。摘要优先返回扁平顶层原始字段（string/number/boolean/短数组），最多约 8 项；Workbench 不硬依赖任何插件。
@@ -30,6 +52,25 @@
 
 不安装或停用 workbench 时，各插件保留自己的侧栏入口。workbench 启用时通过 `dsh-workbench:presence` 事件与 `__DSH_WORKBENCH_ACTIVE__` 标记请求它们收起独立图标；像素办公室继续打开右栏标签 `work-pets-office`。
 
+## 兼容性
+
+已在 DSH 0.3.0-rc.3、Node.js 22 上验证。本版本依赖宿主提供插件管理、WebServer 与 Cordis 服务；不适用于 DSH 0.2.x。
+
 ## 开发与验证
 
-在仓库根目录运行 `node scripts/test-all.mjs`；本包测试为 `node --test test/*.test.mjs`。本地源码仅用于开发，不会自动变为已安装版本；未发布的新插件没有 Release 时，Workbench 会显示未找到发布版。
+在仓库根目录运行 `pnpm install` 后：
+
+```powershell
+cd packages/workbench
+node --test test/*.test.mjs
+cd ../..
+node scripts/check-all.mjs
+```
+
+本地源码仅用于开发，不会自动变为已安装版本；未发布的新插件没有 Release 时，Workbench 会显示未找到发布版。
+
+## 变更与许可
+
+- [CHANGELOG.md](CHANGELOG.md)
+- [MIT LICENSE](LICENSE)
+- 发布流程与模块 tag/资产对照见 [docs/RELEASE.md](../../docs/RELEASE.md)。
