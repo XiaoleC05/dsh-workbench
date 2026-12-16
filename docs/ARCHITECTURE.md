@@ -2,7 +2,7 @@
 
 ## 工作区
 
-`dsh-workbench` 是一个 pnpm workspace，自研 DSH 插件的源码都放在 `packages/`：
+`dsh-workbench` 是一个 pnpm workspace，自研 DSH 插件的源码都放在 `packages/`。`packages/harness-engines` 保留自己的多包布局（其 workspace 依赖指向 DSH 源码工作区），不纳入根 pnpm workspace 的解析范围。
 
 - `packages/workbench`：新的管理器插件，DSH bundle 名 `dsh-workbench`，唯一侧栏入口 id `workbench`。
 - `packages/assist-suite`：原 `dsh-assist-suite`。

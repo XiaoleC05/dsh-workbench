@@ -20,4 +20,4 @@
 
 本地工作区只用于开发。已安装版本由 workbench 对照 GitHub Release 检查；更新只从 Release 资产下载并安装，不保留旧版本，不做回退。
 
-详细说明见 `docs/ARCHITECTURE.md` 和 `docs/UPGRADE.md`。
+详细说明见 `docs/ARCHITECTURE.md` 和 `docs/UPGRADE.md`；当前实施状态与验证记录见 `docs/STATUS.md`。
