@@ -74,13 +74,10 @@ globalThis.document = {
 };
 function statusData() {
   return {
-    enabled: true, offlineRecognition: true, defaultMode: 'structure', defaultPersisted: true,
-    language: 'zh', maxSeconds: 60, polish: 'auto', offlineRecognition: true,
-    asrReady: false, modelState: 'missing',
+    enabled: true, defaultMode: 'structure', defaultPersisted: true,
     quickPrompts: [{ label: '给个例子', text: '给一个具体例子，说明它怎么用。' }],
-    asr: { engine: 'sensevoice-local', provider: 'local', offlineRecognition: true, ready: false, state: 'missing', model: 'sensevoice-small-int8', modelLabel: 'SenseVoiceSmall int8', totalBytes: 241357257, files: [], download: null, error: '' },
     model: { available: true, provider: 'deepseek', model: 'deepseek-v4.1', source: 'session' },
-    features: { voice: true, optimize: true, quickPrompts: true },
+    features: { optimize: true, quickPrompts: true },
   };
 }
 globalThis.fetch = async () => new Response(JSON.stringify({ ok: true, data: statusData() }), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -128,14 +125,16 @@ test('apply provides inputStudioNavigation that selects the main panel and switc
   const navigation = h.provided.inputStudioNavigation;
   assert.equal(typeof navigation.open, 'function');
   assert.equal(navigation.panelId, 'input-studio');
-  assert.deepEqual(navigation.views, ['overview', 'voice', 'optimize', 'quickPrompts']);
+  assert.deepEqual(navigation.views, ['overview', 'optimize', 'quickPrompts']);
   assert.equal(navigation.open('quickPrompts'), 'quickPrompts');
   assert.equal(injected.nav.getSnapshot().view, 'quickPrompts');
   assert.deepEqual(h.selected, ['input-studio']);
   assert.equal(navigation.getView(), 'quickPrompts');
   assert.equal(navigation.open('bogus'), 'overview');
   assert.equal(injected.nav.getSnapshot().view, 'overview');
-  assert.deepEqual(h.selected, ['input-studio', 'input-studio']);
+  assert.equal(navigation.open('voice'), 'overview', 'the retired voice view falls back to overview');
+  assert.equal(injected.nav.getSnapshot().view, 'overview');
+  assert.deepEqual(h.selected, ['input-studio', 'input-studio', 'input-studio']);
 });
 
 test('the standalone sidebar entry hides while Workbench is active and returns on the presence event', async () => {
@@ -164,7 +163,7 @@ test('the standalone sidebar entry hides while Workbench is active and returns o
   }
 });
 
-test('the overview feature switches cover voice, optimize and quickPrompts and show locked entries', async () => {
+test('the overview shows only optimize and quickPrompts switches and ignores a stale voice entry', async () => {
   const toggles = [];
   const snapshot = {
     features: [
@@ -190,16 +189,12 @@ test('the overview feature switches cover voice, optimize and quickPrompts and s
     const texts = [];
     walk(tree, node => { nodes.push(node); if (node.text !== undefined) texts.push(node.text); });
     const switches = nodes.filter(node => node.type === 'button' && node.props.role === 'switch');
-    assert.deepEqual(switches.map(node => node.props['aria-label']), ['语音输入', '快捷提问'], 'optimize is locked so it has no switch button');
+    assert.deepEqual(switches.map(node => node.props['aria-label']), ['快捷提问'], 'voice is retired and optimize is locked');
     assert.equal(switches[0].props['aria-checked'], true);
-    assert.equal(switches[1].props['aria-checked'], true);
     assert.ok(texts.includes('已在配置中关闭'));
     switches[0].props.onClick();
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.deepEqual(toggles, [['voice', false]]);
-    switches[1].props.onClick();
-    await new Promise(resolve => setTimeout(resolve, 0));
-    assert.deepEqual(toggles[1], ['quickPrompts', false]);
+    assert.deepEqual(toggles, [['quickPrompts', false]]);
   } finally {
     delete window.__INPUT_STUDIO_FEATURES__;
   }
@@ -220,8 +215,9 @@ test('the main panel tabs switch views and the quickPrompts view lists the confi
   };
   let view = render();
   const tabs = view.nodes.filter(node => node.type === 'button' && node.props.role === 'tab');
-  assert.deepEqual(tabs.map(node => node.children.join('')), ['总览', '语音', '优化', '快捷提问']);
-  const quickTab = tabs[3];
+  assert.deepEqual(tabs.map(node => node.children.join('')), ['总览', '优化', '快捷提问']);
+  assert.equal(view.texts.some(text => text.includes('语音')), false, 'the overview no longer mounts voice content');
+  const quickTab = tabs[2];
   quickTab.props.onClick();
   assert.equal(nav.getSnapshot().view, 'quickPrompts');
   view = render();
@@ -230,4 +226,6 @@ test('the main panel tabs switch views and the quickPrompts view lists the confi
   assert.ok(view.texts.includes('给个例子'));
   assert.ok(view.texts.includes('给一个具体例子，说明它怎么用。'));
   assert.ok(view.texts.some(text => text.includes('proPrompt.quickPrompts')));
+  nav.open('voice');
+  assert.equal(nav.getSnapshot().view, 'overview', 'retired voice links land on overview');
 });

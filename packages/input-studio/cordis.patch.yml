@@ -1,18 +1,17 @@
 # dsh-input-studio — 输入增强独立插件的 loader 行。
 #
 # 行 id 用 input-studio；停用整个 bundle 用 set_bundle。
-# 旧对话助手的 proPrompt 段原样迁到这里；features 只认 voice / optimize / quickPrompts，
-# 旧 features 里的其他键会被忽略。
+# 旧对话助手的 proPrompt 段原样迁到这里；features 只认 optimize / quickPrompts，
+# 旧 features 里的其他键（包括已下线的 voice）会被忽略。
 
 - insert:
     - id: input-studio
       name: 'dsh-input-studio'
       config:
-        # 本地离线语音、提示词优化与快捷提问（与旧 proPrompt 段同构）。
-        # proPrompt.enabled: false 仍会关闭语音、优化与快捷提问三个开关。
+        # 提示词优化与快捷提问（与旧 proPrompt 段同构，旧语音字段仍兼容读取）。
+        # proPrompt.enabled: false 仍会关闭优化与快捷提问两个开关。
         proPrompt: {}
-        # 三个功能开关的初始值，缺省全部开启。
+        # 两个功能开关的初始值，缺省全部开启。
         features:
-          voice: true
           optimize: true
           quickPrompts: true

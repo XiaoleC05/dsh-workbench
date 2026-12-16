@@ -1,18 +1,16 @@
 // pro-prompt (输入增强) — host half, standalone inside dsh-input-studio.
 //
-// Owns the local SenseVoice recognizer (sherpa-onnx child process, CPU, non-streaming),
-// host-model prompt optimization and optional transcript polish, plus same-origin routes
-// and profile persistence for the default mode and voice settings.
+// Owns host-model prompt optimization, same-origin routes and profile persistence
+// for the default mode. The offline voice service (lib/voice.js, lib/local-asr.js,
+// lib/asr-worker.js) is kept in the package but is no longer constructed or routed.
 
-import { DEFAULTS, resolveConfig, resolveVoiceSettings } from './lib/config.js';
+import { DEFAULTS, resolveConfig } from './lib/config.js';
 import { createModuleLogger, safeGet, resolveDshHome } from '../kit.js';
 import { Optimizer } from './lib/optimize.js';
 import { HostLlmClient } from './lib/host-llm.js';
-import { LocalAsrClient } from './lib/local-asr.js';
 import { normalizeMode } from './lib/prompts.js';
 import { registerRoutes } from './lib/routes.js';
-import { VoiceService } from './lib/voice.js';
-import { ProPromptError, safeMessage } from './lib/errors.js';
+import { safeMessage } from './lib/errors.js';
 
 /** Required services: the route surface needs the web server at activation. */
 export const inject = ['webServer'];
@@ -86,9 +84,7 @@ export function apply(ctx, rawConfig, deps = {}) {
   // Mutable values the panel changes without rebuilding services.
   const runtimeConfig = { ...config };
   let defaultPersisted = true;
-  const asr = new LocalAsrClient({ config: runtimeConfig, log });
   const hostLlm = new HostLlmClient({ ctx, config: runtimeConfig, log });
-  const voice = new VoiceService({ config: runtimeConfig, asr, polish: hostLlm });
   const optimizer = new Optimizer({ config: runtimeConfig, client: hostLlm });
 
   const setDefaultMode = async (mode) => {
@@ -99,33 +95,12 @@ export function apply(ctx, rawConfig, deps = {}) {
     return { mode: normalized, ...result };
   };
 
-  /** Apply manual voice settings to this run and write them to the profile. */
-  const setVoiceSettings = async (patch) => {
-    const known = ['maxSeconds', 'language', 'polish'];
-    const provided = patch !== null && typeof patch === 'object' && !Array.isArray(patch)
-      ? known.filter(key => patch[key] !== undefined)
-      : [];
-    if (provided.length === 0) {
-      throw new ProPromptError('没有可保存的语音设置。', 'SETTINGS_INVALID', 400);
-    }
-    const { settings, warnings: rejected } = resolveVoiceSettings(patch, runtimeConfig);
-    if (rejected.length > 0) {
-      throw new ProPromptError(rejected[0], 'SETTINGS_INVALID', 400);
-    }
-    for (const key of known) runtimeConfig[key] = settings[key];
-    const result = await persistProPromptPatch(ctx, settings, log);
-    return { ...settings, persisted: result.persisted, ...(result.warning ? { warning: result.warning } : {}) };
-  };
-
   registerRoutes(ctx, {
     config: runtimeConfig,
-    voice,
-    asr,
     optimizer,
     getDefaultMode: () => runtimeConfig.defaultMode,
     getDefaultPersisted: () => defaultPersisted,
     setDefaultMode,
-    setVoiceSettings,
     resolveModel: sessionId => hostLlm.describe(sessionId),
     gate,
     observe,
@@ -133,24 +108,8 @@ export function apply(ctx, rawConfig, deps = {}) {
     log,
   });
 
-  asr.status().then((status) => {
-    log('info', 'pro-prompt.ready', {
-      recognition: 'local-offline',
-      model: status.model,
-      modelState: status.state,
-      defaultMode: runtimeConfig.defaultMode,
-    });
-  }).catch((error) => {
-    log('warn', 'pro-prompt.status-failed', {
-      message: safeMessage(error instanceof Error ? error.message : error),
-    });
-  });
-
   return {
     config: runtimeConfig,
-    asr,
-    voice,
     optimizer,
-    dispose: () => asr.dispose(),
   };
 }

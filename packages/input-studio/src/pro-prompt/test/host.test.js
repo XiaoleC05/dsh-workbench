@@ -61,30 +61,36 @@ test('resolveDshHome prefers DSH_HOME and falls back to the home directory', () 
   assert.equal(resolveDshHome({}, () => 'C:\\Users\\x'), path.join('C:\\Users\\x', '.dsh'));
 });
 
-test('apply registers local-only routes, ignores legacy keys and creates no storage during status', async () => withHome(async (home) => {
+test('apply registers only status/optimize/default-mode, ignores legacy keys and creates no storage', async () => withHome(async (home) => {
   const h = harness();
   const handle = apply(h.ctx, { apiKey: 'sk-host-test-123456', apiKeyEnvFile: path.join(home, '.env'), defaultMode: 'structure', localAsr: { dataDir: path.join(home, 'models') } });
   try {
     assert.deepEqual([...h.registered.keys()].sort(), [
-      '/pro-prompt/default-mode', '/pro-prompt/local-asr/prepare', '/pro-prompt/optimize',
-      '/pro-prompt/status', '/pro-prompt/voice-settings', '/pro-prompt/voice/process',
+      '/pro-prompt/default-mode', '/pro-prompt/optimize', '/pro-prompt/status',
     ]);
+    for (const retired of ['/pro-prompt/local-asr/prepare', '/pro-prompt/voice-settings', '/pro-prompt/voice/process']) {
+      assert.equal(h.registered.has(retired), false, retired + ' is retired');
+    }
+    assert.equal(handle?.asr, undefined, 'no ASR client is constructed');
+    assert.equal(handle?.voice, undefined, 'no voice service is constructed');
     assert.equal(h.registered.has('/pro-prompt/key'), false);
     assert.equal(h.registered.has('/pro-prompt/account'), false);
     const status = await h.call('GET', '/pro-prompt/status');
     assert.equal(status.statusCode, 200);
     const data = status.json().data;
-    assert.equal(data.offlineRecognition, true);
-    assert.equal(data.asrReady, false);
-    assert.equal(data.modelState, 'missing');
-    assert.equal(data.asr.provider, 'local');
+    for (const retired of ['offlineRecognition', 'asrReady', 'modelState', 'asr', 'asrProvider', 'asrModel', 'language', 'maxSeconds', 'polish']) {
+      assert.equal(retired in data, false, 'status carries no voice field: ' + retired);
+    }
+    assert.deepEqual(data.features, { optimize: true, quickPrompts: true });
+    assert.equal(data.enabled, true);
+    assert.equal(data.quickPrompts.length, 5);
     assert.equal(data.defaultMode, 'structure');
     assert.equal(data.defaultPersisted, true);
     assert.equal(JSON.stringify(data).includes('sk-host-test'), false);
     assert.equal(h.logs.join('\n').includes('sk-host-test'), false, 'warnings never echo the retired key');
     await fs.access(path.join(home, 'storages')).then(() => assert.fail('status must not create storage'), () => {});
   } finally {
-    await handle?.dispose();
+    await handle?.dispose?.();
   }
 }));
 
@@ -99,10 +105,10 @@ test('default-mode falls back to the current run when no config editor exists', 
     assert.match(response.json().data.warning, /本次运行/);
     const status = await h.call('GET', '/pro-prompt/status');
     assert.equal(status.json().data.defaultPersisted, false);
-  } finally { await handle?.dispose(); }
+  } finally { await handle?.dispose?.(); }
 }));
 
-test('saving mode or voice settings removes retired online fields and any legacy key', async () => withHome(async (home) => {
+test('saving the default mode removes retired online fields and preserves legacy voice settings', async () => withHome(async (home) => {
   const h = harness();
   const handle = apply(h.ctx, { localAsr: { dataDir: path.join(home, 'models') } });
   try {
@@ -112,27 +118,14 @@ test('saving mode or voice settings removes retired online fields and any legacy
     assert.equal(h.edits.length, 1);
     const savedMode = h.edits[0].next.proPrompt;
     assert.equal(savedMode.defaultMode, 'structure');
-    assert.equal(savedMode.maxSeconds, 30, 'unrelated settings survive');
+    assert.equal(savedMode.maxSeconds, 30, 'legacy voice settings survive for config compatibility');
     for (const retired of ['apiKey', 'asrModel', 'polishModel']) assert.equal(retired in savedMode, false, retired + ' is stripped');
     assert.equal(JSON.stringify(h.edits).includes('sk-legacy-secret'), false);
-
-    const settings = await h.call('POST', '/pro-prompt/voice-settings', { maxSeconds: 45, language: 'auto', polish: false });
-    assert.equal(settings.statusCode, 200);
-    assert.equal(settings.json().data.persisted, true);
-    assert.equal(h.edits[1].next.proPrompt.maxSeconds, 45);
-    assert.equal(h.edits[1].next.proPrompt.language, 'auto');
-    assert.equal(h.edits[1].next.proPrompt.polish, false);
-    assert.equal('apiKey' in h.edits[1].next.proPrompt, false);
-    assert.equal('polishModel' in h.edits[1].next.proPrompt, false);
-
-    const bad = await h.call('POST', '/pro-prompt/voice-settings', { asrModel: 'other-model' });
-    assert.equal(bad.statusCode, 400);
-    assert.equal(bad.json().error.code, 'SETTINGS_INVALID');
-    const status = await h.call('GET', '/pro-prompt/status');
-    assert.equal(status.json().data.maxSeconds, 45);
-    assert.equal(status.json().data.language, 'auto');
-    assert.equal(status.json().data.polish, false);
-  } finally { await handle?.dispose(); }
+    for (const retired of ['/pro-prompt/voice-settings', '/pro-prompt/voice/process', '/pro-prompt/local-asr/prepare']) {
+      assert.equal(h.registered.has(retired), false, retired + ' is not registered');
+    }
+    assert.equal(h.registered.size, 3, 'only the three non-voice routes answer');
+  } finally { await handle?.dispose?.(); }
 }));
 
 test('a disabled plugin registers nothing', async () => {

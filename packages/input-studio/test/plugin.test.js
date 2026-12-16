@@ -12,9 +12,12 @@ import { LocalAsrClient } from '../src/pro-prompt/lib/local-asr.js';
 const ROUTES = [
   '/input-studio/features',
   '/pro-prompt/default-mode',
-  '/pro-prompt/local-asr/prepare',
   '/pro-prompt/optimize',
   '/pro-prompt/status',
+];
+
+const RETIRED_ROUTES = [
+  '/pro-prompt/local-asr/prepare',
   '/pro-prompt/voice-settings',
   '/pro-prompt/voice/process',
 ];
@@ -56,7 +59,7 @@ function harness(options = {}) {
     ...(options.editor === false ? {} : {
       configEditor: {
         async edit(entry, change) {
-          edits.push({ entry, next: change({ enabled: true, proPrompt: { maxSeconds: 30, apiKey: 'sk-legacy-secret-123456', polishModel: 'deepseek-ai/DeepSeek-V4.1-Flash' }, features: { style: false } }) });
+          edits.push({ entry, next: change({ enabled: true, proPrompt: { maxSeconds: 30, apiKey: 'sk-legacy-secret-123456', polishModel: 'deepseek-ai/DeepSeek-V4.1-Flash' }, features: { voice: false, style: false } }) });
         },
       },
     }),
@@ -103,24 +106,30 @@ test('the package exports the manifest shape and version 0.1.0', () => {
   assert.equal(typeof resolved, 'object');
 })
 
-test('apply registers all six pro-prompt routes plus the input-studio feature route and disposes the ASR client', async () => withDataDir(async (dataDir) => {
+test('apply registers only status, optimize, default-mode and features without touching ASR', async () => withDataDir(async (dataDir) => {
   const originalDispose = LocalAsrClient.prototype.dispose;
+  const originalStatus = LocalAsrClient.prototype.status;
+  const originalPrepare = LocalAsrClient.prototype.prepare;
   let disposed = 0;
+  let statusCalls = 0;
+  let prepareCalls = 0;
   LocalAsrClient.prototype.dispose = async function patchedDispose() { disposed += 1; return originalDispose.call(this); };
+  LocalAsrClient.prototype.status = async function patchedStatus() { statusCalls += 1; return originalStatus.call(this); };
+  LocalAsrClient.prototype.prepare = async function patchedPrepare() { prepareCalls += 1; return originalPrepare.call(this); };
   try {
     const h = harness({ dataDir });
     assert.deepEqual([...h.registered.keys()].sort(), ROUTES);
+    for (const retired of RETIRED_ROUTES) assert.equal(h.registered.has(retired), false, retired + ' is not registered');
     assert.equal(h.registered.has('/assist-suite/features'), false, 'the old assistant route is not owned here');
     const status = await h.call('GET', '/pro-prompt/status?sessionId=s1');
     assert.equal(status.statusCode, 200);
     const data = status.json().data;
     assert.equal(data.version, '0.1.0');
-    assert.deepEqual(data.features, { voice: true, optimize: true, quickPrompts: true });
+    assert.deepEqual(data.features, { optimize: true, quickPrompts: true });
     assert.equal(data.quickPrompts.length, 5);
-    assert.equal(data.offlineRecognition, true);
-    assert.equal(data.asr.provider, 'local');
-    assert.equal(data.asr.runtimeReady, true, 'status exposes the runtime dependency check');
-    assert.equal(data.asr.state, 'missing');
+    for (const retired of ['asr', 'asrReady', 'offlineRecognition', 'runtimeReady', 'modelState', 'language', 'maxSeconds', 'polish']) {
+      assert.equal(retired in data, false, 'status carries no voice field: ' + retired);
+    }
     assert.equal(data.defaultMode, 'structure');
     assert.equal(status.headers['cache-control'], 'no-store');
     assert.equal(JSON.stringify(data).includes('sk-legacy-secret'), false);
@@ -128,9 +137,13 @@ test('apply registers all six pro-prompt routes plus the input-studio feature ro
     assert.deepEqual(h.injectedDeps, [['dshWorkbenchSummaries']], 'optional summary service is requested via ctx.inject');
 
     await h.disposeAll();
-    assert.equal(disposed, 1, 'plugin unload disposes the local ASR client exactly once');
+    assert.equal(disposed, 0, 'the retired ASR client is never constructed or disposed');
+    assert.equal(statusCalls, 0, 'apply and status never probe the ASR client');
+    assert.equal(prepareCalls, 0, 'apply never prepares the local model');
   } finally {
     LocalAsrClient.prototype.dispose = originalDispose;
+    LocalAsrClient.prototype.status = originalStatus;
+    LocalAsrClient.prototype.prepare = originalPrepare;
   }
 }));
 
@@ -140,8 +153,8 @@ test('the feature route flips one switch, persists it and shuts the matching pro
     const read = await h.call('GET', FEATURES_PATH);
     assert.equal(read.statusCode, 200);
     const state = read.json().data;
-    assert.deepEqual(state.features.map(entry => entry.id), ['voice', 'optimize', 'quickPrompts']);
-    assert.equal(state.catalog.length, 3);
+    assert.deepEqual(state.features.map(entry => entry.id), ['optimize', 'quickPrompts']);
+    assert.equal(state.catalog.length, 2);
 
     const flipped = await h.call('POST', FEATURES_PATH, { id: 'optimize', enabled: false });
     assert.equal(flipped.statusCode, 200);
@@ -149,7 +162,7 @@ test('the feature route flips one switch, persists it and shuts the matching pro
     assert.equal(h.edits.length, 1);
     assert.equal(h.edits[0].entry.id, 'input-studio');
     assert.equal(h.edits[0].next.features.optimize, false);
-    assert.equal(h.edits[0].next.features.voice, true);
+    assert.equal(h.edits[0].next.features.voice, false, 'the retired voice key stays untouched');
     assert.equal(h.edits[0].next.features.quickPrompts, true);
     assert.equal(h.edits[0].next.features.style, false, 'keys already in the row section are preserved untouched');
     assert.equal(h.edits[0].next.proPrompt.maxSeconds, 30, 'the proPrompt section survives');
@@ -158,14 +171,14 @@ test('the feature route flips one switch, persists it and shuts the matching pro
     assert.equal(disabled.statusCode, 503);
     assert.equal(disabled.json().error.code, 'FEATURE_DISABLED');
     const status = await h.call('GET', '/pro-prompt/status');
-    assert.deepEqual(status.json().data.features, { voice: true, optimize: false, quickPrompts: true });
+    assert.deepEqual(status.json().data.features, { optimize: false, quickPrompts: true });
     const summary = h.providers.get('input-studio')();
     assert.equal(summary.optimize, false);
     assert.equal(summary.optimizeCalls, 0);
   } finally { await h.disposeAll(); }
 }));
 
-test('proPrompt.enabled=false still locks all three switches and registers no pro-prompt routes', async () => withDataDir(async (dataDir) => {
+test('proPrompt.enabled=false still locks both switches and registers no pro-prompt routes', async () => withDataDir(async (dataDir) => {
   const h = harness({ config: { proPrompt: { enabled: false, localAsr: { dataDir } }, features: {} } });
   try {
     assert.deepEqual([...h.registered.keys()], [FEATURES_PATH]);
@@ -173,18 +186,22 @@ test('proPrompt.enabled=false still locks all three switches and registers no pr
     assert.equal(read.statusCode, 200);
     const data = read.json().data;
     assert.deepEqual(data.features.map(entry => [entry.id, entry.enabled, entry.locked]), [
-      ['voice', false, true], ['optimize', false, true], ['quickPrompts', false, true],
+      ['optimize', false, true], ['quickPrompts', false, true],
     ]);
-    const refused = await h.call('POST', FEATURES_PATH, { id: 'voice', enabled: true });
+    const refused = await h.call('POST', FEATURES_PATH, { id: 'optimize', enabled: true });
     assert.equal(refused.statusCode, 409);
     assert.equal(refused.json().error.code, 'FEATURE_LOCKED');
+    const retired = await h.call('POST', FEATURES_PATH, { id: 'voice', enabled: true });
+    assert.equal(retired.statusCode, 400);
+    assert.equal(retired.json().error.code, 'UNKNOWN_FEATURE');
     const summary = h.providers.get('input-studio')();
-    assert.equal(summary.voiceReady, false);
-    assert.equal(summary.voice, false);
+    assert.equal('voiceReady' in summary, false);
+    assert.equal('voice' in summary, false);
+    assert.equal('voiceCalls' in summary, false);
     assert.equal(summary.optimize, false);
     assert.equal(summary.quickPrompts, false);
-    assert.match(summary.headline, /语音未就绪/);
     assert.match(summary.headline, /优化关/);
+    assert.equal(summary.headline.includes('语音'), false);
   } finally { await h.disposeAll(); }
 }));
 
@@ -205,23 +222,25 @@ test('the optional Workbench summary reports switches and recent optimize calls'
     assert.equal(before.id, 'input-studio');
     assert.equal(before.title, '输入增强');
     assert.equal(before.version, '0.1.0');
-    assert.equal(before.voiceReady, false);
+    for (const retired of ['voiceReady', 'voiceState', 'voiceCalls', 'voice']) assert.equal(retired in before, false, retired + ' is retired');
     assert.equal(before.optimize, true);
     assert.equal(before.quickPrompts, true);
     assert.equal(before.defaultMode, 'structure');
     assert.equal(before.quickPromptCount, 5);
     assert.equal(before.optimizeCalls, 0);
-    assert.equal(before.voiceCalls, 0);
     assert.equal(before.lastCallAt, '');
-    assert.deepEqual(before.features, { voice: true, optimize: true, quickPrompts: true });
+    assert.deepEqual(before.features, { optimize: true, quickPrompts: true });
     assert.equal(before.recentCalls.optimize, 0);
+    assert.equal('voice' in before.recentCalls, false);
+    assert.equal('modelPrepare' in before.recentCalls, false);
+    assert.equal(JSON.stringify(before).includes('语音'), false, 'the summary carries no voice state');
 
     const optimized = await h.call('POST', '/pro-prompt/optimize', { text: '帮我看看这个登录问题', mode: 'faithful' });
     assert.equal(optimized.statusCode, 200, optimized.body);
     assert.equal(streams, 1);
     const after = h.providers.get('input-studio')();
     assert.equal(after.optimizeCalls, 1);
-    assert.equal(after.voiceCalls, 0);
+    assert.equal('voiceCalls' in after, false);
     assert.equal(after.recentCalls.optimize, 1);
     assert.equal(after.recentCalls.total, 1);
     assert.equal(after.recentCalls.lastKind, 'optimize');

@@ -37,7 +37,7 @@ test('the built module exposes one dsh-input-studio client and both surfaces app
     get(name) { return name === 'layout' ? { selectPanel(id) { selected.push(id); } } : undefined; },
   };
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({ ok: true, data: { features: [], catalog: [], quickPrompts: [], defaultMode: 'structure', asr: { ready: false, state: 'missing' }, asrReady: false } }), { status: 200 });
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: true, data: { features: [], catalog: [], quickPrompts: [], defaultMode: 'structure' } }), { status: 200 });
   try {
     assert.doesNotThrow(() => plugin.apply(ctx));
     await new Promise(resolve => setTimeout(resolve, 10));
@@ -51,9 +51,10 @@ test('the built module exposes one dsh-input-studio client and both surfaces app
   assert.ok(names.includes('conversation.chat.turnTail'));
   assert.equal(registrations.find(entry => entry.definition.name === 'main').definition.key, 'input-studio');
   assert.equal(typeof provided.inputStudioNavigation.open, 'function');
+  assert.deepEqual(provided.inputStudioNavigation.views, ['overview', 'optimize', 'quickPrompts']);
   provided.inputStudioNavigation.open('voice');
   assert.deepEqual(selected, ['input-studio']);
-  assert.equal(provided.inputStudioNavigation.getView(), 'voice');
+  assert.equal(provided.inputStudioNavigation.getView(), 'overview', 'the retired voice view lands on overview');
   assert.equal(fakeWindow.__INPUT_STUDIO_FEATURES__ !== undefined, true, 'the feature store is created under its own window key');
   assert.equal(fakeWindow.__ASSIST_SUITE_FEATURES__, undefined);
   await new Promise(resolve => setTimeout(resolve, 10));
