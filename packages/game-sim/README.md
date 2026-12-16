@@ -36,7 +36,7 @@ node bin/cascade.js panel        # http://127.0.0.1:57510/panel/
 验证安装：
 
 ```bash
-npm test                         # 207 项单元/集成/视图级测试
+npm test                         # 210 项单元/集成/视图级测试
 npm run accept:cascade           # 20 项离线验收，不联网
 ```
 
@@ -59,7 +59,7 @@ dsh plugin add ./local-dsh-game-sim-0.10.0.tgz
 | 入口 | 形态 | 作用 |
 |---|---|---|
 | `/cascade <一句话>` | 命令 | 起一局，回轨迹与终稿 |
-| `/cascade.list`、`/cascade.show <taskId>` | 命令 | 列任务、读报告 |
+| `/cascade-list`、`/cascade-show <taskId>` | 命令 | 列任务、读报告 |
 | `cascade_run` / `cascade_list` / `cascade_report` / `cascade_ask` / `cascade_eval` / `cascade_cancel` | 工具 | 模型自己调，参数 schema 闭合 |
 | 侧边栏「多模型协作」 | 浏览器页签 | 六个入口；协作走 Harness RPC，协同推演/模型评测/历史内嵌 `/cascade/panel/` |
 
@@ -82,11 +82,13 @@ dsh plugin add ./local-dsh-game-sim-0.10.0.tgz
 - 模型由 `load` 的 engines 与 `ctx.remote.models.catalog()` 的 groups 按 `provider/model` 去重合并；原生引擎模型只取 catalog，外部引擎合并两边。
 - 提交前校验 2–4 个不重复模型、非空 prompt（≤12000 字）与分工 ≤16 行；`routes` 保持勾选顺序，只有分工附带 `prefer`。
 - 运行中可取消，取消时 abort 传给 RPC 的 signal；错误码映射中文；提交期间禁用重复提交；切换页签或离开页面会 abort。
-- 插件客户端只声明 `inject: ['slots']`，缺少 connection 时协作页显示未连接提示，Cascade iframe 仍可用；manifest 的 `dsh.client.inject` 同步加载 connection 与 API remotes 客户端包。
+- 插件客户端根 `inject` 只声明 `['slots']`；`connection`、`remote`、`remote.models` 通过可选 `ctx.inject` 子作用域接入。缺少这些服务时协作页显示未连接提示，Cascade iframe 仍可用；manifest 的 `dsh.client.inject` 同步加载 connection 与 API remotes 客户端包。
 
 iframe 入口用 hash 定位控制台内部视图，面板原有八个视图、只读/共享与内部详情路由都保留，进入后仍可在 iframe 里切换。Workbench 激活时（`__DSH_WORKBENCH_ACTIVE__`）隐藏侧栏自入口，standalone 安装保留原入口。
 
 可选协作服务：`ctx.provide('collaborationNavigation', { open(view) })` 接受 `compare`、`assign`、`relay`、`setup`、`eval`、`history`，必要时先 `layout.selectPanel('cascade')`；宿主提供 `dshWorkbenchSummaries` 时注册 `collaboration` 摘要（扁平字段：`headline`、`view`、`totalRuns`、`busyRuns`、`lastStatus`、`updatedAt`）。
+
+工作区解析：显式 `workspace` 配置优先；留空时会话命令、工具与评测取 DSH `workingDirectory.get(session)`，再回退 `session.header.cwd`；面板入口没有会话，使用 `workingDirectory.defaultDirectory`（最后回退进程 cwd）。相对 `storageRoot` 基于解析后的工作区，绝对路径原样使用。
 
 ## 能做什么
 
@@ -124,7 +126,9 @@ Key 只从配置或环境变量读，不进轨迹、不进报告。队列里写 
 | 键 | 默认 | 作用 |
 |---|---|---|
 | `channel` | `auto` | `auto` / `dsh` / `relay` / `anthropic` / `sim` |
-| `workspace` | 会话工作区 | 产物落盘位置 |
+| `workspace` | 会话/默认工作区 | 产物落盘位置；显式配置优先，留空按会话工作区解析 |
+| `storageRoot` | `.cascade` | 轨迹根目录；相对工作区，绝对路径原样 |
+| `standaloneGraceMs` | `1500` | 等宿主注入 webServer 后才起独立端口 |
 | `tokenLimit` | `60000` | Token 警戒线，超线不再启动新节点 |
 | `nodeTimeoutMs` | `60000` | 单节点等待上限 |
 | `requireAuth` | `false` | `true` 时拒绝自报身份，必须带有效令牌 |

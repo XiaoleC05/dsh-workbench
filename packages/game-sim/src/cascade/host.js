@@ -3,7 +3,7 @@
  * 每个可选项先探测再注册；服务缺席时降级不抛错，插件不会把宿主搞挂。
  */
 import { createServer } from 'node:http';
-import { join } from 'node:path';
+import { resolve } from 'node:path';
 import manifest from '../../package.json' with { type: 'json' };
 import { createStore, newRoundId } from './store.js';
 import { createEngine } from './engine.js';
@@ -19,7 +19,7 @@ import { buildTask, summarizeTask } from './task.js';
 import { LIMITS, NODE_STATUS, TASK_STATUS } from './shared/constants.js';
 import { createEvalHarness } from './eval/harness.js';
 import { createSimPort } from './gateway/ports.js';
-import { toAnnotations } from './eval/cases.js';
+import { EVAL_CASES, toAnnotations } from './eval/cases.js';
 import { answerTraceQuestion } from './panel/answer.js';
 
 export const PLUGIN_NAME = 'cascade';
@@ -100,14 +100,33 @@ function loggerOf(ctx) {
   };
 }
 
-/** 工作区解析顺序：代理自带路径 → 配置 → 进程 cwd。 */
-export function resolveWorkspace(agent, config = {}) {
+/**
+ * 解析落盘工作区：显式配置 workspace 优先；会话调用优先 DSH workingDirectory.get(session)，
+ * 再取 session.header.cwd；面板没有会话时用 workingDirectory.defaultDirectory。
+ * 保留旧 agent 字段兜底，最后才回退进程 cwd。
+ * @param {object|null} agent 宿主 Agent（可为 null）
+ * @param {{ workspace?: string }} [config] 插件配置
+ * @param {{ get?: (session: object) => string, defaultDirectory?: string }|null} [workingDirectory] DSH workingDirectory 服务
+ */
+export function resolveWorkspace(agent, config = {}, workingDirectory = null) {
+  const configured = typeof config?.workspace === 'string' ? config.workspace.trim() : '';
+  if (configured.length > 0) return configured;
+  const session = agent?.session;
+  if (session && workingDirectory && typeof workingDirectory.get === 'function') {
+    try {
+      const value = workingDirectory.get(session);
+      if (typeof value === 'string' && value.trim().length > 0) return value;
+    } catch {
+      // 服务读失败时继续用会话字段兜底
+    }
+  }
   const candidates = [
     agent?.workspace?.path,
     agent?.workspacePath,
-    agent?.session?.cwd,
+    session?.header?.cwd,
+    session?.cwd,
     agent?.cwd,
-    config.workspace,
+    typeof workingDirectory?.defaultDirectory === 'string' ? workingDirectory.defaultDirectory : undefined,
     typeof process !== 'undefined' ? process.cwd() : '.',
   ];
   for (const value of candidates) if (typeof value === 'string' && value.trim().length > 0) return value;
@@ -141,6 +160,7 @@ function fmt(value) {
  */
 export function createCascadeHostPlugin(ctx, config = {}) {
   const log = loggerOf(ctx);
+  const workspaceFor = (agent) => resolveWorkspace(agent, config, readService(ctx, 'workingDirectory'));
   const disposers = [];
   const contexts = new Map();
   const verifier = createTokenVerifier();
@@ -245,7 +265,7 @@ export function createCascadeHostPlugin(ctx, config = {}) {
 
   /** 工具里跑一局：默认取场景默认技能与队列，允许显式覆盖。 */
   async function runOne(input, agent, signal) {
-    const workspace = resolveWorkspace(agent, config);
+    const workspace = workspaceFor(agent);
     const entry = await ensurePool(contextFor(workspace));
     const scenarioId = String(input?.scenarioId ?? 'architecture');
     const scenario = getScenario(scenarioId);
@@ -326,7 +346,7 @@ export function createCascadeHostPlugin(ctx, config = {}) {
             generatedAt: new Date().toISOString(),
             replayPath: round.roundId + '/replay.jsonl',
           });
-          await contextFor(resolveWorkspace(agent, config)).store.writeReport(task.id, round.roundId, report);
+          await contextFor(workspaceFor(agent)).store.writeReport(task.id, round.roundId, report);
           return {
             kind: 'success',
             text: ['任务 ' + task.id, statusSummary(round), '', round.final?.body ?? ''].join('\n'),
@@ -338,10 +358,10 @@ export function createCascadeHostPlugin(ctx, config = {}) {
     });
 
     registerCommand({
-      name: 'cascade.list',
+      name: 'cascade-list',
       description: '列出当前工作区的级联推演任务',
       handler: async ({ agent }) => {
-        const entry = contextFor(resolveWorkspace(agent, config));
+        const entry = contextFor(workspaceFor(agent));
         const tasks = await entry.store.listTasks();
         if (tasks.length === 0) return { kind: 'success', text: '还没有任务（' + entry.store.root + '）' };
         return {
@@ -354,13 +374,13 @@ export function createCascadeHostPlugin(ctx, config = {}) {
     });
 
     registerCommand({
-      name: 'cascade.show',
+      name: 'cascade-show',
       description: '查看某个任务最近一条轨迹的报告',
       input: { hint: '<taskId>' },
       handler: async ({ agent, rawInput }) => {
         const taskId = String(rawInput ?? '').trim();
-        if (!taskId) return { kind: 'error', text: '用法：/cascade.show <taskId>' };
-        const entry = contextFor(resolveWorkspace(agent, config));
+        if (!taskId) return { kind: 'error', text: '用法：/cascade-show <taskId>' };
+        const entry = contextFor(workspaceFor(agent));
         const task = await entry.store.readTask(taskId);
         if (!task) return { kind: 'error', text: '找不到该任务：' + taskId };
         const roundId = task.latestRoundId;
@@ -426,7 +446,7 @@ export function createCascadeHostPlugin(ctx, config = {}) {
         },
         output: TEXT_OUTPUT,
         execute: async (input, context) => {
-          const entry = contextFor(resolveWorkspace(context?.agent ?? null, config));
+          const entry = contextFor(workspaceFor(context?.agent ?? null));
           const taskId = String(input?.taskId ?? '');
           const current = entry.runs.current(taskId);
           if (!current) return { text: '该任务当前没有在跑的流水线：' + taskId, value: { cancelled: false } };
@@ -444,7 +464,7 @@ export function createCascadeHostPlugin(ctx, config = {}) {
         parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
         output: TEXT_OUTPUT,
         execute: async (input, context) => {
-          const entry = contextFor(resolveWorkspace(context?.agent ?? null, config));
+          const entry = contextFor(workspaceFor(context?.agent ?? null));
           const tasks = await entry.store.listTasks();
           return {
             text: tasks.length === 0 ? '还没有任务' : tasks.map((task) => task.id + '  ' + task.status + '  ' + task.title).join('\n'),
@@ -463,7 +483,7 @@ export function createCascadeHostPlugin(ctx, config = {}) {
         },
         output: TEXT_OUTPUT,
         execute: async (input, context) => {
-          const entry = contextFor(resolveWorkspace(context?.agent ?? null, config));
+          const entry = contextFor(workspaceFor(context?.agent ?? null));
           const task = await entry.store.readTask(String(input?.taskId ?? ''));
           if (!task) return { text: '找不到该任务', value: null };
           const roundId = String(input?.roundId ?? task.latestRoundId ?? '');
@@ -492,7 +512,7 @@ export function createCascadeHostPlugin(ctx, config = {}) {
         },
         output: TEXT_OUTPUT,
         execute: async (input, context) => {
-          const entry = contextFor(resolveWorkspace(context?.agent ?? null, config));
+          const entry = contextFor(workspaceFor(context?.agent ?? null));
           const task = await entry.store.readTask(String(input?.taskId ?? ''));
           if (!task) return { text: '找不到该任务', value: null };
           const roundId = String(input?.roundId ?? task.latestRoundId ?? '');
@@ -512,7 +532,7 @@ export function createCascadeHostPlugin(ctx, config = {}) {
           type: 'object',
           additionalProperties: false,
           properties: {
-            caseIds: { type: 'array', items: { type: 'string' }, description: '用例 id，留空跑全部 16 个' },
+            caseIds: { type: 'array', items: { type: 'string' }, description: '用例 id，留空跑全部 ' + EVAL_CASES.length + ' 个' },
             groups: { type: 'array', items: { type: 'string', enum: ['A', 'B', 'C'] }, description: '组别，默认三组' },
             ablation: { type: 'boolean', description: '是否跑消融，默认 true' },
           },
@@ -520,7 +540,7 @@ export function createCascadeHostPlugin(ctx, config = {}) {
         },
         output: TEXT_OUTPUT,
         execute: async (input, context) => {
-          const workspace = resolveWorkspace(context?.agent ?? null, config);
+          const workspace = workspaceFor(context?.agent ?? null);
           // 评测也要用真实路由与已发现的池，否则队列名对不上宿主，直接落回离线模拟。
           const entry = await ensurePool(contextFor(workspace));
           const harness = createEvalHarness({
@@ -565,7 +585,7 @@ export function createCascadeHostPlugin(ctx, config = {}) {
     // duplicate prefix route，先挂上的那份才是有效的，直接认领。
     if (panelMounted) return true;
     if (!webServer || typeof webServer.register !== 'function') return false;
-    const entry = contextFor(resolveWorkspace(null, config));
+    const entry = contextFor(workspaceFor(null));
     const api = createCascadeHandler({
       store: entry.store,
       engine: entry.engine,
@@ -629,7 +649,7 @@ export function createCascadeHostPlugin(ctx, config = {}) {
   async function startStandalonePanel() {
     if (config.panel === false || panelMounted || panelUrl) return;
     try {
-      const entry = contextFor(resolveWorkspace(null, config));
+      const entry = contextFor(workspaceFor(null));
       const handler = createCascadeHandler({
         store: entry.store,
         engine: entry.engine,
@@ -737,6 +757,6 @@ export function createCascadeHostPlugin(ctx, config = {}) {
     },
     statuses: { NODE_STATUS, TASK_STATUS },
     mountPath: MOUNT_PATH,
-    storageRoot: join(resolveWorkspace(null, config), config.storageRoot || '.cascade'),
+    storageRoot: resolve(workspaceFor(null), config.storageRoot || '.cascade'),
   };
 }
