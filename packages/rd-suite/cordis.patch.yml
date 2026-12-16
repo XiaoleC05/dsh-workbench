@@ -1,6 +1,6 @@
-# dsh-rd-suite — 一个 bundle 的完整 loader 行。
+# dsh-rd-suite — 研发模式的完整 loader 行。
 #
-# 五行：1 个研发模式预设行 + 1 个根行 + 1 行 context7 MCP + 2 行可选 MCP（默认禁用）。
+# 两行：1 个研发模式预设行 + 1 个根行。MCP 配置已拆到独立 bundle dsh-mcp-config。
 # 研发只有一个模式：侦察与验收是流程内的子代理角色（复用同一个 rd 预设），不占预设位。
 # 根行沿用旧 id github-issue-first-workflow、name dsh-rd-suite，兼容既有 profile 的 name 断言；
 # 它只提供只读状态路由与合并后的浏览器模块。GitHub 交付流程已拆到独立插件
@@ -306,65 +306,6 @@
       config:
         githubIssueFirstWorkflow: false
 
-# ---- @local/context7-mcp ----
-# context7 文档检索 MCP — 配置型 bundle（config-only，无宿主/客户端入口文件）。
-#
-# 插入一行 @deepseek-ai/dsh-mcp-client，以 stdio 方式通过 npx 启动 context7 MCP
-# 服务器；服务器工具以 mcp__context7__<tool> 的形式出现在模型工具列表中。
-#
-# 版本号在试用当天查询并写死（不用 @latest）：
-#   npm view @upstash/context7-mcp version  ->  4.7.3
-#
-# failOnStartupError: true 让首次连接或工具同步失败时直接报错，而不是静默地
-# 不带工具继续运行——试用阶段便于发现问题。停用：set_bundle target=@local/context7-mcp
-# enabled=false；彻底移除：remove_bundle。
-- insert:
-    - id: context7-mcp
-      name: '@deepseek-ai/dsh-mcp-client'
-      config:
-        serverName: context7
-        transport: stdio
-        command: cmd
-        args:
-          - '/c'
-          - 'npx'
-          - '-y'
-          - '@upstash/context7-mcp@4.7.3'
-        failOnStartupError: true
-
-# ---- 可选 MCP：默认禁用，按需启用 ----
-# 启用方式：删掉对应行的 disabled: true，重载 bundle（plugin_manager set_bundle 关再开），
-# 新建会话后工具以 mcp__<serverName>__<tool> 出现。版本号写死，不用 @latest。
-# playwright：真实浏览器（约 20+ 工具，常驻成本高）。只在需要网站视觉验证时启用；
-# 启用后 rd-web 的截图检查才有工具可用。
-- insert:
-    - id: playwright-mcp
-      name: '@deepseek-ai/dsh-mcp-client'
-      disabled: true
-      config:
-        serverName: playwright
-        transport: stdio
-        command: cmd
-        args:
-          - '/c'
-          - 'npx'
-          - '-y'
-          - '@playwright/mcp@0.0.87'
-        failOnStartupError: true
-# codebase-memory：大型仓库的代码图谱检索（14 工具）。仓库大到 grep 不够用时再启用。
-- insert:
-    - id: codebase-memory-mcp
-      name: '@deepseek-ai/dsh-mcp-client'
-      disabled: true
-      config:
-        serverName: codebase-memory
-        transport: stdio
-        command: cmd
-        args:
-          - '/c'
-          - 'npx'
-          - '-y'
-          - 'codebase-memory-mcp@0.13.0'
-        failOnStartupError: true
-
+# MCP 配置已拆到独立配置型 bundle dsh-mcp-config（row id 不变：context7-mcp、playwright-mcp、
+# codebase-memory-mcp）；本 bundle 不再插入任何 MCP 行，需要 MCP 工具时另装并启用 dsh-mcp-config。
 # GitHub 交付流程由独立插件 dsh-github-workflow 提供（它有自己的 bundle patch），本 bundle 不插入它的行。

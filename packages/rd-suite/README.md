@@ -1,6 +1,6 @@
 # dsh-rd-suite
 
-DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和领域技能固化成一条流程，改完说得清对不对。GitHub 交付由独立插件 `dsh-github-workflow` 提供，本套件保留交付规范。
+DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和领域技能固化成一条流程，改完说得清对不对。GitHub 交付由独立插件 `dsh-github-workflow` 提供，MCP 配置由独立 bundle `dsh-mcp-config` 提供；本套件保留交付规范与 MCP 技能。
 
 [![checks](https://github.com/XiaoleC05/dsh-rd-suite/actions/workflows/checks.yml/badge.svg)](https://github.com/XiaoleC05/dsh-rd-suite/actions/workflows/checks.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -12,7 +12,7 @@ DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和
 - **GitHub 交付规范**：`preset-rd` 保留 G0–G7 规范（预检 → 建单 → 分支 → 提交 → PR → 合并 → 关单 → 发版）；`github_workflow` 工具与提示词由独立插件 `dsh-github-workflow` 提供，需要时另装并启用。
 - **8 个按需技能**：规格与方案（含 worktree 隔离）、编码规范、测试与调试、Web（含 Vercel React 性能规则与设计品味）、数据、AI/Agent、生态评估、安装自检。
 - **研发工作台面板**：只读观测——状态横幅、状态 KPI、数据新鲜度、工具耗时、折叠明细、Ctrl+K 跳转；单卡失败只降级该卡。
-- **文档检索**：context7 MCP 查库的最新官方文档；playwright / codebase-memory MCP 已布线，按需启用。
+- **MCP 技能**：`rd-ecosystem` 保留 MCP 的发现、评估与接入指引；context7、playwright、codebase-memory 三行配置由独立配置 bundle `dsh-mcp-config` 提供（context7 默认启用，另两条默认禁用）。
 
 ## 安装
 
@@ -20,6 +20,7 @@ DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和
 
 - DeepSeek Harness Desktop ≥ 0.2.3-alpha.1（Windows x64 为主）。
 - 使用 GitHub 交付时需另装 `dsh-github-workflow`，并联网、登录 `gh` CLI。GitHub 仓库预检失败时，先按提示恢复访问。
+- 需要 MCP 工具时另装并启用 `dsh-mcp-config`（context7 默认启用，playwright / codebase-memory 默认禁用）；本套件不随包提供 MCP 行。
 - 开发者另需 Node.js ≥ 22 与 pnpm。
 
 ### 安装与运行
@@ -46,6 +47,8 @@ plugin_manager install_bundle target="link:D:\path\dsh-rd-suite"
 
 `dsh-rd-suite` 不再内置 `github_workflow`：需要 GitHub 交付时另装 `dsh-github-workflow`（row id `github-workflow`，包名 `dsh-github-workflow`）。旧 profile 的 `github-issue-first-workflow` 行仍对应本套件。
 
+本套件也不再内置 MCP 配置：context7、playwright、codebase-memory 三行改由独立配置 bundle `dsh-mcp-config` 提供，行 id 保持 `context7-mcp`、`playwright-mcp`、`codebase-memory-mcp`，已有 profile 的按行 id 覆盖继续命中。
+
 ## 使用场景
 
 **日常小改**：说清要改什么。L0/L1 不写规格卡，直接改、直接验，一行「验证：命令 → 结果」。
@@ -69,14 +72,15 @@ plugin_manager install_bundle target="link:D:\path\dsh-rd-suite"
 
 | 能力 | 启用方式 | 什么时候启用 |
 |---|---|---|
-| playwright MCP（真实浏览器） | 删掉 `cordis.patch.yml` 里 `playwright-mcp` 行的 `disabled: true`，重载 bundle | 需要网站视觉验证时（rd-web 的截图检查） |
-| codebase-memory MCP（代码图谱） | 同上，改 `codebase-memory-mcp` 行 | 仓库大到 grep 不够用时 |
+| playwright MCP（真实浏览器） | 安装 `dsh-mcp-config`，删掉其 `cordis.patch.yml` 里 `playwright-mcp` 行的 `disabled: true`，重载 bundle | 需要网站视觉验证时（rd-web 的截图检查） |
+| codebase-memory MCP（代码图谱） | 同上，改 `dsh-mcp-config` 的 `codebase-memory-mcp` 行 | 仓库大到 grep 不够用时 |
 | worktree 隔离工具（官方实验） | `plugin_manager set_bundle target=@deepseek-ai/dsh-experimental-tool-worktree enabled=true` | L3 高风险多文件改动 |
 | 持久终端（官方实验） | `plugin_manager set_bundle target=@deepseek-ai/dsh-experimental-terminal-bundle enabled=true` | 需要 REPL、调试器、交互式输入 |
 | 历史会话搜索（官方实验） | `plugin_manager set_bundle target=@deepseek-ai/dsh-experimental-session-search enabled=true` | 需要跨会话检索（约 940 token/请求） |
 | crisp-quality-gate（用户自研） | `plugin_manager set_bundle target=@local/crisp-quality-gate enabled=true` | 需要最终回答质量门禁（每次回答约 1.8k token 评审） |
 
 实验插件随 Desktop 安装但默认关闭；宿主版本没有对应 bundle 时先用 `plugin_manager` 的 list_bundles 确认。
+MCP 三项由独立 `dsh-mcp-config` 提供（`context7-mcp` 默认启用，另外两条在安装后仍默认禁用）；未安装或未启用时不影响本套件。
 PTC 执行器待宿主提供 `@deepseek-ai/dsh-tool-executor-ptc` 包；提供后删掉 `tool-executor-ptc` 行的 `disabled: true` 即启用。
 
 ## 依赖与联网
@@ -87,7 +91,8 @@ PTC 执行器待宿主提供 `@deepseek-ai/dsh-tool-executor-ptc` 包；提供�
 |---|---|---|---|
 | 面板、技能、状态路由 | 不要 | 不要 | 纯本地文件与浏览器模块 |
 | GitHub 流程（独立插件） | 要 | 要 `gh` CLI 与 `dsh-github-workflow` | 未安装时只影响 GitHub 交付；安装后无网络或未登录则 precheck 会失败 |
-| context7 文档检索 | 要 | MCP 连接 | 未连时不影响其它能力 |
+| context7 文档检索（独立 dsh-mcp-config） | 要 | 要 `dsh-mcp-config` 与 `npx` | 未安装、未启用或未连时不影响其它能力 |
+| playwright / codebase-memory MCP（独立 dsh-mcp-config，默认禁用） | 要 | 要 `dsh-mcp-config`、`npx` 与对应服务器 | 只在启用对应行后出现工具 |
 
 引入新依赖的门槛写在 [docs/REFERENCES.md](docs/REFERENCES.md)：说清装什么、解决什么、缺失时降级成什么。
 
@@ -96,7 +101,7 @@ PTC 执行器待宿主提供 `@deepseek-ai/dsh-tool-executor-ptc` 包；提供�
 | 目录 / 文件 | 作用 |
 |---|---|
 | `index.js` | 融合插件：只读状态路由与浏览器模块的 Host 半 |
-| `cordis.patch.yml` | 预设、根行与 MCP 行的完整声明 |
+| `cordis.patch.yml` | 预设与根行的完整声明（MCP 行见独立 `dsh-mcp-config`） |
 | `client.js` | 合并后的浏览器模块（`node scripts/build-client.mjs` 生成，勿手改） |
 | `code-pipeline/lib` | 只读状态读取、宿主鉴权与工作区根策略 |
 | `lib/` | 共享底座：错误码表、体积上限、重试判定、工具耗时统计 |
@@ -108,7 +113,7 @@ PTC 执行器待宿主提供 `@deepseek-ai/dsh-tool-executor-ptc` 包；提供�
 | `README.md` | 本文件 |
 | `LICENSE` | MIT 许可证 |
 | `docs/INDEX.md` | 文档索引 |
-| `docs/REGISTRY.md` | 能力登记簿：工具 / 技能 / 路由 / MCP |
+| `docs/REGISTRY.md` | 能力登记簿：工具 / 技能 / 路由（MCP 见独立 `dsh-mcp-config`） |
 | `docs/REFERENCES.md` | 参考项目与致谢 |
 | `docs/OVERFLOW.md` | 体积上限与超限行为 |
 | `docs/SKILL-VERSIONS.md` | 技能版本表（脚本生成） |
@@ -161,7 +166,7 @@ PTC 执行器待宿主提供 `@deepseek-ai/dsh-tool-executor-ptc` 包；提供�
 
 - **PTC 程序化工具调用**：设计已就位，等宿主提供执行器包后启用（见「可选能力」）。
 - **宿主新能力**：LSP（跳转定义 / 查引用）、browser-use、hooks、llm-replay 随宿主版本落地后按需接入。
-- **已落地**：Vercel React 性能规则、完成前验证门、设计品味蒸馏进技能参考；playwright / codebase-memory MCP 布线。
+- **已落地**：Vercel React 性能规则、完成前验证门、设计品味蒸馏进技能参考；MCP 配置拆分到独立 bundle `dsh-mcp-config`。
 
 ## 故障排查
 
@@ -169,13 +174,14 @@ PTC 执行器待宿主提供 `@deepseek-ai/dsh-tool-executor-ptc` 包；提供�
 |---|---|
 | 侧栏没有图标 | 宿主日志里有没有 `dsh-rd-suite: failed to import`；依赖装没装 |
 | 工具列表里没有 `github_workflow` | 是否安装并启用了独立插件 `dsh-github-workflow`；预设是否选中研发模式 |
+| 工具列表里没有 `mcp__context7__*` 等 MCP 工具 | 是否另装并启用 `dsh-mcp-config`；对应行是否被禁用；是否新建了会话 |
 | 面板显示「不可达」 | bundle 是否启用；从侧栏图标打开而不是直接访问接口 |
 | `git push` 报连不上代理 | 关掉代理软件后清 `http.https://github.com.proxy`，或启动代理 |
 
 ## 注意
 
 - 一个 bundle 只有一个浏览器模块（模块 id = 包名）；改完界面必须 `node scripts/build-client.mjs` 并刷新页面。
-- 预设行与 MCP 行是 DSH 机制要求的独立行，不能并入融合主体。
+- 预设行是 DSH 机制要求的独立行，不能并入融合主体；MCP 行在独立 `dsh-mcp-config` 中，不写进本包。
 - `client-sources/cards.js`、`VENDORED` 常量与 `@local/dsh-rd-mode-cards` 是历史命名，改名要同时改 `scripts/vendor-cards.mjs` 并重新生成。
 - 面板只读：不写文件、不做配置变更；写操作发生在会话与已安装的 GitHub 交付插件里。
 

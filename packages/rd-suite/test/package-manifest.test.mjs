@@ -68,6 +68,26 @@ test('安装包不再包含拆出的 GitHub 插件、测试与废弃入口', () 
   }
 })
 
+test('MCP 行已整体迁到独立 bundle，本包不再包含这些行或依赖', () => {
+  const patch = readFileSync(join(root, 'cordis.patch.yml'), 'utf8')
+  const code = patch
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('#'))
+    .join('\n')
+  for (const id of ['context7-mcp', 'playwright-mcp', 'codebase-memory-mcp']) {
+    assert.equal(code.includes('id: ' + id), false, id + ' 行已迁到 dsh-mcp-config')
+  }
+  assert.equal(code.includes('@deepseek-ai/dsh-mcp-client'), false, '本包不再插入 MCP 客户端行')
+  const dependencies = {
+    ...pkg.dependencies,
+    ...pkg.devDependencies,
+    ...pkg.peerDependencies,
+    ...pkg.optionalDependencies,
+  }
+  assert.equal(Object.keys(dependencies).some((name) => name.includes('mcp')), false, '本包不依赖 MCP')
+  assert.equal(JSON.stringify(pkg).includes('dsh-mcp-config'), false, '清单不引用独立 MCP 配置包')
+})
+
 test('每个脚本都被测试或文档引用，不留孤儿', () => {
   const corpus = [
     ...readdirSync(join(root, 'test')).map((name) =>

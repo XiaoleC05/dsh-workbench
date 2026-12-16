@@ -24,7 +24,7 @@ test('文档里不再把「零依赖 / 完全离线」写成约束', () => {
 test('README 写清依赖与联网分档', () => {
   const readme = readFileSync(join(root, 'README.md'), 'utf8')
   assert.match(readme, /## 依赖与联网/u)
-  for (const row of ['GitHub 流程', 'context7']) {
+  for (const row of ['GitHub 流程', 'context7', 'dsh-mcp-config']) {
     assert.ok(readme.includes(row), `分档表缺少「${row}」`)
   }
   assert.match(readme, /不承诺零依赖或完全离线/u, '要明确写出这条定位已取消')
