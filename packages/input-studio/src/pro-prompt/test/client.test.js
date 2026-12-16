@@ -413,7 +413,7 @@ test('a preset prompt is sent on an empty draft and never sends a live draft', a
   assert.equal(browser.STRINGS.quickSuggestions, '快捷追问');
 });
 
-test('quick suggestions stay under the latest closed turn through ordinary drafts and hide once sending starts', async () => {
+test('quick suggestions stay under the latest closed turn through drafts and phase changes', async () => {
   const prompts = [
     { label: '给个例子', text: '给一个具体例子，说明它怎么用。' },
     { label: '拷问我', text: '用 grill-me 拷问这个方案。' },
@@ -453,8 +453,9 @@ test('quick suggestions stay under the latest closed turn through ordinary draft
     assert.deepEqual(labels(render({ input: { draft: '继续写' } })), ['给个例子', '拷问我'], 'an ordinary draft keeps suggestions');
     assert.deepEqual(labels(render({ input: { draft: '继续写', draftRev: 9, occurrences: [] } })), ['给个例子', '拷问我'], 'editor updates keep suggestions');
     assert.deepEqual(labels(render({ input: { attachmentIds: ['a1'] } })), ['给个例子', '拷问我'], 'attachments keep suggestions');
-    assert.equal(labels(render({ input: { phase: 'sending' } })).length, 0, 'sending collapses suggestions');
-    assert.equal(labels(render({ input: { phase: 'submitting' } })).length, 0, 'a claimed submission collapses suggestions');
+    assert.deepEqual(labels(render({ input: { draft: '继续写', phase: 'claimed' } })), ['给个例子', '拷问我'], 'a claimed input keeps suggestions');
+    assert.deepEqual(labels(render({ input: { draft: '继续写', phase: 'submitting' } })), ['给个例子', '拷问我'], 'submitting keeps suggestions until the next turn opens');
+    assert.deepEqual(labels(render({ input: { draft: '继续写', phase: 'sending' } })), ['给个例子', '拷问我'], 'sending keeps suggestions until the next turn opens');
     assert.equal(labels(render({ useConversation: selector => selector({ views: { get: () => undefined } }) })).length, 0, 'without a chat timeline there is no latest-turn anchor');
 
     globalThis.window.__INPUT_STUDIO_FEATURES__ = {
@@ -518,7 +519,7 @@ test('clicking a quick suggestion with a draft only inserts at the cursor and ke
   }
 });
 
-test('clicking a quick suggestion fills and submits the empty composer, then collapses once sending starts', async () => {
+test('clicking a quick suggestion fills and submits the empty composer, then collapses once the next turn opens', async () => {
   const prompts = [{ label: '先说结论', text: '先给结论，再给理由，控制在五行以内。' }];
   globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: prompts }) });
   const studio = browser.createStudio();
@@ -550,10 +551,10 @@ test('clicking a quick suggestion fills and submits the empty composer, then col
   assert.ok(chip);
   chip.props.onClick();
   assert.deepEqual(replaced, ['先给结论，再给理由，控制在五行以内。']);
-  assert.deepEqual(labels(render({ draft: '先给结论，再给理由，控制在五行以内。', phase: 'plain', attachmentIds: [] }, closed)), ['先说结论'], 'the written draft keeps the chips until submit starts');
+  assert.deepEqual(labels(render({ draft: '先给结论，再给理由，控制在五行以内。', phase: 'plain', attachmentIds: [] }, closed)), ['先说结论'], 'the written draft keeps the chips after submit');
   await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(submitted.length, 1);
-  assert.equal(labels(render({ draft: '先给结论，再给理由，控制在五行以内。', phase: 'sending', attachmentIds: [] }, closed)).length, 0, 'sending collapses the chips');
+  assert.deepEqual(labels(render({ draft: '先给结论，再给理由，控制在五行以内。', phase: 'sending', attachmentIds: [] }, closed)), ['先说结论'], 'the chips wait for the next turn instead of vanishing on phase change');
   assert.equal(labels(render({ draft: '', phase: 'plain', attachmentIds: [] }, { turn: 2, status: 'open' })).length, 0, 'the new open turn replaces the closed tail');
   assert.deepEqual(labels(render({ draft: '', phase: 'plain', attachmentIds: [] }, { turn: 2, status: 'closed' })), ['先说结论'], 'the chips return under the next completed answer');
 });
@@ -704,6 +705,43 @@ test('quick prompts are scoped to the loaded session and never reuse another ses
   releaseA(jsonResponse({ ok: true, data: localStatus({ quickPrompts: promptsA }) }));
   await loadingA;
   assert.deepEqual(render('sess-a'), ['会话 A']);
+});
+
+test('quick prompts survive an unrelated background status load and later replace cleanly', async () => {
+  const first = [{ label: '给个例子', text: '给一个具体例子，说明它怎么用。' }];
+  const next = [{ label: '先说结论', text: '先给结论，再给理由。' }];
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: first }) });
+  const studio = browser.createStudio();
+  await studio.ensureLoaded('sess-keep');
+  const labels = () => {
+    hooks.index = 0;
+    const tree = ReactStub.createElement(browser.QuickSuggestions, {
+      studio,
+      t: key => browser.STRINGS[key] || key,
+      sessionId: 'sess-keep',
+      inputActions: { setDraft() {}, submit() {} },
+      turn: { turn: 1, status: 'closed' },
+      useInput: selector => selector({ draft: '正在输入', phase: 'plain', attachmentIds: [] }),
+      useConversation: selector => selector({ views: { get: () => ({ timeline: { turnOrder: [1] } }) } }),
+    });
+    const nodes = [];
+    walk(tree, node => nodes.push(node));
+    return nodes
+      .filter(node => node.type === 'button' && typeof node.props.className === 'string' && node.props.className.includes('pp-suggestion'))
+      .map(node => node.children.filter(child => child !== null && child !== undefined).join(''));
+  };
+  resetHooks();
+  assert.deepEqual(labels(), ['给个例子']);
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: [] }) });
+  await studio.refresh();
+  assert.equal(studio.getSnapshot().quickPromptsFor, '', 'the background refresh belongs to no session');
+  assert.deepEqual(labels(), ['给个例子'], 'the mounted session keeps its cached prompts while typing');
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: next }) });
+  await studio.refresh('sess-keep');
+  assert.deepEqual(labels(), ['先说结论'], 'a session refresh still replaces the list');
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: [] }) });
+  await studio.refresh('sess-keep');
+  assert.deepEqual(labels(), [], 'a valid empty list still clears the chips');
 });
 
 test('composer actions render only optimize and voice on the right, and keep disabled controls readable', async () => {
