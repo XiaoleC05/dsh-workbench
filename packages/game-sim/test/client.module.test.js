@@ -73,7 +73,7 @@ test('图标渲染成 svg，且 label 是可调用函数返回中文名', async 
   assert.equal(icon.type, 'svg');
   assert.ok(icon.props.width > 0 && icon.props.height > 0);
   assert.equal(typeof list.options.label, 'function');
-  assert.match(list.options.label(), /协同推演/);
+  assert.equal(list.options.label(), '多模型协作');
 });
 
 test('slots 缺失时不抛错（宿主没装 slots 服务也不能崩）', async () => {

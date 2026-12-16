@@ -2,6 +2,12 @@
 
 遵循 [Conventional Commits](https://www.conventionalcommits.org/) 与 [SemVer](https://semver.org/lang/zh-CN/)。`feat` → minor，`fix` → patch，`!` 或 `BREAKING CHANGE` → major。
 
+## 未发布
+
+- **多模型协作中心**：主导航升级为同题对比、智能分工、接力复核、协同推演、模型评测、历史六个入口。前三个入口直接经 `ctx.connection.rpc.call('/harness-settings', ...)` 调用 Harness owner RPC（overview / load / collaborate），模型合并 `load` 与 `ctx.remote.models.catalog()`，原生引擎模型只取 catalog；目标会话只来自 `overview.tasks`，校验 2–4 个模型与 prompt，取消时 abort signal，错误码映射中文。后三个入口通过 iframe hash（`#/setup`、`#/eval`、`#/history`）复用原 Cascade 面板；Cascade 后端、存储、历史与内部详情路由不变。（#9）
+- 品牌显示改为「多模型协作」；保留包名、bundle id 与 `panelId: cascade` 兼容；standalone 显示侧栏自入口、Workbench 激活时隐藏的原行为不变。
+- 可选提供 `collaborationNavigation.open(view)` 与 `dshWorkbenchSummaries` 摘要。
+
 ## 0.10.0 — 2026-12-16
 
 适配 DSH `0.3.0-rc.3` 的插件契约。仍在使用 DSH 0.2.x 的请留在 0.9.1。

@@ -104,3 +104,18 @@ test('docs: 产物路径与 roundId 格式与 store 实际行为一致', async (
   }
   assert.doesNotMatch(cascade, /形如 `r1`、`r2`/);
 });
+test('docs: README 写明六个协作入口、iframe hash 与可选服务', async () => {
+  const readme = await read('README.md');
+  for (const label of ['同题对比', '智能分工', '接力复核', '协同推演', '模型评测', '历史']) {
+    assert.ok(readme.includes(label), 'README 缺少协作入口：' + label);
+  }
+  for (const hash of ['#/setup', '#/eval', '#/history']) {
+    assert.ok(readme.includes(hash), 'README 缺少 iframe 定位：' + hash);
+  }
+  assert.match(readme, /overview\.tasks/);
+  assert.match(readme, /collaborationNavigation/);
+  assert.match(readme, /dshWorkbenchSummaries/);
+  const cascade = await read('docs/CASCADE.md');
+  assert.match(cascade, /多模型协作/);
+  assert.match(cascade, /#\/setup/);
+});

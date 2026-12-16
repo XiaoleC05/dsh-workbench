@@ -164,7 +164,7 @@ export const zh = {
   'console.advanced.noTasksOption': '暂无可选的引擎任务',
   'console.advanced.unsupported': '当前宿主未提供运维操作接口。',
   'console.advanced.noEngines': '还没有可选的引擎。',
-  'console.advanced.needSession': '选择目标会话后，才可使用实测模型、多模型协作和带历史切换。',
+  'console.advanced.needSession': '选择目标会话后，才可使用实测模型和带历史切换；多模型协作已移至「多模型协作」面板。',
 } satisfies Record<string, string>
 
 /** Engine copy keys. */
@@ -335,7 +335,7 @@ export const en = {
   'console.advanced.noTasksOption': 'No engine tasks available',
   'console.advanced.unsupported': 'This host does not expose operations for the console.',
   'console.advanced.noEngines': 'No engines available.',
-  'console.advanced.needSession': 'Select a target session to probe a model, run multi-model collaboration or fork history.',
+  'console.advanced.needSession': 'Select a target session to probe a model or fork history. Multi-model collaboration now lives in the Multi-model collaboration panel.',
 } satisfies Record<HarnessKey, string>
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {

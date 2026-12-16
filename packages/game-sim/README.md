@@ -36,7 +36,7 @@ node bin/cascade.js panel        # http://127.0.0.1:57510/panel/
 验证安装：
 
 ```bash
-npm test                         # 193 项单元/集成测试
+npm test                         # 207 项单元/集成/视图级测试
 npm run accept:cascade           # 20 项离线验收，不联网
 ```
 
@@ -61,7 +61,32 @@ dsh plugin add ./local-dsh-game-sim-0.10.0.tgz
 | `/cascade <一句话>` | 命令 | 起一局，回轨迹与终稿 |
 | `/cascade.list`、`/cascade.show <taskId>` | 命令 | 列任务、读报告 |
 | `cascade_run` / `cascade_list` / `cascade_report` / `cascade_ask` / `cascade_eval` / `cascade_cancel` | 工具 | 模型自己调，参数 schema 闭合 |
-| 侧边栏「协同推演」 | 浏览器页签 | 内嵌 `/cascade/panel/`，八个视图 |
+| 侧边栏「多模型协作」 | 浏览器页签 | 六个入口；协作走 Harness RPC，协同推演/模型评测/历史内嵌 `/cascade/panel/` |
+
+## 多模型协作
+
+侧边栏「多模型协作」（`panelId` 仍为 `cascade`）有六个入口：
+
+| 入口 | 实现 | 行为 |
+|---|---|---|
+| 同题对比 | client.js React + Harness RPC | 同一个问题发给每个选中模型，各自独立作答，按勾选顺序返回结果 |
+| 智能分工 | 同上 | 每行一个任务（最多 16 行），按 `[代码]`/`[文档]`/`[审查]`/`[通用]` 或关键词判定类型；优先分给声明该类型（`prefer`）的模型，其次未限定类型的模型，再按（已分任务数 + 1）× 近期平均耗时均衡分配；不会自主规划或拆解任务 |
+| 接力复核 | 同上 | 按勾选顺序串行；后一个模型看到原始任务与上一棒结果，并被要求复核修订；某棒未完成即停止 |
+| 协同推演 | iframe | 内嵌 `/cascade/panel/`，初始 hash `#/setup` |
+| 模型评测 | iframe | 内嵌 `/cascade/panel/`，初始 hash `#/eval` |
+| 历史 | iframe | 内嵌 `/cascade/panel/`，初始 hash `#/history` |
+
+前三个入口只经 `ctx.connection.rpc.call('/harness-settings', method, data, signal)` 调 Harness owner RPC：
+
+- `overview.tasks` 是目标会话的唯一来源，不会隐式使用当前聊天。
+- 模型由 `load` 的 engines 与 `ctx.remote.models.catalog()` 的 groups 按 `provider/model` 去重合并；原生引擎模型只取 catalog，外部引擎合并两边。
+- 提交前校验 2–4 个不重复模型、非空 prompt（≤12000 字）与分工 ≤16 行；`routes` 保持勾选顺序，只有分工附带 `prefer`。
+- 运行中可取消，取消时 abort 传给 RPC 的 signal；错误码映射中文；提交期间禁用重复提交；切换页签或离开页面会 abort。
+- 插件客户端只声明 `inject: ['slots']`，缺少 connection 时协作页显示未连接提示，Cascade iframe 仍可用；manifest 的 `dsh.client.inject` 同步加载 connection 与 API remotes 客户端包。
+
+iframe 入口用 hash 定位控制台内部视图，面板原有八个视图、只读/共享与内部详情路由都保留，进入后仍可在 iframe 里切换。Workbench 激活时（`__DSH_WORKBENCH_ACTIVE__`）隐藏侧栏自入口，standalone 安装保留原入口。
+
+可选协作服务：`ctx.provide('collaborationNavigation', { open(view) })` 接受 `compare`、`assign`、`relay`、`setup`、`eval`、`history`，必要时先 `layout.selectPanel('cascade')`；宿主提供 `dshWorkbenchSummaries` 时注册 `collaboration` 摘要（扁平字段：`headline`、`view`、`totalRuns`、`busyRuns`、`lastStatus`、`updatedAt`）。
 
 ## 能做什么
 
@@ -109,7 +134,7 @@ Key 只从配置或环境变量读，不进轨迹、不进报告。队列里写 
 
 ## 控制面板
 
-八个视图：新建任务、历史、运行看板、轨迹详情、差异对比、指标、回放、评测。零构建原生 JS + 手写 SVG，不引打包链。
+八个视图：新建任务、历史、运行看板、轨迹详情、差异对比、指标、回放、评测。零构建原生 JS + 手写 SVG，不引打包链。从多模型协作中心进入时初始 hash 为 `#/setup`、`#/eval` 或 `#/history`；其余视图在面板内切换。
 
 - 首屏先给健康度汇总，明细下沉；搜索防抖，筛选与搜索词刷新后保留
 - 运行看板实时推送节点事件与模型逐字增量，可中止（二次确认）
@@ -122,7 +147,7 @@ Key 只从配置或环境变量读，不进轨迹、不进报告。队列里写 
 
 ```
 index.js               插件入口，转交 src/cascade/host.js
-client.js              浏览器壳：侧边栏页签 + 动态取面板地址
+client.js              多模型协作中心：六个入口、Harness RPC 表单与 Cascade iframe 宿主
 bin/cascade.js         独立 CLI：run / list / show / eval / panel
 src/cascade/
   shared/              常量、类型、提示标记、模型标识
