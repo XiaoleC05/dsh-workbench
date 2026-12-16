@@ -32,7 +32,7 @@ function harness(options = {}) {
       if (name === 'configEditor' && options.editor !== false) {
         return {
           async edit(entry, change) {
-            edits.push({ entry, next: change({ enabled: true, proPrompt: { maxSeconds: 30, apiKey: 'sk-legacy-secret-123456', asrModel: 'FunAudioLLM/SenseVoiceSmall' } }) });
+            edits.push({ entry, next: change({ enabled: true, proPrompt: { maxSeconds: 30, apiKey: 'sk-legacy-secret-123456', asrModel: 'FunAudioLLM/SenseVoiceSmall', polishModel: 'deepseek-ai/DeepSeek-V4.1-Flash' } }) });
           },
         };
       }
@@ -113,7 +113,7 @@ test('saving mode or voice settings removes retired online fields and any legacy
     const savedMode = h.edits[0].next.proPrompt;
     assert.equal(savedMode.defaultMode, 'structure');
     assert.equal(savedMode.maxSeconds, 30, 'unrelated settings survive');
-    for (const retired of ['apiKey', 'asrModel']) assert.equal(retired in savedMode, false, retired + ' is stripped');
+    for (const retired of ['apiKey', 'asrModel', 'polishModel']) assert.equal(retired in savedMode, false, retired + ' is stripped');
     assert.equal(JSON.stringify(h.edits).includes('sk-legacy-secret'), false);
 
     const settings = await h.call('POST', '/pro-prompt/voice-settings', { maxSeconds: 45, language: 'auto', polish: false });
@@ -123,6 +123,7 @@ test('saving mode or voice settings removes retired online fields and any legacy
     assert.equal(h.edits[1].next.proPrompt.language, 'auto');
     assert.equal(h.edits[1].next.proPrompt.polish, false);
     assert.equal('apiKey' in h.edits[1].next.proPrompt, false);
+    assert.equal('polishModel' in h.edits[1].next.proPrompt, false);
 
     const bad = await h.call('POST', '/pro-prompt/voice-settings', { asrModel: 'other-model' });
     assert.equal(bad.statusCode, 400);

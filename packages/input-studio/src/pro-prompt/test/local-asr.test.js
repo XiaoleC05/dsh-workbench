@@ -54,12 +54,14 @@ test('managed preparation downloads fixed-origin files, verifies hashes and cach
   const empty = await client.status();
   assert.equal(empty.ready, false);
   assert.equal(empty.state, 'missing');
+  assert.equal(empty.runtimeReady, true);
   assert.equal(empty.provider, 'local');
   assert.equal(empty.offlineRecognition, true);
   assert.equal(fetchImpl.calls.length, 0, 'status never downloads');
 
   const ready = await client.prepare();
   assert.equal(ready.ready, true);
+  assert.equal(ready.runtimeReady, true);
   assert.equal(ready.state, 'ready');
   assert.equal(ready.modelLabel, 'SenseVoiceSmall int8');
   assert.deepEqual(await readFile(join(dir, 'sensevoice-small-int8', 'model.bin')), FILE_A);
@@ -249,4 +251,37 @@ test('default model cache stays at storages/assist-suite/local-asr and is reused
   const again = await cached.prepare();
   assert.equal(again.ready, true, 'an already-verified legacy cache is never re-downloaded');
   await cached.dispose();
+}));
+
+test('status never reports ready without the ASR runtime and prepare/transcribe refuse before spawning', async () => withDir(async (dir) => {
+  const seeded = join(dir, 'sensevoice-small-int8');
+  await mkdir(seeded, { recursive: true });
+  await writeFile(join(seeded, 'model.bin'), FILE_A);
+  await writeFile(join(seeded, 'tokens.txt'), FILE_B);
+  let spawns = 0;
+  const missing = () => { throw Object.assign(new Error("Cannot find module 'sherpa-onnx-node'"), { code: 'MODULE_NOT_FOUND' }); };
+  const client = new LocalAsrClient({
+    config: localConfig(dir),
+    manifest,
+    spawnImpl: () => { spawns += 1; throw new Error('worker must not start'); },
+    resolveDependency: missing,
+  });
+  assert.equal(typeof client.runtimeCheck, 'function');
+  const check = client.runtimeCheck();
+  assert.equal(check.ok, false);
+  assert.match(check.error, /sherpa-onnx-node/);
+  assert.match(check.error, /pnpm install/);
+  assert.equal(check.error.includes(dir), false, 'the runtime error stays path-free');
+
+  const status = await client.status();
+  assert.equal(status.ready, false, 'valid model files alone must not report ready');
+  assert.equal(status.state, 'error');
+  assert.equal(status.runtimeReady, false);
+  assert.match(status.error, /sherpa-onnx-node/);
+  assert.equal(spawns, 0, 'status must not start the worker');
+
+  await assert.rejects(() => client.prepare(), error => error.code === 'ASR_RUNTIME_UNAVAILABLE' && error.status === 503 && /sherpa-onnx-node/.test(error.message));
+  await assert.rejects(() => client.transcribe(Buffer.alloc(64), 'zh'), error => error.code === 'ASR_RUNTIME_UNAVAILABLE');
+  assert.equal(spawns, 0, 'neither prepare nor transcribe spawns a worker without the runtime');
+  await client.dispose();
 }));

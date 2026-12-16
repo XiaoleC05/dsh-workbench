@@ -4,10 +4,10 @@
 
 ## 功能
 
-- 本地离线语音：`sherpa-onnx-node` + SenseVoiceSmall int8，CPU 非流式；模型按固定清单校验大小与 SHA-256，状态查询不触发下载。
+- 本地离线语音：`sherpa-onnx-node` + SenseVoiceSmall int8，CPU 非流式；模型按固定清单校验大小与 SHA-256，状态查询不触发下载。状态会在不启动 worker 的情况下解析 `sherpa-onnx-node`，依赖缺失时返回 `state: error`、`runtimeReady: false` 与明确错误，不会报 ready；`prepare`/识别也会以 503 `ASR_RUNTIME_UNAVAILABLE` 拒绝。
 - 转写润色：`polish: auto | true | false`；只在需要时调用当前会话模型，识别本身不依赖网络。
 - 提示词优化：`faithful`（保真润色）与 `structure`（结构优化）两种模式，用当前会话模型单次改写并替换输入。
-- 快捷提问：`proPrompt.quickPrompts` 最多 6 条 `{ label, text }`；输入框为空且最新回答结束时显示。
+- 快捷提问：`proPrompt.quickPrompts` 最多 6 条 `{ label, text }`；最新一轮回答结束后显示在下方，空草稿点击直接发送，已有草稿时插入光标处。
 - 功能开关：`voice` / `optimize` / `quickPrompts` 三项，独立 store（window key `__INPUT_STUDIO_FEATURES__`）与独立路由 `/input-studio/features`。
 
 ## 配置
@@ -35,7 +35,7 @@ features:
 ```
 
 - `proPrompt.enabled: false`：不注册任何 `/pro-prompt/*` 路由、不创建识别服务、三个开关显示为锁定关闭；`/input-studio/features` 仍可读，供页面显示原因。
-- 旧在线识别字段（`apiKey`、`apiBase`、`asrModel` 等）被忽略，并在保存默认模式/语音设置时从 `proPrompt` 段移除；警告不回显原值。
+- 旧在线识别字段（`apiKey`、`apiBase`、`asrModel`、`polishModel` 等）被忽略，并在保存默认模式/语音设置时从 `proPrompt` 段移除；警告不回显原值。
 - 保存开关会写回当前 loader 行的 `features` 段；无 `configEditor` 时只在本次运行生效并返回 warning。
 
 ## 路由

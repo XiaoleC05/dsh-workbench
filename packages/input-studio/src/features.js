@@ -29,8 +29,8 @@ export const FEATURES = Object.freeze([
   {
     id: 'quickPrompts', group: 'input',
     zh: '快捷提问', en: 'Quick prompts',
-    zhDesc: '最新回答下方的快捷提问胶囊，输入框为空时出现，点一下直接发送整句。',
-    enDesc: 'Suggestion chips below the latest answer while the composer is empty; one click sends the prompt.',
+    zhDesc: '最新回答下方的快捷提问胶囊：输入框为空时点击直接发送整句，已有草稿时插入光标处。',
+    enDesc: 'Suggestion chips below the latest answer: send the prompt when the composer is empty, or insert it at the cursor when a draft exists.',
   },
 ])
 
