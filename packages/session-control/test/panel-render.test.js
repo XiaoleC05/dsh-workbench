@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 const hooks = { values: [], index: 0 }
+const effectCapture = { current: null }
 const React = {
   createElement(type, props, ...children) { return { type, props: props ?? {}, children } },
   useState(initial) {
@@ -9,7 +10,7 @@ const React = {
     if (!(index in hooks.values)) hooks.values[index] = typeof initial === 'function' ? initial() : initial
     return [hooks.values[index], value => { hooks.values[index] = typeof value === 'function' ? value(hooks.values[index]) : value }]
   },
-  useEffect() {},
+  useEffect(effect, deps) { if (effectCapture.current) effectCapture.current.push({ effect, deps }) },
   useSyncExternalStore(_subscribe, snapshot) { return snapshot() },
 }
 let registration
@@ -45,6 +46,11 @@ function render(props, reset = false) {
   hooks.index = 0
   return SessionControlPage(props)
 }
+function renderCollect(props) {
+  const collected = []
+  effectCapture.current = collected
+  try { return { tree: render(props, true), effects: collected } } finally { effectCapture.current = null }
+}
 
 const MODES = [
   { id: 'chat', label: 'Chat', description: '只对话与阅读，不改本机文件。' },
@@ -63,10 +69,11 @@ function fixture() {
   }
   let modeState = { status: 'ready', mode: 'agent', modes: MODES, canSwitch: true, reason: '', error: null, saving: false }
   const selected = []
+  const loadCalls = []
   const session = {
     getSnapshot: () => modeState,
     subscribe: () => () => {},
-    load: async () => true,
+    load: async (...args) => { loadCalls.push(args); return true },
     select: async mode => { selected.push(mode); modeState = { ...modeState, mode }; return true },
   }
   const store = { forSession: () => session }
@@ -94,7 +101,7 @@ function fixture() {
   } } }
   const defaults = createDefaultsStore(connection)
   const navigation = createNavigationStore()
-  return { list, selected, store, teamCalls, teamBridge, presetBridge, panelCalls, api, rpcCalls, defaults, navigation }
+  return { list, selected, loadCalls, store, teamCalls, teamBridge, presetBridge, panelCalls, api, rpcCalls, defaults, navigation }
 }
 
 test('the main panel shows the three blocks, current session, preset, mode and team states from live snapshots', async () => {
@@ -233,4 +240,68 @@ test('no current session renders the empty-state copy without enabling actions',
   assert.match(textOf(tree), /没有当前会话/)
   assert.ok(findAll(tree, node => node.props?.role === 'radio').every(node => node.props.disabled === true))
   assert.match(textOf(tree), /缺少预设|没有可读的 preset 记录/)
+})
+
+test('the panel force-loads answer mode when running or feature state changes and refreshes defaults on mount', async () => {
+  const f = fixture()
+  const featureState = {
+    status: 'ready', error: '', pending: {},
+    features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [],
+  }
+  globalThis.window.__SESSION_CONTROL_FEATURES__ = {
+    getSnapshot: () => featureState, subscribe: () => () => {},
+    isEnabled: id => { const found = featureState.features.find(entry => entry.id === id); return found ? found.enabled !== false : true },
+    isLocked: () => false, toggle: async () => ({ ok: true }), ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),
+  }
+  let refreshCalls = 0
+  const defaults = { ...f.defaults, refresh: () => { refreshCalls += 1; return Promise.resolve() } }
+  const props = { api: f.api, store: f.store, navigation: f.navigation, defaults, fallbackT: t, t, useSessions: select => select(f.list) }
+  let rendered = renderCollect(props)
+  const findModeEffect = effects => effects.find(entry => Array.isArray(entry.deps) && entry.deps.length === 4 && entry.deps[1] === 's1')
+  const modeEffect = findModeEffect(rendered.effects)
+  assert.ok(modeEffect, 'answer-mode load effect is present')
+  assert.deepEqual(modeEffect.deps.slice(1), ['s1', false, true])
+  const cleanup = modeEffect.effect()
+  assert.deepEqual(f.loadCalls.at(-1), [true], 'panel answer-mode load is forced')
+  cleanup()
+  const defaultsEffect = rendered.effects.find(entry => Array.isArray(entry.deps) && entry.deps.length === 1 && entry.deps[0] === defaults)
+  assert.ok(defaultsEffect, 'defaults refresh effect is present')
+  await defaultsEffect.effect()
+  assert.equal(refreshCalls, 1, 'mounting the panel refreshes new-session defaults')
+
+  f.list.byId.s1.running = true
+  rendered = renderCollect(props)
+  assert.equal(findModeEffect(rendered.effects).deps[2], true, 'running is an effect dependency')
+  featureState.features = [{ id: 'answerMode', enabled: false }, { id: 'grilling', enabled: true }]
+  rendered = renderCollect(props)
+  assert.equal(findModeEffect(rendered.effects).deps[3], false, 'featureOn is an effect dependency')
+})
+
+test('a locked session disables team changes with a reason, while a side conversation remains switchable', async () => {
+  const featureState = { status: 'ready', error: '', pending: {}, features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [] }
+  globalThis.window.__SESSION_CONTROL_FEATURES__ = {
+    getSnapshot: () => featureState, subscribe: () => () => {}, isEnabled: () => true, isLocked: () => false,
+    toggle: async () => ({ ok: true }), ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),
+  }
+  const f = fixture()
+  await f.defaults.ensureLoaded()
+  f.list.projectionsBySession.s1.values.modelSelectionLock = { selection: { provider: 'deepseek', model: 'deepseek-flash' } }
+  let tree = render({ api: f.api, store: f.store, navigation: f.navigation, defaults: f.defaults, fallbackT: t, t, useSessions: select => select(f.list) }, true)
+  let teamRadios = findAll(tree, node => node.props?.role === 'radio' && /单智能体|团队协作/.test(textOf(node)))
+  assert.equal(teamRadios.length, 2)
+  assert.ok(teamRadios.every(node => node.props.disabled === true), 'locked session disables both team options')
+  assert.match(textOf(tree), /已锁定引擎与模型/)
+
+  const side = fixture()
+  await side.defaults.ensureLoaded()
+  side.list.byId.s1 = { ...side.list.byId.s1, origin: 'side', parentId: 'root' }
+  tree = render({ api: side.api, store: side.store, navigation: side.navigation, defaults: side.defaults, fallbackT: t, t, useSessions: select => select(side.list) }, true)
+  teamRadios = findAll(tree, node => node.props?.role === 'radio' && /单智能体|团队协作/.test(textOf(node)))
+  assert.equal(teamRadios.length, 2)
+  assert.ok(teamRadios.every(node => node.props.disabled === false), 'side conversation is not treated as a subagent')
+  assert.doesNotMatch(textOf(tree), /当前会话是子代理/)
+  teamRadios.find(node => textOf(node).includes('单智能体')).props.onClick()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.deepEqual(side.teamCalls, [['s1', false]])
 })

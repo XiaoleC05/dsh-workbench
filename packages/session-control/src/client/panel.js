@@ -59,8 +59,9 @@ window.__ModuleLoader__.load({
         teamFailed: '切换协作方式失败：{message}',
         teamBusy: '正在保存协作方式…',
         teamNote: '输入框下方的现有协作开关保持不变，两处修改的是同一份会话状态。',
+        teamLocked: '当前会话已锁定引擎与模型，无法切换协作方式。请新建会话。',
         defaultsTitle: '新会话默认',
-        defaultsIntro: '来自 Harness 的 /harness-settings（load / save-session-defaults）。只影响之后新建的会话。',
+        defaultsIntro: '来自 Harness 的 /harness-settings（load / save-session-defaults）。用于新建会话；当前未绑定的空白会话也会立即应用。',
         defaultsLoading: '正在读取新会话默认设置…',
         defaultsUnavailable: '无法读取 Harness 的新会话默认设置：{message}。此处只读。',
         defaultsReadOnly: '默认设置只读：当前 profile 的配置不可写，或宿主没有返回可用的 revision。',
@@ -125,8 +126,9 @@ window.__ModuleLoader__.load({
         teamFailed: 'Could not switch collaboration: {message}',
         teamBusy: 'Saving collaboration…',
         teamNote: 'The existing composer switch is unchanged; both edit the same session state.',
+        teamLocked: 'This session is locked to an engine and model; collaboration cannot be changed. Create a new session.',
         defaultsTitle: 'New-session defaults',
-        defaultsIntro: 'Read and saved through Harness /harness-settings (load / save-session-defaults). Affects only sessions created later.',
+        defaultsIntro: 'Read and saved through Harness /harness-settings (load / save-session-defaults). Applies to new sessions; live unbound blank sessions update immediately too.',
         defaultsLoading: 'Loading new-session defaults…',
         defaultsUnavailable: 'Could not read Harness new-session defaults: {message}. This section is read-only.',
         defaultsReadOnly: 'Defaults are read-only: this profile is not writable, or the host returned no usable revision.',
@@ -256,7 +258,13 @@ window.__ModuleLoader__.load({
         if (typeof sessionsService?.subagentAddress === 'function' && sessionsService.subagentAddress(sessionId) !== undefined) return true
       } catch {}
       const row = sessionRowOf(list, sessionId)
-      return row?.origin === 'subagent' || typeof row?.parentId === 'string'
+      return row?.origin === 'subagent'
+    }
+
+    function teamLockedOf(list, sessionId) {
+      if (!sessionId) return false
+      const lock = list?.projectionsBySession?.[sessionId]?.values?.modelSelectionLock
+      return Boolean(lock && typeof lock === 'object' && lock.selection !== null && lock.selection !== undefined)
     }
 
     function resumeStateOf(list, sessionId) {
@@ -482,10 +490,12 @@ window.__ModuleLoader__.load({
       const running = select(state => resumeStateOf(state, sessionId))
       const presetId = select(state => presetOf(state, sessionId))
       const teamEnabled = select(state => teamEnabledOf(state, sessionId))
+      const teamLocked = select(state => teamLockedOf(state, sessionId))
       const childSession = select(state => isSubagentSession(api.sessions, state, sessionId))
       const nav = React.useSyncExternalStore(navigation.subscribe, navigation.getSnapshot)
       const features = featureStore()
       const featureSnapshot = React.useSyncExternalStore(features.subscribe, features.getSnapshot)
+      const featureOn = features.isEnabled('answerMode') !== false
       const modeSession = store.forSession(sessionId ? String(sessionId) : '')
       const modeState = React.useSyncExternalStore(modeSession.subscribe, modeSession.getSnapshot)
       const defaultsState = React.useSyncExternalStore(defaults.subscribe, defaults.getSnapshot)
@@ -499,15 +509,15 @@ window.__ModuleLoader__.load({
 
       React.useEffect(() => {
         if (!sessionId) return undefined
-        void modeSession.load()
+        void modeSession.load(true)
         const timer = setInterval(() => {
           if (typeof document === 'undefined' || !document.hidden) void modeSession.load()
         }, 3000)
         return () => clearInterval(timer)
-      }, [modeSession, sessionId])
+      }, [modeSession, sessionId, running, featureOn])
 
       React.useEffect(() => {
-        void defaults.ensureLoaded()
+        void defaults.refresh()
       }, [defaults])
 
       React.useEffect(() => {
@@ -574,7 +584,6 @@ window.__ModuleLoader__.load({
         return harnessErrorText(defaultsState, t)
       }
 
-      const featureOn = features.isEnabled('answerMode') !== false
       const selectedMode = modeState.modes.find(mode => mode.id === modeState.mode)
       const modeDisabled = !sessionId || !featureOn || running || modeState.saving || modeState.status !== 'ready' || modeState.canSwitch !== true
       let modeReason = ''
@@ -587,10 +596,11 @@ window.__ModuleLoader__.load({
       else modeReason = modeState.error || modeState.reason || (selectedMode ? selectedMode.description : '')
       const modeTitleText = selectedMode && modeState.status === 'ready' ? t('modeCurrent', { mode: selectedMode.label }) : (modeState.status === 'error' ? t('modeUnavailable') : t('modeLoading'))
 
-      const teamActionable = Boolean(sessionId) && !childSession && typeof teamEnabled === 'boolean' && teamService && typeof teamService.setEnabled === 'function'
+      const teamActionable = Boolean(sessionId) && !childSession && !teamLocked && typeof teamEnabled === 'boolean' && teamService && typeof teamService.setEnabled === 'function'
       let teamReason = ''
       if (!sessionId) teamReason = t('noSession')
       else if (childSession) teamReason = t('teamChild')
+      else if (teamLocked) teamReason = t('teamLocked')
       else if (typeof teamEnabled !== 'boolean') teamReason = t('teamUnknown')
       else if (!teamService || typeof teamService.setEnabled !== 'function') teamReason = t('teamNoApi')
       else if (teamPending) teamReason = t('teamBusy')
@@ -889,7 +899,7 @@ window.__ModuleLoader__.load({
       __test: {
         STRINGS, CSS, S, NS, PANEL_ID, RD_PANEL_ID, FEATURE_STORE_KEY, NAV_VIEWS,
         makeT, normalizeView, createNavigationStore, createValueBridge, createDefaultsStore,
-        currentSessionId, presetOf, teamEnabledOf, isSubagentSession, resumeStateOf,
+        currentSessionId, presetOf, teamEnabledOf, teamLockedOf, isSubagentSession, resumeStateOf,
         normalizeHarnessDoc, composeDefaults, modelOf, summaryModelOf, collaborationOf, harnessErrorText,
         SessionControlPage, PanelIcon, featureStore,
       },

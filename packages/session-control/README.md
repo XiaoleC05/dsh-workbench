@@ -6,8 +6,8 @@
 
 - **工作预设**：说明标准与研发两种用法，只读显示当前 agentPreset（列表摘要或 `agentPreset` 投影可读时），并打开研发面板（主面板 key `rd-hub`）。不写入预设。
 - **回答模式**：读取/切换当前会话的 Chat、Plan、Debug、Agent；复用迁入的 `src/client/answer-mode.js` store 与 `/assist-suite/answer-mode` 路由。
-- **协作方式**：读取 `agentTeam` 投影，调用 `ctx.remote.agentTeams.setEnabled(sessionId, enabled)` 切换根会话的单智能体/团队协作；子代理会话只读。原输入框下方协作开关保持不变。
-- **新会话默认**：通过 Harness 的 `/harness-settings` RPC `load` / `save-session-defaults` 读取默认模型与默认协作，可在可写且 revision 有效时切换默认协作；响应不符合预期时保持只读。
+- **协作方式**：读取 `agentTeam` 与 `modelSelectionLock` 投影，调用 `ctx.remote.agentTeams.setEnabled(sessionId, enabled)` 切换根会话的单智能体/团队协作；子代理会话与已锁定引擎/模型的会话只读并展示原因。原输入框下方协作开关保持不变。
+- **新会话默认**：通过 Harness 的 `/harness-settings` RPC `load` / `save-session-defaults` 读取默认模型与默认协作，可在可写且 revision 有效时切换默认协作；保存后用于新建会话，当前未绑定的空白会话也会立即应用。响应不符合预期时保持只读。
 - **功能开关**：`answerMode` 与 `grilling` 默认开启；面板底部可翻转并尽量写回 loader 行。新客户端使用 `window.__SESSION_CONTROL_FEATURES__`，不读取 `__ASSIST_SUITE_FEATURES__`。
 - **grilling 技能**：`grilling` / `grill-me` 的提示词与 assist-suite 相同；`skills` 服务不存在时静默跳过。
 

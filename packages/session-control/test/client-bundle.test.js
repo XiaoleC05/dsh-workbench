@@ -213,4 +213,11 @@ test('bundle source and feature store never read or write the old assist-suite w
   assert.equal(win[oldKey], undefined)
 })
 
+test('the built client carries the panel lock and default-impact copy', () => {
+  assert.equal(typeof plugin.__test.teamLockedOf, 'function')
+  const zh = plugin.__test.makeT(plugin.__test.STRINGS.zh)
+  assert.match(zh('teamLocked'), /已锁定引擎与模型/)
+  assert.match(zh('defaultsIntro'), /空白会话/)
+})
+
 test.after(() => { globalThis.fetch = originalFetch })
