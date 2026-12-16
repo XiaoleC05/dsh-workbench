@@ -1,8 +1,20 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 06:05（Asia/Shanghai）。
+时间：2026-12-17 06:37（Asia/Shanghai）。
 
-## 本轮界面修复
+## 第二轮交互精简
+
+- PR #53（`ad5074c`）：移除输入框下方 `DockStatus`，不再重复显示引擎/模型/档位、已锁定、新建会话或进程状态；锁定后引擎列表每项只读显示锁图标 +「已锁定」。智能体团队协作改为底部无文字图标按钮，隐藏模型菜单里的宿主同名入口。
+- PR #54（`423def6`）：快捷回答不再因输入草稿、光标或 `phase` 变化隐藏；按会话保留最后一次有效列表，后台无会话加载结束后补读当前会话；空草稿点击发送，有草稿仅插入，进入下一轮后收起。
+
+## 第二轮验证
+
+- 根 `node scripts/test-all.mjs`：10 组，1183 通过 / 6 跳过；`node scripts/check-all.mjs` 通过。
+- 新引擎包经 `plugin_manager` 换入，`desktop.mjs --check` 7 项哈希通过；harness 核心条目及 5 个链接插件均 active。
+- 实机确认：底部 dock 只剩额度/上下文读数与协作图标；打开的引擎菜单中 6 个引擎均显示锁图标和「已锁定」，菜单里没有重复的团队协作项；在空闲会话输入单个字符时快捷回答胶囊保持可见，随后已清除测试输入并切回本会话。
+- `dsh-purge-community` 保持未改动、未启用；未纳入本轮处理。
+
+## 上一轮界面修复
 
 - PR #44（`5a87e45`）：重排 Workbench 首页，移除无效“返回对话”，增加统一线性图标、紧凑协作入口与仅在 Workbench 发起导航后出现的“返回工作台”浮层；返回时恢复来源 tab 与滚动位置，普通对话/右栏入口不显示。
 - PR #47（`553b25d`）：Workbench 订阅 `plugin-manager/changed` 与 `connection/reset` 自动刷新；管理器合并 bundle rows 与实时插件条目，展示部分启用计数、条目错误与待重启原因；官方与 Workbench 开关双向同步。
@@ -10,7 +22,7 @@
 - PR #46（`95fce2e`）：快捷提问在最新回答结束且输入阶段为 plain 时保留，普通草稿/附件/光标移动不再隐藏；刷新按会话保留有效列表，显式空数组清空；有草稿时仅插入，空草稿才发送。
 - PR #48（`0423bd9`）：引擎面板增加“已选择 / 已锁定”和显式“锁定当前选择”，服务端 `lock` 写入同一条绑定记录并沿用守卫；锁定后只读显示引擎、模型、推理档位并提供新建会话。新增稳定的 dock 摘要；协作开关与进程/上下文读数在短暂缺数据或失败时保留最近有效状态，进程失败做有限重试。
 
-## 本轮验证与限制
+## 上一轮验证与限制
 
 - 根 `node scripts/test-all.mjs`：10 组，1191 通过 / 6 跳过；`node scripts/check-all.mjs` 通过。
 - 用 `plugin_manager remove_bundle` + `install_bundle` 换入新的 `dsh-harness-bundle` 本地 tarball（移除时自动保留配置），再对 workbench / input-studio / session-control 执行 `set_plugin` 重载；`desktop.mjs --check` 7 项哈希通过，harness 6 行均 active。
@@ -43,19 +55,19 @@
 
 ## 自动验证
 
-根 `node scripts/test-all.mjs` 通过（10 组，1191 通过 / 6 跳过）；`node scripts/check-all.mjs` 通过：
+根 `node scripts/test-all.mjs` 通过（10 组，1183 通过 / 6 跳过）；`node scripts/check-all.mjs` 通过：
 
 | 包 | 通过 | 跳过 |
 |---|---:|---:|
 | workbench | 20 | 0 |
-| input-studio | 105 | 0 |
+| input-studio | 106 | 0 |
 | personalization | 37 | 0 |
 | session-control | 85 | 0 |
 | rd-suite | 323 | 0 |
 | github-workflow | 113 | 0 |
 | game-sim | 206 | 1 |
 | work-pets | 63 | 0 |
-| harness-engines | 227 | 5 |
+| harness-engines | 218 | 5 |
 | mcp-config | 12 | 0 |
 
 ## GitHub 仓库与 Release
