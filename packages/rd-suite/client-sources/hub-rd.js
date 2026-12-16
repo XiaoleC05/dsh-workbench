@@ -4,7 +4,8 @@
  * 按控制面板六维度组织：
  *   1 信息层级：状态横幅 → 状态 KPI 卡 → 三步开始 → 流水线；低频明细全部收进折叠区。
  *   2 操作安全：面板只读，唯一动作是刷新；写操作发生在会话与 GitHub 流程里。
- *   3 数据流：30 秒轮询 /status，页面隐藏时暂停，回前台立即补一次；单卡错误边界 + 重试。
+ *   3 数据流：30 秒轮询 /status（显式带当前 root 与 sessionId），页面隐藏时暂停，回前台立即补一次；
+ *     切换作用域立即重取，AbortController + 序号丢弃迟到响应；单卡错误边界 + 重试。
  *   4 状态标识：横幅常驻连接状态与数据新鲜度（本地单用户，无租户）。
  *   5 状态反馈：连接状态点（绿实时 / 黄陈旧 / 红不可达）+ 更新时间 + 可读错误原因与动作。
  *   6 模块化：横幅 / KPI 卡 / 折叠区 / 耗时表 / 命令面板各是独立组件，数据契约是 /status 载荷。
@@ -92,6 +93,9 @@ window.__ModuleLoader__.load({
         ],
         timingTitle: '工具耗时',
         timingHint: '本会话宿主侧记录的工具调用统计，按平均耗时排序；失败也计入。',
+        timingHintNoSession: '尚未定位到当前会话：会话就绪后才显示对应会话的工具耗时。',
+        timingNoSession: '尚未定位到当前会话：先打开或切回一个会话，再查看该会话的工具耗时。',
+        warningsTitle: '状态提示',
         timingTool: '工具',
         timingCalls: '调用',
         timingMean: '平均 ms',
@@ -120,6 +124,7 @@ window.__ModuleLoader__.load({
         retry: '重新渲染',
         liveTitle: '当前状态',
         liveHint: '插件版本来自当前安装；轮次与变更日志来自所选工作区，工具耗时来自当前会话。',
+        liveHintNoSession: '插件版本来自当前安装；轮次与变更日志来自所选工作区，工具耗时需当前会话就绪后才显示。',
         liveVersion: '插件版本',
         liveRounds: '已迭代轮次',
         liveLedger: '账本行数',
@@ -207,6 +212,9 @@ window.__ModuleLoader__.load({
         ],
         timingTitle: 'Tool timing',
         timingHint: 'Host-side call statistics for this session, sorted by mean duration; failures count too.',
+        timingHintNoSession: 'No active session yet: tool timing appears once the session is ready.',
+        timingNoSession: 'No active session yet: open or switch to a session, then view tool timing for that session.',
+        warningsTitle: 'Status notes',
         timingTool: 'Tool',
         timingCalls: 'Calls',
         timingMean: 'Mean ms',
@@ -235,6 +243,7 @@ window.__ModuleLoader__.load({
         retry: 'Render again',
         liveTitle: 'Current state',
         liveHint: 'Plugin version comes from the installed bundle; rounds and changelog come from the selected workspace, and tool timing from the current session.',
+        liveHintNoSession: 'Plugin version comes from the installed bundle; rounds and changelog come from the selected workspace; tool timing appears once the current session is ready.',
         liveVersion: 'Plugin version',
         liveRounds: 'Iterations done',
         liveLedger: 'Ledger rows',
@@ -828,11 +837,14 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function Overview({ t, hasTabs, status, feed, onRefresh }) {
+    function Overview({ t, hasTabs, status, feed, onRefresh, timingScopeKnown = true }) {
       const live = status ?? null
       const [open, setOpen] = React.useState({ gh: false, guard: false, timing: false, caps: false, diff: false })
       const toggle = (key) => setOpen((previous) => ({ ...previous, [key]: !previous[key] }))
-      const timing = asList(live?.toolTiming)
+      const sessionReady = timingScopeKnown !== false
+      const timing = sessionReady ? asList(live?.toolTiming) : []
+      const warnings =
+        live === null ? [] : asList(live.warnings).filter((warning) => typeof warning === 'string' && warning !== '')
       const totalCalls = timing.reduce((sum, row) => sum + (Number(row.calls) || 0), 0)
       const totalFailures = timing.reduce((sum, row) => sum + (Number(row.failures) || 0), 0)
       const slowest = timing[0]
@@ -851,6 +863,18 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', style: ui.linkButton, onClick: onRefresh }, t('bannerRefresh')),
             )
           : null,
+        warnings.length === 0
+          ? null
+          : h(
+              'div',
+              { style: ui.card, role: 'status' },
+              h('span', { style: ui.h3 }, t('warningsTitle')),
+              h(
+                'ul',
+                { style: ui.list },
+                warnings.map((warning, index) => h('li', { key: index }, warning)),
+              ),
+            ),
         h(
           'ul',
           { style: ui.facts, 'aria-label': t('panelName') },
@@ -863,7 +887,7 @@ window.__ModuleLoader__.load({
           ? null
           : h(
               Section,
-              { title: t('liveTitle'), hint: t('liveHint') },
+              { title: t('liveTitle'), hint: sessionReady ? t('liveHint') : t('liveHintNoSession') },
               h(
                 'div',
                 { style: ui.metrics },
@@ -882,9 +906,9 @@ window.__ModuleLoader__.load({
                 }),
                 h(Metric, {
                   label: t('kpiCalls'),
-                  value: String(totalCalls),
-                  sub: fill(t('kpiFailures'), { n: totalFailures }),
-                  tone: totalFailures > 0 ? ui.toneWarn : undefined,
+                  value: sessionReady ? String(totalCalls) : '—',
+                  sub: sessionReady ? fill(t('kpiFailures'), { n: totalFailures }) : undefined,
+                  tone: sessionReady && totalFailures > 0 ? ui.toneWarn : undefined,
                 }),
                 h(Metric, {
                   label: t('kpiSlowest'),
@@ -938,12 +962,20 @@ window.__ModuleLoader__.load({
         ),
         h(
           Collapsible,
-          { title: t('timingTitle'), hint: t('timingHint'), open: open.timing, onToggle: () => toggle('timing'), t },
-          live === null
-            ? h('p', { style: ui.hint, role: 'status' }, t('timingOffline'))
-            : timing.length === 0
-              ? h('p', { style: ui.hint, role: 'status' }, t('timingEmpty'))
-              : h(TimingTable, { t, rows: timing }),
+          {
+            title: t('timingTitle'),
+            hint: sessionReady ? t('timingHint') : t('timingHintNoSession'),
+            open: open.timing,
+            onToggle: () => toggle('timing'),
+            t,
+          },
+          !sessionReady
+            ? h('p', { style: ui.hint, role: 'status' }, t('timingNoSession'))
+            : live === null
+              ? h('p', { style: ui.hint, role: 'status' }, t('timingOffline'))
+              : timing.length === 0
+                ? h('p', { style: ui.hint, role: 'status' }, t('timingEmpty'))
+                : h(TimingTable, { t, rows: timing }),
         ),
         h(
           Collapsible,
@@ -991,6 +1023,59 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** 当前主视图会话：mainView 引用计数 > 0 的那一行。 */
+    function currentSessionOf(sessions) {
+      const byId = sessions?.byId
+      if (byId === null || typeof byId !== 'object') return undefined
+      const rows = Array.isArray(byId) ? byId : Object.values(byId)
+      return rows.find(
+        (row) => row !== null && typeof row === 'object' && (row.retainedBy?.mainView ?? 0) > 0,
+      )
+    }
+
+    /** 最近工作区：没有当前会话时按 updatedAt 取最新的一项。 */
+    function recentWorkspaceOf(workspaces) {
+      const items = asList(workspaces?.items).filter((item) => item !== null && typeof item === 'object')
+      let best
+      let bestTime = -Infinity
+      for (const item of items) {
+        const stamp = typeof item.updatedAt === 'number' ? item.updatedAt : Date.parse(item.updatedAt ?? '')
+        const score = Number.isFinite(stamp) ? stamp : -Infinity
+        if (best === undefined || score > bestTime) {
+          best = item
+          bestTime = score
+        }
+      }
+      return best
+    }
+
+    /** 当前会话所属工作区根；没有会话时退到会话 cwd，再退到最近工作区。 */
+    function currentScopeOf(sessions, workspaces) {
+      const session = currentSessionOf(sessions)
+      const sessionId = typeof session?.id === 'string' && session.id !== '' ? session.id : undefined
+      const items = asList(workspaces?.items).filter((item) => item !== null && typeof item === 'object')
+      const owner =
+        sessionId === undefined
+          ? undefined
+          : items.find((item) => Array.isArray(item.sessionIds) && item.sessionIds.includes(sessionId))
+      let root = typeof owner?.path === 'string' && owner.path !== '' ? owner.path : undefined
+      if (root === undefined && typeof session?.cwd === 'string' && session.cwd !== '') root = session.cwd
+      if (root === undefined) {
+        const recent = recentWorkspaceOf(workspaces)
+        if (typeof recent?.path === 'string' && recent.path !== '') root = recent.path
+      }
+      return { sessionId, root }
+    }
+
+    /** 状态 URL 显式带当前 root 与 sessionId（有才带）。 */
+    function buildStatusUrl(scope) {
+      const params = new URLSearchParams()
+      if (typeof scope?.root === 'string' && scope.root !== '') params.set('root', scope.root)
+      if (typeof scope?.sessionId === 'string' && scope.sessionId !== '') params.set('sessionId', scope.sessionId)
+      const query = params.toString()
+      return '/dsh-code-pipeline/api/status' + (query === '' ? '' : '?' + query)
+    }
+
     function HubPage(props) {
       const t = typeof props?.t === 'function' ? props.t : (key) => key
       const tabs = Array.isArray(props?.pageTabs) ? props.pageTabs : []
@@ -1009,9 +1094,33 @@ window.__ModuleLoader__.load({
       // 命令面板：一个键盘入口覆盖页签与能力两类跳转。
       const [palette, setPalette] = React.useState({ open: false, query: '', cursor: 0 })
 
+      // 标准 props 的会话与工作区快照是作用域来源；拿不到时退化为不带参数的旧请求。
+      const sessionsState =
+        typeof props?.useSessions === 'function' ? props.useSessions((state) => state) : undefined
+      const workspacesState =
+        typeof props?.useWorkspaces === 'function' ? props.useWorkspaces((state) => state) : undefined
+      const scope = currentScopeOf(sessionsState, workspacesState)
+      const scopeKey = String(scope.root ?? '') + '\n' + String(scope.sessionId ?? '')
+      const scopeRef = React.useRef(scope)
+      scopeRef.current = scope
+      const requestSeq = React.useRef(0)
+      const abortRef = React.useRef(null)
+      const lastScopeRef = React.useRef(scopeKey)
+
       const load = React.useCallback(async () => {
+        const seq = requestSeq.current + 1
+        requestSeq.current = seq
+        const previous = abortRef.current
+        abortRef.current = null
+        if (previous !== null && typeof previous.abort === 'function') previous.abort()
+        const controller = typeof AbortController === 'function' ? new AbortController() : null
+        abortRef.current = controller
+        const url = buildStatusUrl(scopeRef.current)
         try {
-          const response = await fetch('/dsh-code-pipeline/api/status', { headers: { accept: 'application/json' } })
+          const options = { headers: { accept: 'application/json' } }
+          if (controller !== null) options.signal = controller.signal
+          const response = await fetch(url, options)
+          if (seq !== requestSeq.current) return
           if (!response.ok) {
             const described = describeFeedError(response.status)
             setFeed((previous) => ({
@@ -1022,11 +1131,13 @@ window.__ModuleLoader__.load({
             return
           }
           const payload = await response.json()
+          if (seq !== requestSeq.current) return
           if (payload && payload.ok !== false) {
             setStatus(payload)
             setFeed({ state: 'live', updatedAt: Date.now(), error: null })
           }
         } catch {
+          if (seq !== requestSeq.current) return
           const described = describeFeedError(null)
           setFeed((previous) => ({
             state: previous.updatedAt === null ? 'offline' : 'stale',
@@ -1039,6 +1150,12 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         // 外部注入了状态（测试或宿主）就不轮询，避免覆盖注入值。
         if (props?.status) return undefined
+        // 切换工作区或会话：先清掉上一份数据，避免把旧会话耗时显示成当前作用域。
+        if (lastScopeRef.current !== scopeKey) {
+          lastScopeRef.current = scopeKey
+          setStatus(null)
+          setFeed({ state: 'loading', updatedAt: null, error: null })
+        }
         void load()
         const timer = setInterval(() => {
           // 页面隐藏时暂停无效刷新；回到前台由 visibilitychange 立即补一次。
@@ -1056,8 +1173,12 @@ window.__ModuleLoader__.load({
           if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
             document.removeEventListener('visibilitychange', onVisible)
           }
+          requestSeq.current += 1
+          const controller = abortRef.current
+          abortRef.current = null
+          if (controller !== null && typeof controller.abort === 'function') controller.abort()
         }
-      }, [])
+      }, [load, scopeKey])
 
       const select = React.useCallback((index) => {
         setActive(index)
@@ -1184,7 +1305,14 @@ window.__ModuleLoader__.load({
           h(
             PanelBoundary,
             { label: t('panelName'), retryLabel: t('retry') },
-            h(Overview, { t, hasTabs: tabs.length > 0, status, feed, onRefresh: () => void load() }),
+            h(Overview, {
+              t,
+              hasTabs: tabs.length > 0,
+              status,
+              feed,
+              timingScopeKnown: scope.sessionId !== undefined || Boolean(props?.status),
+              onRefresh: () => void load(),
+            }),
           ),
         ),
       ]
