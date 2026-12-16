@@ -20,6 +20,19 @@
 
 - `packages/mcp-config`：配置型 bundle `dsh-mcp-config`，承载 Context7、Playwright、codebase-memory 三条 MCP 行；无自研界面，由 DSH profile/plugin manager 管理。
 
+## 独立仓库
+
+新拆出的插件各有公开的独立 GitHub 仓库，monorepo 继续作为集成开发与 Workbench Release 发布源：
+
+- [dsh-input-studio](https://github.com/XiaoleC05/dsh-input-studio)
+- [dsh-personalization](https://github.com/XiaoleC05/dsh-personalization)
+- [dsh-session-control](https://github.com/XiaoleC05/dsh-session-control)
+- [dsh-github-workflow](https://github.com/XiaoleC05/dsh-github-workflow)
+- [dsh-mcp-config](https://github.com/XiaoleC05/dsh-mcp-config)
+- [dsh-work-pets](https://github.com/XiaoleC05/dsh-work-pets)
+
+在用的 `dsh-workbench`、`dsh-rd-suite`、`dsh-game-sim`、`dsh-harness-engines` 保持公开；旧 `dsh-assist-suite`、`dsh-rd-mode` 已转私密。
+
 ## 开发
 
 先 `pnpm install`，再在仓库根目录运行：
