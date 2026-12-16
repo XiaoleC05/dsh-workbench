@@ -106,5 +106,5 @@ test('状态路由按 root 发现 metadataRoot，并按 sessionId+root 返回工
   const otherSession = await (await request(`?root=${encodeURIComponent(workspaceRoot)}&sessionId=other-session`)).json()
   assert.equal(otherSession.toolTiming.length, 1)
   assert.equal(otherSession.toolTiming[0].tool, 'grep')
-  assert.equal(registeredTools.some((tool) => tool.name === 'github_workflow'), true)
+  assert.equal(registeredTools.length, 0, 'rd-suite 不再注册 github_workflow 或其他模型工具')
 })

@@ -23,7 +23,6 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 /** 必须随包发布的目录。 */
 export const REQUIRED_DIRECTORIES = [
   'code-pipeline',
-  'github',
   'skills',
   'scripts',
   'docs',

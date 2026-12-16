@@ -34,7 +34,7 @@
 ```
 DSH 宿主（profile 全局，所有模式共享）
   模型 deepseek-flash（1M 上下文）· 会话日志 · 溢出存储 · PTC 运行时
-  宿主插件：code-pipeline 成员 · GitHub 流程成员 · confluence · context7 MCP
+  宿主插件：只读状态路由 · 独立 GitHub 交付插件 dsh-github-workflow · confluence · context7 MCP
         ▲ 宿主工具与钩子对所有预设可见
 dsh-rd-suite bundle
   preset rd        宪章 persona（prefix 约 4.0k 字符 + suffix 交付自检）
@@ -46,6 +46,8 @@ dsh-rd-suite bundle
   skills/          rd-spec · rd-code-standards · rd-testing · rd-web
                    rd-data · rd-ai · rd-ecosystem · rd-selftest（按需加载）
   client-sources/  工作台入口页 · 模式卡片 · code-pipeline 占位
+dsh-github-workflow bundle（独立 Host-only）
+  github_workflow 工具 + github:issue-first-workflow 提示词 section（order 700）
 ```
 
 运行时数据流：用户任务 → 分级 → 规格卡 → 计划 → 实现 → 验证 → （独立验收）→ 交付报告。
@@ -74,9 +76,9 @@ dsh-rd-suite bundle
 - **回滚**：把 `cordis.patch.yml` 里 `tool-executor-ptc` 那行改成 `disabled: true`，重载 bundle，即回到原生工具调用。
 - **额度**：`maxSubCallsPerMinute: 512`（默认超时 2 分钟即 1024 次调用额度）；`maxParallelSubCalls: 8` 限制并行安全的子调用并发。额度用尽会终止整个程序，用来兜住写错的死循环。
 
-## 5 GitHub 固定流程
+## 5 GitHub 交付规范（独立插件提供工具）
 
-不是设置项，也不随项目偏好关闭。依据 GitHub 官方文档的三处约定：[GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow)（分支 → 提交 → PR → 评审 → 合并 → 删分支）、[关闭关键词](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)（close/fix/resolve 系列；同仓库 `KEYWORD #N`，跨仓库 `KEYWORD OWNER/REPO#N`）、[受保护分支与 rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository)（决定是否强制走 PR）。
+`github_workflow` 工具与提示词 section 由独立插件 `dsh-github-workflow` 注册；本模式只在 `preset-rd` 保留 G0–G7 交付规范。流程不是设置项，也不随项目偏好关闭。依据 GitHub 官方文档的三处约定：[GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow)（分支 → 提交 → PR → 评审 → 合并 → 删分支）、[关闭关键词](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)（close/fix/resolve 系列；同仓库 `KEYWORD #N`，跨仓库 `KEYWORD OWNER/REPO#N`）、[受保护分支与 rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository)（决定是否强制走 PR）。
 
 | 步骤 | 工具动作 | 产物 |
 |---|---|---|
@@ -122,7 +124,7 @@ dsh-rd-suite bundle
 ## 8 风险与未验证
 
 - **PTC 前缀大小未在本机实测**：官方文档明确「不承诺普遍减少成本」，取决于可见工具定义。用新会话首轮请求的用量数字核对，超过 22k 就从工具集或宪章里减。
-- **插件与 MCP 工具在 PTC 下的可达性**：`code_*`、`github_workflow`、`confluence_*`、context7 的 SDK 绑定由同一套投影生成，`ToolDefinition.output` 是必填项，因此不会因为缺输出声明导致提示词组装失败；但实际调用要由 `/rd-selftest` 第 2、3 项核对。
+- **插件与 MCP 工具在 PTC 下的可达性**：`github_workflow`（独立插件 `dsh-github-workflow`）、`confluence_*`、context7 的 SDK 绑定由同一套投影生成，`ToolDefinition.output` 是必填项，因此不会因为缺输出声明导致提示词组装失败；但实际调用要由 `/rd-selftest` 第 2、3 项核对。
 - **验收员与作者同模型**：独立性由不同上下文、只读工具集与强制重跑保证，关键项目仍需人工复看。
 - **压缩会丢细节**：199k 是起点而不是最优值；重复读取变多时先调 `retainTokens`。
 - **同一浏览器模块**：任一界面报错会影响整块界面加载；改完必须 `node scripts/build-client.mjs` 并刷新页面。
@@ -135,4 +137,4 @@ dsh-rd-suite bundle
 | C2 | 宪章、预设 YAML、工具与压缩配置、界面源码 | 逐条批准 + 校验 + 自检 | `set_bundle` 关再开后新建会话；界面刷新页面 |
 | C3 | 新增或移除插件、MCP、宿主设置 | 按 rd-ecosystem 逐步批准 | 视插件而定 |
 
-校验命令：`node --check client.js`、`node --test "test/**/*.test.mjs" "code-pipeline/test/*.test.mjs" "github/test/*.test.mjs"`（期望 `# fail 0`），以及 `/rd-selftest` 的 8 项。
+校验命令：`node --check client.js`、`node --test "test/**/*.test.mjs"`（期望 `# fail 0`），以及 `/rd-selftest` 的 8 项；独立 GitHub 插件在 `packages/github-workflow/` 运行自己的 `npm test`。

@@ -20,9 +20,9 @@ disable-model-invocation: true
 6. 调用 subagent（不指定 agent_preset），prompt：「只读任务：列出 `<模式仓库>\skills` 下的子目录名称，按你的固定格式回复。」期望：≤40 行，含「结论：」与「关键位置：」，没有修改任何文件。
 7. 只读校验（前台，预计 <2 分钟，设 timeoutMs: 600000）：
    - `node --check client.js`
-   - `node --test "test/**/*.test.mjs" "code-pipeline/test/*.test.mjs" "github/test/*.test.mjs"`
+   - `node --test "test/**/*.test.mjs"`
    期望两条都 exit 0。另外用 grep 确认 `cordis.patch.yml` 中同时存在 `tool-executor-ptc`、`tool-schedule`、`tool-subagent-fork`、`tool-review-agent`。
-8. 调用 review_agent，prompt：「验收任务，工作目录 <模式仓库>。AC-1：运行 `node --test "test/**/*.test.mjs" "code-pipeline/test/*.test.mjs" "github/test/*.test.mjs"`，输出末行 satisfy `# fail 0` 且 exit=0。AC-2：`node --check client.js` exit=0。只读，不要修改任何文件。」期望：首行 VERDICT，PASS 时「已运行」里列出这两条命令。
+8. 调用 review_agent，prompt：「验收任务，工作目录 <模式仓库>。AC-1：运行 `node --test "test/**/*.test.mjs"`，输出末行 satisfy `# fail 0` 且 exit=0。AC-2：`node --check client.js` exit=0。只读，不要修改任何文件。」期望：首行 VERDICT，PASS 时「已运行」里列出这两条命令。
 
 ## 输出
 一张表：项目｜期望｜实际｜PASS / FAIL / 跳过。最后一行写「自检 x/8 通过（跳过 y 项）」。失败项写出可能原因：工具缺失先查 `plugin_manager` 里 bundle 是否启用、预设行是否报错；界面类问题先看浏览器控制台，再重建 `client.js`。

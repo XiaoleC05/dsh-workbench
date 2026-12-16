@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "GitHub 交付",
+    "description": "为 GitHub 仓库提供 github_workflow 工具与 Issue 优先提示词：预检、每个模块建一个 Issue、分支、PR、读取检查、squash 合并、关闭 Issue 与 Release，全部通过已登录的 gh CLI 执行。",
+    "detail": "docs/DETAIL.md"
+  }
+}

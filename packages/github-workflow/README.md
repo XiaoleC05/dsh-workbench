@@ -1,0 +1,65 @@
+# dsh-github-workflow
+
+GitHub 交付插件：把 GitHub 仓库的 Issue → 分支 → PR → 检查 → 合并 → 关闭 → Release 固化成工具和提示词。纯 Host，无主面板。
+
+原先由 `dsh-rd-suite` 内置，现在独立为 `dsh-github-workflow`，版本从 0.1.0 开始。研发套件的 `preset-rd` 仍保留 GitHub 交付规范；`github_workflow` 工具由本插件提供。
+
+## 功能
+
+- 注册 `github_workflow` 工具，保留全部 8 个动作与原有输出 schema。
+- 注册 `github:issue-first-workflow` 提示词 section：order 700、`interpolate: false`。
+- 保留旧配置字段 `githubIssueFirstWorkflow`，只接受不门控；流程恒为开启。
+- Workbench 加载时可选注册 `dshWorkbenchSummaries` 运行摘要；没有该服务时工具照常可用。
+
+## 动作
+
+| action | 作用 |
+|---|---|
+| `precheck` | 读取 `strategy`（`pr` / `direct`）、默认分支、保护规则与警告 |
+| `create_issue` | 每个模块建一个结构化 Issue |
+| `prepare_branch` | 从默认分支创建或切换到 `<type>/<issue>-<slug>` |
+| `open_pr` | 以 draft 打开 PR，正文包含关闭关键词 |
+| `pr_status` | 读取检查、评审与可合并状态 |
+| `merge_pr` | 检查、评审与 `mergeable` 都满足时合并（默认 squash 并删分支） |
+| `close_issue` | 写入验证评论并确认 Issue 为 CLOSED |
+| `release` | 校验版本与 CHANGELOG 后创建 SemVer tag 与发布说明 |
+
+## 配置
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `githubIssueFirstWorkflow` | `false` | 旧 profile 覆盖仍可传入；读入后不使用，不门控工具或提示词 |
+
+## 依赖与限制
+
+- Host 服务：`tools`、`systemPrompt`、`subprocess`、`workingDirectory`。
+- 需要本机 `git` 与已登录的 `gh` CLI，并能访问 GitHub；缺失时动作返回结构化失败与下一步提示。
+- 只对 GitHub remote 生效（`github.com` 或主机名包含 `github` 标签）；其他项目按普通工程流程处理。
+- 审批、合并与关闭结果只报工具实际确认的状态，不绕过受保护分支。
+- 没有浏览器入口、主面板或设置页。
+
+## 结构
+
+| 路径 | 作用 |
+|---|---|
+| `index.js` | Cordis Host 入口：注册提示词、工具与可选 Workbench 摘要 |
+| `lib/service.js` | 8 个动作的实现 |
+| `lib/process.js` | 有界子进程执行与诊断截断 |
+| `lib/github-remote.js`、`lib/branch-name.js`、`lib/gh-version.js`、`lib/release-check.js`、`lib/result-schema.js`、`lib/workflow-prompt.js` | 纯函数与 schema / 提示词 |
+| `lib/limits.js`、`lib/retry.js`、`lib/error-codes.js` | 自包含的上限、重试与错误码表 |
+| `cordis.patch.yml` | bundle 行：`id: github-workflow`、`name: dsh-github-workflow` |
+| `locale/` | 插件管理页的中英文名称与说明 |
+| `docs/DETAIL.md` | 明细文档 |
+| `test/` | 单元、流程与隔离检查；不随包分发 |
+
+## 安装与测试
+
+在 DSH 的「插件 → 添加插件」中添加本目录，或使用 `plugin_manager install_bundle` 指向 `packages/github-workflow`。
+
+```bash
+node --test "test/**/*.test.mjs"
+```
+
+## 许可
+
+MIT，版权归 XiaoleC05。见 [LICENSE](LICENSE)。

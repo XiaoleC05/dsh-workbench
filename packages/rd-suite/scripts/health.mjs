@@ -104,7 +104,6 @@ export function collectHealth() {
   const testFiles = [
     ...walk(join(root, 'test'), '.test.mjs'),
     ...walk(join(root, 'code-pipeline', 'test'), '.test.mjs'),
-    ...walk(join(root, 'github', 'test'), '.test.mjs'),
   ].map((full) =>
     full
       .slice(root.length + 1)

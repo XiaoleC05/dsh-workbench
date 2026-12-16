@@ -1,10 +1,11 @@
 # dsh-rd-suite — 一个 bundle 的完整 loader 行。
 #
-# 五行：1 个研发模式预设行 + 1 个融合根行 + 1 行 context7 MCP + 2 行可选 MCP（默认禁用）。
+# 五行：1 个研发模式预设行 + 1 个根行 + 1 行 context7 MCP + 2 行可选 MCP（默认禁用）。
 # 研发只有一个模式：侦察与验收是流程内的子代理角色（复用同一个 rd 预设），不占预设位。
-# 融合根行（id: github-issue-first-workflow，name: dsh-rd-suite）由根 index.js 组合：
-# GitHub Issue 优先流程 + 只读状态路由 + 合并后的浏览器模块。
-# 成员实现位于本仓库 code-pipeline/、github/、client-sources/ 与 skills/。
+# 根行沿用旧 id github-issue-first-workflow、name dsh-rd-suite，兼容既有 profile 的 name 断言；
+# 它只提供只读状态路由与合并后的浏览器模块。GitHub 交付流程已拆到独立插件
+# dsh-github-workflow（row id: github-workflow）；preset-rd 仍保留 GitHub 交付规范。
+# 成员实现位于本仓库 code-pipeline/、client-sources/ 与 skills/。
 #
 # ---- 预设 rd：研发模式 ----
 # 基线：@deepseek-ai/dsh-web-app 0.2.2-rc.5 的 presets/standard.patch.yml，并取
@@ -20,7 +21,7 @@
 # 行标记：[shipped] 与官方预设相同（升级后对照官方文件做 diff）；[rd] 本模式取值；[ptc] 取自官方 ptc 预设。
 # PTC 当前禁用（宿主缺执行器包）；宿主提供后删掉该行的 disabled: true 并重载 bundle 即启用。
 # 修改流程：编辑本文件 → 重载 bundle（plugin_manager set_bundle 关再开）→ 新会话核对工具清单；
-#           改界面则先 node scripts/build-client.mjs，改根插件则直接改 code-pipeline/、github/。
+#           改界面则先 node scripts/build-client.mjs，改根插件则直接改 code-pipeline/。
 # 注意：persona 文本里的双花括号占位符只允许 model 与 provider，出现其他写法会导致提示词组装失败。
 
 - insert:
@@ -293,11 +294,12 @@
 # 从已安装的 @deepseek-ai/dsh-client-ui-agent-preset 生成）复用内置 Agent 预设
 # 设置页，并为 rd 这一张卡片补上「模式说明 / 如何使用」（侦察/验收不再是独立模式）。
 #
-# 融合行：一个插件主体同时承载
-#   - GitHub Issue 优先流程（github_workflow 工具与提示词）
+# 根行：一个插件主体承载
 #   - 只读状态路由（/dsh-code-pipeline/api/status，供概览页）
 #   - 合并后的浏览器模块（模式卡片、研发工作台面板）
-# 沿用旧行 id github-issue-first-workflow，让 profile 里已有的该行配置覆盖继续生效。
+# 沿用旧行 id github-issue-first-workflow，让 profile 里已有的该行配置覆盖继续生效；
+# 行 name 仍是 dsh-rd-suite，不要改成新包的 dsh-github-workflow。
+# 这里不再注册 GitHub 工具；需要 github_workflow 时另装并启用 dsh-github-workflow。
 - insert:
     - id: github-issue-first-workflow
       name: 'dsh-rd-suite'
@@ -365,4 +367,4 @@
           - 'codebase-memory-mcp@0.13.0'
         failOnStartupError: true
 
-# GitHub 流程与只读状态路由已融合进上面的融合行，不再单独插入。
+# GitHub 交付流程由独立插件 dsh-github-workflow 提供（它有自己的 bundle patch），本 bundle 不插入它的行。

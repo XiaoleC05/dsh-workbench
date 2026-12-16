@@ -1,6 +1,6 @@
 name: checks
 
-# 与本地同一套门禁：构建产物、测试、preflight 七项。
+# 与本地同一套门禁：构建产物、测试、preflight。
 # 命令不在这里另写一份——test/ci-workflow.test.mjs 会断言两边一致。
 
 on:
@@ -30,7 +30,7 @@ jobs:
         run: node scripts/build-client.mjs
 
       - name: Tests
-        run: node --test "test/**/*.test.mjs" "code-pipeline/test/*.test.mjs" "github/test/*.test.mjs"
+        run: node --test "test/**/*.test.mjs"
 
       - name: Preflight
         run: node scripts/preflight.mjs

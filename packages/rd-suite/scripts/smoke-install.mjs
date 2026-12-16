@@ -54,11 +54,13 @@ export function expandFileEntries(entries, stat, readDir) {
 /**
  * 判定冒烟结果是否通过。
  * @param {{ tools: number; routes: number; members: string[]; patchMembers: string[] }} observed - 观测值
+ * @param {{ allowZeroTools?: boolean }} [options] - 能力预期
  * @returns {string[]} 问题列表
  */
-export function collectSmokeProblems(observed) {
+export function collectSmokeProblems(observed, options = {}) {
   const problems = []
-  if (observed.tools === 0) problems.push('加载后没有注册任何工具')
+  if (observed.tools === 0 && options.allowZeroTools !== true)
+    problems.push('加载后没有注册任何工具')
   if (observed.routes === 0) problems.push('加载后没有注册任何 HTTP 路由')
   for (const member of observed.patchMembers) {
     if (!observed.members.includes(member))
@@ -165,7 +167,10 @@ export async function smokeInstall() {
     }
     tools = registered.tools.length
     routes = registered.routes.length
-    problems.push(...collectSmokeProblems({ tools, routes, members, patchMembers }))
+    // rd-suite no longer ships model-facing tools; its GitHub tool lives in dsh-github-workflow.
+    problems.push(
+      ...collectSmokeProblems({ tools, routes, members, patchMembers }, { allowZeroTools: true }),
+    )
   } finally {
     rmSync(staging, { recursive: true, force: true })
   }
