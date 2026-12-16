@@ -16,7 +16,7 @@
 
 ## 验证
 
-- 根 `node scripts/test-all.mjs` 通过（共 10 组）：
+- 根 `node scripts/test-all.mjs` 通过（共 11 组）：
 
 | 包 | 通过 | 跳过 | 备注 |
 |---|---:|---:|---|
