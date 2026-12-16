@@ -19,3 +19,9 @@ test('workbench separates home, runtime overview, plugin management, app and dia
   assert.match(client, /dshDesktop/)
   assert.match(client, /openFeature/)
 })
+test('client-side summary providers are exposed to plugins and merged into the overview', () => {
+  const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(client, /const clientSummaryRegistry = \{/)
+  assert.match(client, /ctx\.provide\('dshWorkbenchSummaries', clientSummaryRegistry\)/)
+  assert.match(client, /const next = await mergeOverview\(await call\('\/overview'\)\)/)
+})
