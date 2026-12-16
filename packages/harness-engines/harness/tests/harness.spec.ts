@@ -310,6 +310,77 @@ describe('harness binding', () => {
     expect(ctx.bail('api-session/model-selecting', agent, { provider: 'beta', model: 'b' })).toBeUndefined()
   })
 
+  it('explicitly locks the current selection before the first step and keeps the existing guards', async () => {
+    const { ctx } = await harness()
+    const modes = new WeakMap<Agent, boolean>()
+    const teams = {
+      isEnabled: (agent: Agent) => modes.get(agent) === true,
+      async setEnabled(agent: Agent, enabled: boolean) { modes.set(agent, enabled) },
+    }
+    ctx.provide('agentTeams' as never, teams as never)
+    await tick()
+    const agent = await agentOn(ctx, 'explicit-native', 'standard', 'alpha', 'a')
+    await teams.setEnabled(agent, true)
+    expect(ctx.harness.bindingOf(agent.session)).toBeNull()
+    const lock = await ctx.harness.lockSelection(agent, { provider: 'alpha', model: 'a' })
+    expect(lock).toEqual({ selection: { provider: 'alpha', model: 'a' } })
+    expect(ctx.harness.bindingOf(agent.session)).toEqual({
+      engine: 'deepseek-harness', preset: 'standard', provider: 'alpha', model: 'a',
+    })
+    expect(ctx.sessionProjections.getProjections(agent.session).values.modelSelectionLock).toEqual(lock)
+    expect(await ctx.harness.lockSelection(agent)).toEqual(lock)
+    expect(await events(agent, 'plugin:harness/bound')).toHaveLength(1)
+    // A stale request cannot silently lock another route.
+    await expect(ctx.harness.lockSelection(agent, { provider: 'beta', model: 'b' })).rejects.toThrow('invalid')
+    expect(() => agent.model.select({ provider: 'beta', model: 'b' })).toThrow('已锁定')
+    expect(ctx.bail('api-session/model-selecting', agent, { provider: 'beta', model: 'b' }))
+      .toEqual({ reason: expect.stringContaining('已锁定为 DeepSeek Harness · alpha/a') })
+    await expect(teams.setEnabled(agent, false)).rejects.toMatchObject({ code: 'HARNESS_CONFIG_LOCKED' })
+    expect(teams.isEnabled(agent)).toBe(true)
+    await send(agent, 'hello')
+    expect(assistantTexts(agent)).toEqual(['alpha/a: hello'])
+    expect(ctx.harness.bindingOf(agent.session)?.model).toBe('a')
+    expect(await events(agent, 'plugin:harness/bound')).toHaveLength(1)
+  })
+
+  it('explicitly locks an external engine route and runs its first turn on that route', async () => {
+    const { ctx, log } = await harness()
+    const agent = await agentOn(ctx, 'explicit-external', 'standard', 'fake', 'm2')
+    const lock = await ctx.harness.lockSelection(agent, { provider: 'fake', model: 'm2' })
+    expect(lock).toEqual({ selection: { provider: 'fake', model: 'm2' } })
+    expect(ctx.harness.bindingOf(agent.session)).toEqual({
+      engine: 'fake', preset: 'standard', provider: 'fake', model: 'm2',
+    })
+    expect(ctx.sessionProjections.getProjections(agent.session).values.modelSelectionLock).toEqual(lock)
+    await send(agent, 'external hello')
+    expect(log.opens).toHaveLength(1)
+    expect(log.opens[0]?.model).toBe('m2')
+    expect(log.turns).toEqual([['external hello']])
+    expect(() => agent.model.select({ provider: 'fake', model: 'm1' })).toThrow('已锁定')
+    await expect(ctx.harness.lockSelection(agent, { provider: 'fake', model: 'm1' })).rejects.toThrow('invalid')
+    expect(await ctx.harness.lockSelection(agent)).toEqual(lock)
+    expect(await events(agent, 'plugin:harness/bound')).toHaveLength(1)
+  })
+
+  it('dispatches explicit lock with its requested route through the settings operation', async () => {
+    const { ctx } = await harness()
+    const agent = await agentOn(ctx, 'explicit-rpc', 'standard', 'beta', 'b')
+    const operate = (ctx.harness as unknown as {
+      operate(method: string, payload: unknown, signal: AbortSignal): Promise<unknown>
+    }).operate.bind(ctx.harness)
+    const lock = await operate('lock', {
+      sessionId: agent.id, selection: { provider: 'beta', model: 'b' },
+    }, new AbortController().signal)
+    expect(lock).toEqual({ selection: { provider: 'beta', model: 'b' } })
+    expect(ctx.harness.bindingOf(agent.session)).toMatchObject({ provider: 'beta', model: 'b' })
+    await expect(operate('lock', {
+      sessionId: agent.id, selection: { provider: 'alpha', model: 'a' },
+    }, new AbortController().signal)).rejects.toThrow('invalid')
+    expect(ctx.harness.bindingOf(agent.session)).toMatchObject({ provider: 'beta', model: 'b' })
+    await expect(operate('lock', { sessionId: 'missing-session' }, new AbortController().signal)).rejects.toThrow('no-process')
+    await expect(operate('lock', {}, new AbortController().signal)).rejects.toThrow('invalid')
+  })
+
   it('locks agent teamwork as soon as the Session binds', async () => {
     const { ctx } = await harness()
     const modes = new WeakMap<Agent, boolean>()

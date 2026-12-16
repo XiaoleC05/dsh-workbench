@@ -3,8 +3,10 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store';
 import { EnginePane, EngineRow } from "./EngineMenu.js";
 import { EnginePanelBody, EnginePanelFrame, EnginePanelIcon, PANEL_ID } from "./EnginePanel.js";
 import { CollaborationToggle } from "./CollaborationToggle.js";
+import { DockStatus } from "./DockStatus.js";
 import { SessionRouteLabel } from "./SessionRouteLabel.js";
-import { registerActivities } from "./processes.js";
+import { observeProcesses, registerActivities } from "./processes.js";
+import { launchNewSession } from "./session-launch.js";
 import { registerContextReadings } from "./context.js";
 import { makeOperationsRequest } from "./operation-request.js";
 import { registerCatalogScope } from "./catalog-scope.js";
@@ -80,6 +82,27 @@ export function apply(ctx) {
         const response = await ctx.remote.agentTeams.setEnabled(sessionId, enabled);
         return response.ok ? null : response.error.message;
     };
+    const lockSelection = async (sessionId, selection) => {
+        try {
+            const result = await connection.rpc.call(SETTINGS_CHANNEL, 'lock', { sessionId, selection });
+            if (result.ok)
+                return null;
+            const code = result.error?.code ?? 'unavailable';
+            const message = result.error?.message;
+            if (typeof message === 'string' && message.length > 0 && message !== code)
+                return message;
+            if (code === 'invalid')
+                return ctx.locale.bind(NS)('error.lockInvalid');
+            if (code === 'no-process')
+                return ctx.locale.bind(NS)('error.lockNoProcess');
+            return ctx.locale.bind(NS)('error.lockUnavailable');
+        }
+        catch (error) {
+            return error instanceof Error ? error.message : String(error);
+        }
+    };
+    // uiWorkspace is optional on hosts without the workspace UI; the locked route still reads its state.
+    const newSession = (sessionId) => launchNewSession(ctx, sessionId).then(failure => failure === 'unsupported' ? ctx.locale.bind(NS)('error.lockUnavailable') : failure);
     ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
         name: 'conversation.input.model.options',
         id: 'harness-engine',
@@ -93,6 +116,8 @@ export function apply(ctx) {
         inject: (sessionId) => ({
             hooks: { catalog },
             selectEngine: selection => selectEngine(sessionId, selection),
+            lockSelection: selection => lockSelection(sessionId, selection),
+            newSession: () => newSession(sessionId),
         }),
     }, EnginePane));
     const sessionStatus = () => ({ hooks: { catalog } });
@@ -107,8 +132,22 @@ export function apply(ctx) {
     registerActivities(ctx);
     ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
         name: 'conversation.composer.dock',
-        id: 'harness-team',
+        id: 'harness-status',
         order: 2,
+        locale: NS,
+        inject: (sessionId) => {
+            const processes = observeProcesses(ctx, sessionId);
+            return {
+                hooks: { catalog, processes },
+                newSession: () => newSession(sessionId),
+                retryProcesses: () => { processes.refresh(); },
+            };
+        },
+    }, DockStatus));
+    ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+        name: 'conversation.composer.dock',
+        id: 'harness-team',
+        order: 3,
         locale: NS,
         inject: () => ({ setTeamMode }),
     }, CollaborationToggle));

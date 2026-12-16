@@ -3,10 +3,28 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+  min-height: calc(22px + var(--dsh-content-font-delta-secondary, 0px));
   flex: 0 1 auto;
   font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
   line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
   white-space: nowrap;
+}
+
+.placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 22px;
+  height: calc(22px + var(--dsh-content-font-delta-secondary, 0px));
+}
+
+.skeleton {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .toggle, .badge {
@@ -61,7 +79,7 @@
   display: inline-block;
   flex: 0 1 auto;
   min-width: 0;
-  max-width: min(260px, 40vw);
+  max-width: min(220px, 32vw);
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: middle;

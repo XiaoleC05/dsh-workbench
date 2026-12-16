@@ -9,6 +9,7 @@ import schema from '@deepseek-ai/schemastery'
 import { SETTINGS_CHANNEL, type EngineDocument, type EnginePreferences, type EngineProcessStatus, type CustomEngine, type ModelRow, type NewSessionDefaults } from './preferences.ts'
 import type { HarnessEngine, HarnessEngineModel, HarnessEngineRoute } from './types.ts'
 import { openSwitch, readSwitch, switchEnvironment, switchLauncher } from './switch.ts'
+import { HarnessEngineError } from './error.ts'
 
 const label = schema.string().min(1).max(256).required()
 export const customEngineSchema = schema.array(schema.object({
@@ -249,6 +250,9 @@ export function mountEngineSettings(ctx: Context, source: SettingsSource): void 
       } catch (error) {
         if (signal.aborted) throw error
         if (error instanceof z.ZodError) return fail('invalid')
+        if (error instanceof HarnessEngineError) {
+          return { ok: false, error: { code: error.code, message: error.message, details: {} } }
+        }
         if (error instanceof Error && ['no-process', 'unsupported', 'invalid', 'unsupported-provider', 'subagents-unavailable', 'invalid-engine'].includes(error.message)) return fail(error.message)
         return fail(error instanceof Error && Reflect.get(error, 'code') === 'SETTINGS_CONFLICT' ? 'conflict' : 'unavailable')
       }

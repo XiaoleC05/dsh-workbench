@@ -21,8 +21,10 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { EnginePane, EngineRow, type EnginePaneInjected } from './EngineMenu.tsx'
 import { EnginePanelBody, EnginePanelFrame, EnginePanelIcon, PANEL_ID, type EnginePanelInjected } from './EnginePanel.tsx'
 import { CollaborationToggle, type CollaborationToggleInjected } from './CollaborationToggle.tsx'
+import { DockStatus, type DockStatusInjected } from './DockStatus.tsx'
 import { SessionRouteLabel, type SessionStatusInjected } from './SessionRouteLabel.tsx'
-import { registerActivities } from './processes.ts'
+import { observeProcesses, registerActivities } from './processes.ts'
+import { launchNewSession } from './session-launch.ts'
 import { registerContextReadings } from './context.ts'
 import { makeOperationsRequest } from './operation-request.ts'
 import { registerCatalogScope } from './catalog-scope.ts'
@@ -100,6 +102,24 @@ export function apply(ctx: Context): void {
     const response = await ctx.remote.agentTeams.setEnabled(sessionId, enabled)
     return response.ok ? null : response.error.message
   }
+  const lockSelection = async (sessionId: SessionId, selection: RouteSelection): Promise<string | null> => {
+    try {
+      const result = await connection.rpc.call(SETTINGS_CHANNEL, 'lock', { sessionId, selection })
+      if (result.ok) return null
+      const code = result.error?.code ?? 'unavailable'
+      const message: unknown = result.error?.message
+      if (typeof message === 'string' && message.length > 0 && message !== code) return message
+      if (code === 'invalid') return ctx.locale.bind(NS)('error.lockInvalid')
+      if (code === 'no-process') return ctx.locale.bind(NS)('error.lockNoProcess')
+      return ctx.locale.bind(NS)('error.lockUnavailable')
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error)
+    }
+  }
+  // uiWorkspace is optional on hosts without the workspace UI; the locked route still reads its state.
+  const newSession = (sessionId: SessionId): Promise<string | null> => launchNewSession(ctx, sessionId).then(
+    failure => failure === 'unsupported' ? ctx.locale.bind(NS)('error.lockUnavailable') : failure,
+  )
 
   ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
     name: 'conversation.input.model.options',
@@ -114,6 +134,8 @@ export function apply(ctx: Context): void {
     inject: (sessionId): EnginePaneInjected => ({
       hooks: { catalog },
       selectEngine: selection => selectEngine(sessionId, selection),
+      lockSelection: selection => lockSelection(sessionId, selection),
+      newSession: () => newSession(sessionId),
     }),
   }, EnginePane))
   const sessionStatus = (): SessionStatusInjected => ({ hooks: { catalog } })
@@ -128,8 +150,22 @@ export function apply(ctx: Context): void {
   registerActivities(ctx)
   ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
     name: 'conversation.composer.dock',
-    id: 'harness-team',
+    id: 'harness-status',
     order: 2,
+    locale: NS,
+    inject: (sessionId): DockStatusInjected => {
+      const processes = observeProcesses(ctx, sessionId)
+      return {
+        hooks: { catalog, processes },
+        newSession: () => newSession(sessionId),
+        retryProcesses: () => { processes.refresh() },
+      }
+    },
+  }, DockStatus))
+  ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+    name: 'conversation.composer.dock',
+    id: 'harness-team',
+    order: 3,
     locale: NS,
     inject: (): CollaborationToggleInjected => ({ setTeamMode }),
   }, CollaborationToggle))
