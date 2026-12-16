@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Personalization",
+    "description": "Manage persona facts, writing-rule cards and style presets, preview effective rules and conflicts, and review expression-quality counts.",
+    "detail": "docs/DETAIL.md"
+  }
+}

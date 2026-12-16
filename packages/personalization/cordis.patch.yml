@@ -1,0 +1,25 @@
+# dsh-personalization — 独立个性化插件的 loader 行。
+#
+# 只承载画像与规则卡（persona）、风格预设（style）和三个功能开关。
+# 旧 assist-core 行的 persona/style/features 不会自动继承：迁移时把要保留的
+# 配置段复制到本行；详见 README 的「从 assist-suite 迁移」。
+#
+# persona/style 的存储与 /assist-suite/persona、/assist-suite/style 路由保持不变，
+# 画像数据仍在 <DSH_HOME>/storages/confluence/v1，无需迁移。
+
+- insert:
+    - id: personalization
+      name: 'dsh-personalization'
+      config:
+        persona: {}
+        style:
+          selections:
+            reply: im-peer
+            code: senior-engineer
+            docs: manual
+            webCopy: plain-product
+        # 只认 profile / styleCards / style 三个键；缺省为 true。
+        features:
+          profile: true
+          styleCards: true
+          style: true

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="dsh-personalization">
+  <rect width="64" height="64" rx="14" fill="#eef0ff"/>
+  <circle cx="23" cy="21" r="8" fill="none" stroke="#5b57c9" stroke-width="3.4"/>
+  <path d="M9 48c0-8 6-14 14-14s14 6 14 14" fill="none" stroke="#5b57c9" stroke-width="3.4" stroke-linecap="round"/>
+  <g fill="none" stroke="#2b8a7e" stroke-width="3.4" stroke-linecap="round">
+    <path d="M39 19h15M39 32h15M39 45h15"/>
+    <circle cx="47" cy="19" r="3.2" fill="#eef0ff"/>
+    <circle cx="42" cy="32" r="3.2" fill="#eef0ff"/>
+    <circle cx="50" cy="45" r="3.2" fill="#eef0ff"/>
+  </g>
+</svg>
