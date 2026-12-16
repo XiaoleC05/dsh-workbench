@@ -9,14 +9,14 @@
 三种入口，同一套代码：
 
 ```powershell
-# 1. 独立跑一局
-node bin/cascade.js run --question "单体订单系统要不要拆微服务？" --scenario architecture
+# 1. 独立跑一局（离线示例显式选择 sim；真实模式用 dsh / relay / anthropic）
+node bin/cascade.js run --question "单体订单系统要不要拆微服务？" --scenario architecture --channel sim
 
 # 2. 起面板（默认 http://127.0.0.1:57510/panel/）
-node bin/cascade.js panel
+node bin/cascade.js panel --channel sim
 
-# 3. 跑定量评测
-node bin/cascade.js eval --cases arch-01,debt-02 --groups A,B,C
+# 3. 跑定量评测（离线示例）
+node bin/cascade.js eval --cases arch-01,debt-02 --groups A,B,C --channel sim
 ```
 
 装在 DSH 里时，插件入口会同时注册：

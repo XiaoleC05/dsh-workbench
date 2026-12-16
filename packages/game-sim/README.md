@@ -24,19 +24,19 @@ Token   1254/120000
 ```bash
 git clone https://github.com/XiaoleC05/dsh-game-sim.git
 cd dsh-game-sim
-node bin/cascade.js run --question "单体订单系统要不要拆微服务？" --scenario architecture
+node bin/cascade.js run --question "单体订单系统要不要拆微服务？" --scenario architecture --channel sim
 ```
 
 跑完会打印轨迹摘要与最终方案，产物落在 `./.cascade/`。想看界面：
 
 ```bash
-node bin/cascade.js panel        # http://127.0.0.1:57510/panel/
+node bin/cascade.js panel --channel sim   # http://127.0.0.1:57510/panel/
 ```
 
 验证安装：
 
 ```bash
-npm test                         # 210 项单元/集成/视图级测试
+npm test                         # 218 项单元/集成/视图级测试
 npm run accept:cascade           # 20 项离线验收，不联网
 ```
 
@@ -54,7 +54,7 @@ dsh plugin add ./local-dsh-game-sim-0.10.0.tgz
 
 升级前备份自定义配置和任务数据。安装时如返回 `already-installed`，在同一 profile 中移除旧包后再添加新版。
 
-插件激活后有四个入口，离线使用无需 API Key。
+插件激活后有四个入口，显式选择 `channel: sim` 即可离线使用，无需 API Key；默认是严格模式，要求真实通道可用。
 
 | 入口 | 形态 | 作用 |
 |---|---|---|
@@ -107,12 +107,12 @@ iframe 入口用 hash 定位控制台内部视图，面板原有八个视图、�
 **定量对照**：32 个用例、三组对照（单模型直出 / 无技能串联 / 预设技能+盲审）加一组全量上下文消融，算检出率、幻觉抑制率、闭环率、早停节省率。
 
 ```bash
-npm run cascade:eval -- --cases arch-01,debt-01
+npm run cascade:eval -- --cases arch-01,debt-01 --channel sim
 ```
 
 ## 接真实模型
 
-三条通道同一接口，按配置顺序选：`relay`（OpenAI 兼容中转站）→ `anthropic`（原生 Messages API）→ `dsh`（宿主 provider 路由）→ `sim`（离线模拟）。
+真实通道按配置顺序选：`relay`（OpenAI 兼容中转站）→ `anthropic`（原生 Messages API）→ `dsh`（宿主 provider 路由）。显式真实通道缺条件或 `auto` 没有真实通道时默认报 `CHANNEL_UNAVAILABLE`，不静默回落；只有显式 `channel: sim`，或 `auto` 配 `allowSimFallback: true`，才使用离线模拟。每次运行前都会重新解析通道，并把通道、回落标记与原因写入快照、报告、命令/工具结果与 eval 记录。
 
 ```bash
 export DSH_CASCADE_RELAY_BASE_URL=https://api.example.com/v1
@@ -125,7 +125,8 @@ Key 只从配置或环境变量读，不进轨迹、不进报告。队列里写 
 
 | 键 | 默认 | 作用 |
 |---|---|---|
-| `channel` | `auto` | `auto` / `dsh` / `relay` / `anthropic` / `sim` |
+| `channel` | `auto` | `auto` / `dsh` / `relay` / `anthropic` / `sim`；默认严格，显式 `sim` 仍可用 |
+| `allowSimFallback` | `false` | 仅允许 `auto` 无真实通道时回落 `sim`，并记录 fallback 原因 |
 | `workspace` | 会话/默认工作区 | 产物落盘位置；显式配置优先，留空按会话工作区解析 |
 | `storageRoot` | `.cascade` | 轨迹根目录；相对工作区，绝对路径原样 |
 | `standaloneGraceMs` | `1500` | 等宿主注入 webServer 后才起独立端口 |

@@ -46,6 +46,7 @@ export function apply(ctx, config) {
       const plugin = createCascadeHostPlugin(ctx, {
         workspace: cascadeSettings.workspace || '',
         channel: cascadeSettings.channel ?? 'auto',
+        allowSimFallback: cascadeSettings.allowSimFallback === true,
         defaultProvider: cascadeSettings.defaultProvider || '',
         relayBaseUrl: cascadeSettings.relayBaseUrl,
         relayApiKey: cascadeSettings.relayApiKey,
