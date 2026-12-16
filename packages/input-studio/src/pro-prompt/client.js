@@ -11,8 +11,8 @@
 //   - one page in the right Sidebar (kind `input-studio`) with the same panel;
 //   - one sidebar icon entry (id `input-studio`, hidden while Workbench owns
 //     the single sidebar entry);
-//   - suggestion chips below the latest completed assistant turn while the
-//     composer draft is empty (quick prompts);
+//   - suggestion chips below the latest closed assistant turn while the
+//     composer is idle (quick prompts; a draft does not hide them);
 //   - right-side composer actions: optimize (direct, no confirmation, click
 //     again to cancel) and voice toggle (start / stop + insert).
 //   - the `inputStudioNavigation` service: open(view) selects the main panel
@@ -225,7 +225,7 @@ window.__ModuleLoader__.load({
       "featureSaveFailed": "功能开关保存失败",
       "featurePending": "保存中…",
       "sectionQuickPrompts": "快捷提问",
-      "quickPromptsDesc": "最新回答下方显示的问题胶囊；点击会把整句写入并发送。只在输入框为空、且最新一轮回答已结束时出现。",
+      "quickPromptsDesc": "最新回答下方显示的问题胶囊；输入框为空时点击直接发送，有草稿时只插入光标处。只在最新一轮回答已结束且不在发送中时出现。",
       "quickPromptsEmpty": "当前没有可用的快捷提问。",
       "quickPromptsConfigHint": "快捷提问来自 input-studio 配置里的 proPrompt.quickPrompts（最多 6 条）。",
       "quickPromptsCount": "共 {n} 条"
@@ -392,6 +392,16 @@ window.__ModuleLoader__.load({
       };
     }
 
+    /** 仅接受数组；丢弃无效条目，空数组表示清空。 */
+    function readQuickPrompts(value) {
+      if (!Array.isArray(value)) return null;
+      return value.filter(function (entry) {
+        return entry !== null && typeof entry === 'object'
+          && typeof entry.label === 'string' && typeof entry.text === 'string'
+          && entry.text.trim() !== '';
+      });
+    }
+
     function createStudio() {
       let state = {
         status: 'idle',
@@ -403,10 +413,12 @@ window.__ModuleLoader__.load({
         defaultPersisted: true,
         preparing: false,
         prepareError: null,
+        quickPromptsFor: '',
       };
       const listeners = new Set();
       let loading = null;
       let loadedFor = '';
+      const quickPromptsBySession = new Map();
 
       function emit() {
         listeners.forEach(function (listener) { listener(); });
@@ -479,8 +491,13 @@ window.__ModuleLoader__.load({
         }
       }
 
-      function applyStatus(data) {
+      function applyStatus(data, forSession) {
         const source = data !== null && typeof data === 'object' ? data : {};
+        const incomingQuickPrompts = readQuickPrompts(source.quickPrompts);
+        if (incomingQuickPrompts !== null) quickPromptsBySession.set(forSession, incomingQuickPrompts);
+        const quickPrompts = incomingQuickPrompts !== null
+          ? incomingQuickPrompts
+          : (quickPromptsBySession.get(forSession) || []);
         const defaultMode = source.defaultMode === 'structure' ? 'structure' : 'faithful';
         const defaultPersisted = source.defaultPersisted !== false;
         const asr = source.asr !== null && typeof source.asr === 'object'
@@ -492,6 +509,7 @@ window.__ModuleLoader__.load({
         const patch = {
           status: 'ready',
           error: null,
+          quickPromptsFor: forSession,
           server: {
             ...defaultServer(),
             ...source,
@@ -499,6 +517,7 @@ window.__ModuleLoader__.load({
             asrReady: source.asrReady === true || asr.ready === true,
             modelState: typeof source.modelState === 'string' ? source.modelState : asr.state,
             model,
+            quickPrompts,
           },
           defaultMode,
           defaultPersisted,
@@ -516,12 +535,19 @@ window.__ModuleLoader__.load({
         if (!force && state.status === 'loading') return;
         if (!force && state.status === 'ready' && (forSession === '' || loadedFor === forSession)) return;
         if (loading !== null && !force) return loading;
-        set({ status: 'loading', error: null });
+        const cachedQuickPrompts = quickPromptsBySession.get(forSession);
+        const loadingQuickPrompts = Array.isArray(cachedQuickPrompts) ? cachedQuickPrompts : [];
+        set({
+          status: 'loading',
+          error: null,
+          quickPromptsFor: forSession,
+          server: { ...state.server, quickPrompts: loadingQuickPrompts },
+        });
         loading = (async function () {
           try {
             const query = forSession === '' ? '' : '?sessionId=' + encodeURIComponent(forSession);
             const data = await request('/status' + query, { timeoutMs: 15000 });
-            applyStatus(data);
+            applyStatus(data, forSession);
             loadedFor = forSession;
           } catch (error) {
             set({
@@ -1431,20 +1457,14 @@ window.__ModuleLoader__.load({
       const feedback = useComposerNotice();
 
       React.useEffect(function () { studio.ensureLoaded(sessionId); }, [studio, sessionId]);
-      const quickPrompts = state.status === 'ready' && state.server !== null && typeof state.server === 'object'
-        && Array.isArray(state.server.quickPrompts)
-        ? state.server.quickPrompts.filter(function (entry) {
-          return entry !== null && typeof entry === 'object'
-            && typeof entry.label === 'string' && typeof entry.text === 'string' && entry.text !== '';
-        })
+      const quickPrompts = state.quickPromptsFor === sessionId && state.server !== null && typeof state.server === 'object'
+        ? (readQuickPrompts(state.server.quickPrompts) || [])
         : [];
       const draft = input !== null && typeof input.draft === 'string' ? input.draft : '';
       const phase = input !== null && typeof input.phase === 'string' ? input.phase : 'plain';
-      const attachmentIds = input !== null && Array.isArray(input.attachmentIds) ? input.attachmentIds : [];
       const isLatestClosedTurn = turn !== null && turn.status === 'closed'
         && latestTurn !== null && latestTurn !== undefined && Number(turn.turn) === Number(latestTurn);
-      const inputEmpty = draft.trim() === '' && phase === 'plain' && attachmentIds.length === 0;
-      if (!showQuick || quickPrompts.length === 0 || !isLatestClosedTurn || !inputEmpty) return null;
+      if (!showQuick || quickPrompts.length === 0 || !isLatestClosedTurn || phase !== 'plain') return null;
       const prevent = function (event) { event.preventDefault(); };
       const send = function (text) {
         const outcome = sendQuickPrompt(inputActions, draft, text);
