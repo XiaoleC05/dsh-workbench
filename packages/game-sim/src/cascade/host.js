@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import manifest from '../../package.json' with { type: 'json' };
 import { createStore, newRoundId } from './store.js';
 import { createEngine } from './engine.js';
-import { createGateway, pickPort } from './gateway/index.js';
+import { createGateway, pickPort, channelError } from './gateway/index.js';
 import { DEFAULT_POOL, discoverPool } from './pool.js';
 import { createCascadeHandler } from './panel/api.js';
 import { createRunRegistry } from './runs.js';
@@ -140,8 +140,10 @@ function ownerOf(agent) {
 
 function statusSummary(round) {
   const nodes = (round.nodes ?? []).map((run) => run.nodeId + ':' + run.status).join(' ');
+  const channel = round.channel ?? '未记录';
   return [
     '轨迹 ' + round.roundId + ' · ' + (round.status === 'done' ? '完成' : round.status),
+    '通道 ' + channel + (round.channelFallback ? '（回落）' : '') + (round.channelReason ? ' · ' + round.channelReason : ''),
     '节点 ' + nodes,
     round.earlyStop ? '在 MN-1 早停，' + (round.skipped ?? []).join('、') + ' 未执行' : round.judgeEntered ? '进入 MN 裁决' : '未进入裁决',
     '指标 通过率 ' + fmt(round.metrics?.passRate) + ' · 异议率 ' + fmt(round.metrics?.disagreeRate) + ' · 闭环率 ' + fmt(round.metrics?.closureRate) + ' · 节省率 ' + fmt(round.metrics?.savedTokenRate),
@@ -156,7 +158,7 @@ function fmt(value) {
 
 /**
  * @param {object} ctx Cordis 上下文
- * @param {{ workspace?: string, channel?: string, relayBaseUrl?: string, relayApiKey?: string, tokenLimit?: number, nodeTimeoutMs?: number, route?: boolean, panel?: boolean, panelPort?: number }} [config]
+ * @param {{ workspace?: string, channel?: string, allowSimFallback?: boolean, relayBaseUrl?: string, relayApiKey?: string, tokenLimit?: number, nodeTimeoutMs?: number, route?: boolean, panel?: boolean, panelPort?: number }} [config]
  */
 export function createCascadeHostPlugin(ctx, config = {}) {
   const log = loggerOf(ctx);
@@ -170,50 +172,113 @@ export function createCascadeHostPlugin(ctx, config = {}) {
   let panelServer = null;
   let panelMounted = false;
 
-  /** 一个工作区一套 store/engine/gateway；面板与工具共用。 */
-  function contextFor(workspace) {
-    const key = String(workspace ?? '.');
-    if (contexts.has(key)) return contexts.get(key);
-    const store = createStore({ workspace: key, root: config.storageRoot || undefined });
-    // provider 名单是可增长的数组：通道拿到的是同一个引用，
-    // 异步发现完成后新路由立刻生效，不用重建通道。
-    const providerNames = [];
-    const picked = pickPort({
+  function channelConfig() {
+    return {
+      channel: config.channel ?? 'auto',
+      allowSimFallback: config.allowSimFallback === true,
+      relayBaseUrl: config.relayBaseUrl,
+      relayApiKey: config.relayApiKey,
+      anthropicBaseUrl: config.anthropicBaseUrl,
+      anthropicApiKey: config.anthropicApiKey,
+      defaultProvider: config.defaultProvider ?? '',
+    };
+  }
+
+  function pickPortFor(entry) {
+    return pickPort({
       ctx,
-      providers: providerNames,
-      config: {
-        channel: config.channel ?? 'auto',
-        relayBaseUrl: config.relayBaseUrl,
-        relayApiKey: config.relayApiKey,
-        anthropicBaseUrl: config.anthropicBaseUrl,
-        anthropicApiKey: config.anthropicApiKey,
-        defaultProvider: config.defaultProvider ?? '',
-      },
+      // 名单未就绪时传惰性函数而不是空数组：DSH 端口会在发请求前向 llm.listProviders() 求证。
+      providers: () => (entry.providerNames.length > 0 ? entry.providerNames : null),
+      config: channelConfig(),
       annotations: toAnnotations(),
       nodeCount: 4,
       skillOn: true,
     });
-    const gateway = createGateway({
-      port: picked.port,
-      nodeTimeoutMs: config.nodeTimeoutMs ?? LIMITS.NODE_TIMEOUT_MS,
-    });
-    const engine = createEngine({ store, gateway });
+  }
+
+  function applyPicked(entry, picked) {
+    entry.port = picked.port ?? null;
+    entry.mode = picked.mode;
+    entry.channel = picked.channel ?? picked.mode;
+    entry.reason = picked.reason ?? null;
+    entry.fallback = Boolean(picked.fallback);
+    entry.requested = picked.requested ?? null;
+    entry.code = picked.code ?? null;
+  }
+
+  function channelInfo(entry) {
+    return {
+      channel: entry.mode,
+      requested: entry.requested,
+      fallback: Boolean(entry.fallback),
+      reason: entry.reason ?? null,
+      code: entry.code ?? null,
+    };
+  }
+
+  function channelFailure(entry) {
+    return channelError({ code: entry.code, reason: entry.reason, requested: entry.requested });
+  }
+
+  /** 每次 run 前重新解析通道：llm 服务迟到时可以从 unavailable 恢复。 */
+  async function prepareEntryForRun(entry) {
+    if (entry.poolSource === 'default' || entry.providerNames.length === 0) {
+      await ensurePool(entry);
+      if (entry.poolSource === 'default' || entry.providerNames.length === 0) {
+        const retry = discoverModels(entry).catch((error) => {
+          log?.warn?.('cascade 模型发现失败：' + (error?.message ?? error));
+        });
+        entry.ready = retry;
+        await Promise.race([retry, new Promise((resolve) => setTimeout(resolve, POOL_DISCOVERY_WAIT_MS))]);
+      }
+    }
+    applyPicked(entry, pickPortFor(entry));
+    if (entry.gateway) entry.gateway.label = CHANNEL_LABEL[entry.mode] ?? entry.mode;
+    if (!entry.port) throw channelFailure(entry);
+    return entry;
+  }
+
+  /** 一个工作区一套 store/engine/gateway；面板与工具共用，通道在每次 run 前刷新。 */
+  function contextFor(workspace) {
+    const key = String(workspace ?? '.');
+    if (contexts.has(key)) return contexts.get(key);
+    const store = createStore({ workspace: key, root: config.storageRoot || undefined });
+    const providerNames = [];
     const entry = {
       store,
-      gateway,
-      engine,
+      gateway: null,
+      engine: null,
       runs: createRunRegistry(),
-      mode: picked.mode,
-      reason: picked.reason,
-      port: picked.port,
+      mode: 'unavailable',
+      channel: 'unavailable',
+      reason: null,
+      fallback: false,
+      requested: null,
+      code: 'CHANNEL_UNAVAILABLE',
+      port: null,
       providerNames,
       pool: [...DEFAULT_POOL],
       poolSource: 'default',
       ready: null,
     };
+    applyPicked(entry, pickPortFor(entry));
+    entry.gateway = createGateway({
+      // 端口动态解析：contextFor 首次创建时可能还没有真实通道，之后每次 run 前会刷新 entry.port。
+      port: {
+        get id() { return entry.mode; },
+        get label() { return CHANNEL_LABEL[entry.mode] ?? entry.mode; },
+        async *stream(request = {}) {
+          if (!entry.port) throw channelFailure(entry);
+          yield* entry.port.stream(request);
+        },
+      },
+      nodeTimeoutMs: config.nodeTimeoutMs ?? LIMITS.NODE_TIMEOUT_MS,
+    });
+    entry.engine = createEngine({ store, gateway: entry.gateway, channel: () => channelInfo(entry) });
     entry.ready = discoverModels(entry).catch((error) => {
       log?.warn?.('cascade 模型发现失败，沿用兜底池：' + (error?.message ?? error));
     });
+    entry.refreshChannel = () => prepareEntryForRun(entry);
     contexts.set(key, entry);
     return entry;
   }
@@ -267,6 +332,7 @@ export function createCascadeHostPlugin(ctx, config = {}) {
   async function runOne(input, agent, signal) {
     const workspace = workspaceFor(agent);
     const entry = await ensurePool(contextFor(workspace));
+    await prepareEntryForRun(entry);
     const scenarioId = String(input?.scenarioId ?? 'architecture');
     const scenario = getScenario(scenarioId);
     if (!scenario) throw new Error('未知场景：' + scenarioId);
@@ -431,7 +497,11 @@ export function createCascadeHostPlugin(ctx, config = {}) {
           const { task, round } = await runOne(input, context?.agent ?? null, context?.signal);
           return {
             text: ['任务 ' + task.id, statusSummary(round), '', round.final?.body ?? ''].join('\n'),
-            value: { taskId: task.id, roundId: round.roundId, metrics: round.metrics, final: round.final?.body ?? '' },
+            value: {
+              taskId: task.id, roundId: round.roundId, metrics: round.metrics, final: round.final?.body ?? '',
+              channel: round.channel ?? null, channelRequested: round.channelRequested ?? null,
+              channelFallback: Boolean(round.channelFallback), channelReason: round.channelReason ?? null,
+            },
           };
         },
       },
@@ -541,20 +611,14 @@ export function createCascadeHostPlugin(ctx, config = {}) {
         output: TEXT_OUTPUT,
         execute: async (input, context) => {
           const workspace = workspaceFor(context?.agent ?? null);
-          // 评测也要用真实路由与已发现的池，否则队列名对不上宿主，直接落回离线模拟。
+          // 评测开始前同样重新解析真实通道；不可用就 fail-closed，不能继续评分。
           const entry = await ensurePool(contextFor(workspace));
+          await prepareEntryForRun(entry);
           const harness = createEvalHarness({
             workspace,
-            config: {
-              channel: config.channel ?? 'auto',
-              relayBaseUrl: config.relayBaseUrl,
-              relayApiKey: config.relayApiKey,
-              anthropicBaseUrl: config.anthropicBaseUrl,
-              anthropicApiKey: config.anthropicApiKey,
-              defaultProvider: config.defaultProvider ?? '',
-            },
+            config: channelConfig(),
             ctx,
-            providers: entry.providerNames,
+            providers: () => (entry.providerNames.length > 0 ? entry.providerNames : null),
             pool: entry.pool,
           });
           const result = await harness.run({
@@ -564,7 +628,11 @@ export function createCascadeHostPlugin(ctx, config = {}) {
           });
           return {
             text: result.report,
-            value: { runId: result.runId, groups: result.groups, reportPath: result.reportPath },
+            value: {
+              runId: result.runId, groups: result.groups, reportPath: result.reportPath,
+              channel: result.config?.channel ?? null, channelFallback: Boolean(result.config?.channelFallback),
+              channelReason: result.config?.channelReason ?? null,
+            },
           };
         },
       },
@@ -590,23 +658,19 @@ export function createCascadeHostPlugin(ctx, config = {}) {
       store: entry.store,
       engine: entry.engine,
       runs: entry.runs,
-      channel: entry.mode,
-      channelLabel: CHANNEL_LABEL[entry.mode] ?? entry.mode,
+      channel: () => entry.mode,
+      channelLabel: () => CHANNEL_LABEL[entry.mode] ?? entry.mode,
       channelReason: () => entry.reason,
+      channelFallback: () => entry.fallback,
+      channelRequested: () => entry.requested,
+      beforeRun: () => prepareEntryForRun(entry),
       pool: () => entry.pool,
       poolSource: () => entry.poolSource,
       evalOptions: {
         ctx,
-        providers: entry.providerNames,
-        pool: entry.pool,
-        config: {
-          channel: config.channel ?? 'auto',
-          relayBaseUrl: config.relayBaseUrl,
-          relayApiKey: config.relayApiKey,
-          anthropicBaseUrl: config.anthropicBaseUrl,
-          anthropicApiKey: config.anthropicApiKey,
-          defaultProvider: config.defaultProvider ?? '',
-        },
+        providers: () => (entry.providerNames.length > 0 ? entry.providerNames : null),
+        get pool() { return entry.pool; },
+        config: channelConfig(),
       },
       verifier,
       requireAuth: config.requireAuth,
@@ -654,23 +718,19 @@ export function createCascadeHostPlugin(ctx, config = {}) {
         store: entry.store,
         engine: entry.engine,
         runs: entry.runs,
-        channel: entry.mode,
-        channelLabel: CHANNEL_LABEL[entry.mode] ?? entry.mode,
+        channel: () => entry.mode,
+        channelLabel: () => CHANNEL_LABEL[entry.mode] ?? entry.mode,
         channelReason: () => entry.reason,
+        channelFallback: () => entry.fallback,
+        channelRequested: () => entry.requested,
+        beforeRun: () => prepareEntryForRun(entry),
         pool: () => entry.pool,
         poolSource: () => entry.poolSource,
         evalOptions: {
           ctx,
-          providers: entry.providerNames,
-          pool: entry.pool,
-          config: {
-            channel: config.channel ?? 'auto',
-            relayBaseUrl: config.relayBaseUrl,
-            relayApiKey: config.relayApiKey,
-            anthropicBaseUrl: config.anthropicBaseUrl,
-            anthropicApiKey: config.anthropicApiKey,
-            defaultProvider: config.defaultProvider ?? '',
-          },
+          providers: () => (entry.providerNames.length > 0 ? entry.providerNames : null),
+          get pool() { return entry.pool; },
+          config: channelConfig(),
         },
         verifier,
         requireAuth: config.requireAuth,

@@ -176,6 +176,83 @@ test('host: /cascade 命令跑一局并写出报告', async () => {
   await dispose();
 });
 
+test('host: 显式真实通道缺失 fail-closed，不创建任务也不回落模拟', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'cascade-host-strict-'));
+  const { ctx, commands, tools } = fakeContext();
+  const plugin = createCascadeHostPlugin(ctx, { workspace, channel: 'dsh', allowSimFallback: true, route: false, panel: false });
+  const dispose = await plugin.activate();
+  const entry = plugin.contextFor(workspace);
+  assert.equal(entry.mode, 'unavailable');
+  assert.equal(entry.port, null);
+  const result = await commands.find((item) => item.name === 'cascade').handler({ agent: null, rawInput: '单体订单系统要不要拆微服务？' });
+  assert.equal(result.kind, 'error');
+  assert.match(result.text, /CHANNEL_UNAVAILABLE/);
+  assert.match(result.text, /宿主没有 llm 服务/);
+  assert.equal((await entry.store.listTasks()).length, 0, '通道不可用时不能先落任务再失败');
+  await assert.rejects(
+    () => callTool(tools, 'cascade_run', { question: '单体订单系统要不要拆微服务？' }),
+    (error) => error.code === 'CHANNEL_UNAVAILABLE' && /llm/.test(error.reason),
+  );
+  assert.equal((await entry.store.listTasks()).length, 0);
+  await dispose();
+});
+
+test('host: auto+allowSimFallback 的回落写入命令、工具、快照与报告', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'cascade-host-fallback-'));
+  const { ctx, commands, tools } = fakeContext();
+  const plugin = createCascadeHostPlugin(ctx, { workspace, channel: 'auto', allowSimFallback: true, route: false, panel: false });
+  const dispose = await plugin.activate();
+  const command = await commands.find((item) => item.name === 'cascade').handler({ agent: null, rawInput: '单体订单系统要不要拆微服务？' });
+  assert.equal(command.kind, 'success');
+  assert.match(command.text, /通道 sim（回落）/);
+  assert.match(command.text, /allowSimFallback/);
+  const entry = plugin.contextFor(workspace);
+  const task = (await entry.store.listTasks())[0];
+  const snapshot = await entry.store.readSnapshot(task.id, task.latestRoundId);
+  assert.equal(snapshot.channel, 'sim');
+  assert.equal(snapshot.channelRequested, 'auto');
+  assert.equal(snapshot.channelFallback, true);
+  assert.match(snapshot.channelReason, /allowSimFallback/);
+  assert.equal(snapshot.nodes.find((run) => run.nodeId === 'M1').channel, 'sim');
+  const report = await entry.store.readReport(task.id, task.latestRoundId);
+  assert.match(report, /通道 sim（回落）/);
+  assert.match(report, /通道来源：配置 auto/);
+  assert.match(report, /fallback=true/);
+  const run = await callTool(tools, 'cascade_run', { question: '大促当天支付超时怎么处置？', scenarioId: 'crisis' });
+  assert.equal(run.canonical.value.channel, 'sim');
+  assert.equal(run.canonical.value.channelRequested, 'auto');
+  assert.equal(run.canonical.value.channelFallback, true);
+  assert.match(run.canonical.value.channelReason, /allowSimFallback/);
+  assert.match(run.text, /通道 sim（回落）/);
+  await dispose();
+});
+
+test('host: llm 迟到后重新解析通道，provider 名单就绪后按拆分路由请求', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'cascade-host-late-'));
+  const { ctx } = fakeContext();
+  const plugin = createCascadeHostPlugin(ctx, { workspace, channel: 'dsh', route: false, panel: false });
+  const dispose = await plugin.activate();
+  const entry = plugin.contextFor(workspace);
+  assert.equal(entry.mode, 'unavailable');
+  const calls = [];
+  ctx.llm = {
+    listProviders: () => [{ id: 'late-route' }],
+    listModels: async () => [{ id: 'model-a', name: 'Model A' }],
+    async *stream(request) {
+      calls.push({ provider: request.provider, model: request.model });
+      yield { delta: JSON.stringify({ status: 'PASS', issues: [], body: 'ok' }) };
+      yield { type: 'finish' };
+    },
+  };
+  ctx.get = (name) => ctx[name];
+  await entry.refreshChannel();
+  assert.equal(entry.mode, 'dsh');
+  assert.ok(entry.port);
+  const result = await entry.gateway.call({ nodeId: 'M1', modelId: 'late-route/model-a', messages: [{ role: 'user', content: '只回复 ok' }] });
+  assert.equal(result.ok, true);
+  assert.deepEqual(calls.at(-1), { provider: 'late-route', model: 'model-a' });
+  await dispose();
+});
 test('host: 空输入的命令给出用法而不是抛错', async () => {
   const workspace = await mkdtemp(join(tmpdir(), 'cascade-host-usage-'));
   const { ctx, commands } = fakeContext();
