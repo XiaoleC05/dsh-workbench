@@ -121,7 +121,7 @@ test('client.js is up to date with its source, builds, and passes syntax checks'
   assert.equal(syntax.status, 0, syntax.stderr)
   const check = spawnSync(process.execPath, ['--check', 'client.js'], { cwd: root, encoding: 'utf8' })
   assert.equal(check.status, 0, check.stderr)
-  const shipped = readFileSync(join(root, 'client.js'), 'utf8')
+  const shipped = readFileSync(join(root, 'client.js'), 'utf8').replace(/\r\n/g, '\n')
   assert.match(shipped, /^\/\*!\n \* dsh-personalization — standalone browser module/m)
   assert.ok(shipped.includes('window.__ModuleLoader__.load({'))
 })

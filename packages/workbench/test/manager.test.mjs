@@ -15,8 +15,11 @@ function release(tag, asset, url) {
 class FakePluginManager {
   constructor() {
     this.bundles = [
-      { name: 'dsh-assist-suite', installed: true, enabled: true, version: '0.6.0', source: 'link:x' },
+      { name: 'dsh-input-studio', installed: true, enabled: true, version: '0.1.0', source: 'link:x' },
+      { name: 'dsh-personalization', installed: true, enabled: true, version: '0.1.0', source: 'link:x' },
+      { name: 'dsh-session-control', installed: true, enabled: true, version: '0.1.0', source: 'link:x' },
       { name: 'dsh-rd-suite', installed: true, enabled: true, version: '2.0.3', source: 'link:x' },
+      { name: 'dsh-github-workflow', installed: true, enabled: true, version: '0.1.0', source: 'link:x' },
       { name: '@local/dsh-game-sim', installed: true, enabled: true, version: '0.10.0', source: 'https://github.com/x' },
       { name: 'dsh-work-pets', installed: true, enabled: true, version: '0.1.0', source: 'link:x' },
       { name: 'dsh-harness-bundle', installed: true, enabled: true, version: '0.3.0-alpha.2', source: 'file:x' },
@@ -48,8 +51,11 @@ class FakePluginManager {
 
 function releaseList() {
   return [
-    release('assist-v0.7.0', 'dsh-assist-suite-0.7.0.tgz', 'https://example.test/assist.tgz'),
+    release('input-studio-v0.2.0', 'dsh-input-studio-0.2.0.tgz', 'https://example.test/input.tgz'),
+    release('personalization-v0.1.0', 'dsh-personalization-0.1.0.tgz', 'https://example.test/personal.tgz'),
+    release('session-control-v0.1.0', 'dsh-session-control-0.1.0.tgz', 'https://example.test/session.tgz'),
     release('rd-v2.1.0', 'dsh-rd-suite-2.1.0.tgz', 'https://example.test/rd.tgz'),
+    release('github-workflow-v0.1.0', 'dsh-github-workflow-0.1.0.tgz', 'https://example.test/github.tgz'),
     release('game-sim-v0.10.0', 'local-dsh-game-sim-0.10.0.tgz', 'https://example.test/game.tgz'),
     release('work-pets-v0.1.0', 'dsh-work-pets-0.1.0.tgz', 'https://example.test/pets.tgz'),
     release('engines-v0.3.0-alpha.2', 'dsh-harness-bundle-0.3.0-alpha.2.tgz', 'https://example.test/engines.tgz'),
@@ -76,17 +82,17 @@ test('check downloads outdated assets and update applies current version', async
     const checked = await manager.check()
     assert.equal(checked.checkedAt !== null, true)
     assert.equal(checked.error, null)
-    const assist = checked.items.find(item => item.id === 'assist')
-    assert.equal(assist.needsUpdate, true)
-    assert.equal(assist.downloaded, true)
-    assert.equal(assist.status, 'ready')
-    assert.equal(existing(join(dir, 'downloads', 'assist', '0.7.0.tgz')), true)
-    const out = await manager.update('assist')
+    const input = checked.items.find(item => item.id === 'input-studio')
+    assert.equal(input.needsUpdate, true)
+    assert.equal(input.downloaded, true)
+    assert.equal(input.status, 'ready')
+    assert.equal(existing(join(dir, 'downloads', 'input-studio', '0.2.0.tgz')), true)
+    const out = await manager.update('input-studio')
     assert.equal(out.results[0].ok, true)
     assert.equal(pm.installs.length, 1)
-    assert.equal(pm.installs[0].options.expected.version, '0.7.0')
-    assert.equal(out.state.items.find(item => item.id === 'assist').version, '0.7.0')
-    assert.equal(out.state.items.find(item => item.id === 'assist').needsUpdate, false)
+    assert.equal(pm.installs[0].options.expected.version, '0.2.0')
+    assert.equal(out.state.items.find(item => item.id === 'input-studio').version, '0.2.0')
+    assert.equal(out.state.items.find(item => item.id === 'input-studio').needsUpdate, false)
     assert.equal(out.state.items.find(item => item.id === 'rd').needsUpdate, true)
     const all = await manager.updateAll()
     assert.equal(all.results.every(result => result.ok), true)
@@ -122,16 +128,16 @@ test('updating a disabled plugin keeps it disabled', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
   try {
     const pm = new FakePluginManager()
-    pm.bundles.find(bundle => bundle.name === 'dsh-assist-suite').enabled = false
+    pm.bundles.find(bundle => bundle.name === 'dsh-input-studio').enabled = false
     const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl: fakeFetch().impl, repository: 'X/test' })
     await manager.check()
-    const before = (await manager.getState()).items.find(item => item.id === 'assist')
+    const before = (await manager.getState()).items.find(item => item.id === 'input-studio')
     assert.equal(before.enabled, false)
     assert.equal((await manager.getState()).items.find(item => item.id === 'work-pets').rightbarTabKind, 'work-pets-office')
     const out = await manager.updateAll()
     assert.equal(out.results.every(result => result.ok), true)
-    assert.equal(pm.installs.find(call => call.options.expected.name === 'dsh-assist-suite').options.enabled, false)
-    assert.equal(out.state.items.find(item => item.id === 'assist').enabled, false)
+    assert.equal(pm.installs.find(call => call.options.expected.name === 'dsh-input-studio').options.enabled, false)
+    assert.equal(out.state.items.find(item => item.id === 'input-studio').enabled, false)
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 
@@ -157,4 +163,12 @@ test('an uninstalled managed plugin is downloaded and can be installed', async (
     assert.equal(installed.installed, true)
     assert.equal(installed.enabled, true)
   } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('the workbench catalog follows the nine-package architecture', () => {
+  assert.deepEqual(MANAGED_PLUGINS.map(item => item.id), [
+    'input-studio', 'personalization', 'session-control', 'rd', 'github-workflow', 'game-sim', 'work-pets', 'engines',
+  ])
+  assert.equal(MANAGED_PLUGINS.some(item => item.id === 'assist'), false)
+  assert.equal(MANAGED_PLUGINS.find(item => item.id === 'github-workflow').panelId, null)
 })

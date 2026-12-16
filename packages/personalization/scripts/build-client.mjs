@@ -57,7 +57,7 @@ if (isMain) {
   if (check) {
     let current = ''
     try { current = readFileSync(outFile, 'utf8') } catch { current = '' }
-    if (current !== text) {
+    if (current.replace(/\r\n/g, '\n') !== text) {
       process.stderr.write('client.js is out of date: run node scripts/build-client.mjs\n')
       process.exit(1)
     }
