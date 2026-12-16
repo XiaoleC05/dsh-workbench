@@ -7,7 +7,7 @@ test('defaults use local offline recognition and no upstream provider fields', (
   const { config, warnings } = resolveConfig({});
   assert.deepEqual(warnings, []);
   assert.equal(config.enabled, true);
-  for (const key of ['apiKey', 'apiBase', 'apiKeyEnvFile', 'apiKeyEnvName', 'asrProvider', 'asrApiBase', 'asrModel', 'review']) {
+  for (const key of ['apiKey', 'apiBase', 'apiKeyEnvFile', 'apiKeyEnvName', 'asrProvider', 'asrApiBase', 'asrModel', 'polishModel', 'review']) {
     assert.equal(key in config, false, key + ' is retired');
   }
   assert.equal('polishModel' in config, false, 'the optimizer has no model of its own');
@@ -28,9 +28,10 @@ test('defaults use local offline recognition and no upstream provider fields', (
 });
 
 test('retired online fields, including a pasted key, are ignored without being echoed', () => {
-  const { config, warnings } = resolveConfig({ apiKey: 'sk-secret-value-123456', apiBase: 'http://example.com/v1', asrModel: 'FunAudioLLM/SenseVoiceSmall', review: 'always' });
+  const { config, warnings } = resolveConfig({ apiKey: 'sk-secret-value-123456', apiBase: 'http://example.com/v1', asrModel: 'FunAudioLLM/SenseVoiceSmall', polishModel: 'deepseek-ai/DeepSeek-V4.1-Flash', review: 'always' });
   assert.equal('apiKey' in config, false);
   assert.equal('asrModel' in config, false);
+  assert.equal('polishModel' in config, false);
   assert.equal(JSON.stringify(config).includes('sk-secret'), false);
   assert.equal(JSON.stringify(warnings).includes('sk-secret'), false);
   assert.equal(warnings.length, 1);

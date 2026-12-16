@@ -102,6 +102,10 @@ test('the browser half keeps the Chinese copy and the host constraint titles in 
   assert.equal(browser.STRINGS.panelName, '输入增强');
   assert.deepEqual(browser.NAV_VIEWS, ['overview', 'voice', 'optimize', 'quickPrompts']);
   assert.deepEqual(Object.keys(browser.FEATURE_KEYS), ['voice', 'optimize', 'quickPrompts']);
+  assert.match(browser.STRINGS.featureQuickPromptsDesc, /草稿/);
+  assert.match(browser.STRINGS.featureQuickPromptsDesc, /发送/);
+  assert.match(browser.STRINGS.quickPromptsDesc, /插入光标处/);
+  assert.equal(browser.STRINGS.featureQuickPromptsDesc.includes('输入框为空时出现'), false, 'the switch description no longer hides draft insertion');
   assert.equal(browser.STRINGS.panelTitle, '输入增强');
   assert.equal(browser.STRINGS.sectionVoice, '离线语音');
   assert.equal(browser.STRINGS.voicePrepare, '下载并校验模型');

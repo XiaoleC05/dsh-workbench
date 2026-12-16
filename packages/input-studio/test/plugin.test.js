@@ -56,7 +56,7 @@ function harness(options = {}) {
     ...(options.editor === false ? {} : {
       configEditor: {
         async edit(entry, change) {
-          edits.push({ entry, next: change({ enabled: true, proPrompt: { maxSeconds: 30, apiKey: 'sk-legacy-secret-123456' }, features: { style: false } }) });
+          edits.push({ entry, next: change({ enabled: true, proPrompt: { maxSeconds: 30, apiKey: 'sk-legacy-secret-123456', polishModel: 'deepseek-ai/DeepSeek-V4.1-Flash' }, features: { style: false } }) });
         },
       },
     }),
@@ -119,6 +119,8 @@ test('apply registers all six pro-prompt routes plus the input-studio feature ro
     assert.equal(data.quickPrompts.length, 5);
     assert.equal(data.offlineRecognition, true);
     assert.equal(data.asr.provider, 'local');
+    assert.equal(data.asr.runtimeReady, true, 'status exposes the runtime dependency check');
+    assert.equal(data.asr.state, 'missing');
     assert.equal(data.defaultMode, 'structure');
     assert.equal(status.headers['cache-control'], 'no-store');
     assert.equal(JSON.stringify(data).includes('sk-legacy-secret'), false);

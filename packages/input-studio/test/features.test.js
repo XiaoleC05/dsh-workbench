@@ -177,3 +177,13 @@ test('a missing connection service refuses the route until a peer was admitted b
   assert.equal(response.statusCode, 503)
   assert.equal(response.json().error.code, 'guard-unavailable')
 })
+
+test('the quick prompt catalog copy describes insert-or-send behaviour', () => {
+  const quick = FEATURES.find(feature => feature.id === 'quickPrompts')
+  assert.ok(quick)
+  assert.match(quick.zhDesc, /草稿/)
+  assert.match(quick.zhDesc, /发送/)
+  assert.match(quick.enDesc, /draft/)
+  assert.equal(quick.zhDesc.includes('输入框为空时出现'), false)
+  assert.equal(quick.enDesc.includes('while the composer is empty'), false)
+})

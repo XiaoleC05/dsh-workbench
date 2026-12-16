@@ -36,7 +36,7 @@ export const DEFAULTS = Object.freeze({
 });
 
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
-const ONLINE_KEYS = ['apiBase', 'apiKey', 'apiKeyEnvFile', 'apiKeyEnvName', 'asrProvider', 'asrApiBase', 'asrModel', 'review'];
+const ONLINE_KEYS = ['apiBase', 'apiKey', 'apiKeyEnvFile', 'apiKeyEnvName', 'asrProvider', 'asrApiBase', 'asrModel', 'polishModel', 'review'];
 
 /** Coerce to a finite integer inside [min, max]. */
 export function clampInt(value, min, max, fallback) {

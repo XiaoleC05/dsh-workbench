@@ -22,7 +22,7 @@ export const VERSION = '0.1.0';
 export { DEFAULTS };
 export { resolveDshHome } from '../kit.js';
 
-const RETIRED_ONLINE_KEYS = ['apiBase', 'apiKey', 'apiKeyEnvFile', 'apiKeyEnvName', 'asrProvider', 'asrApiBase', 'asrModel', 'review'];
+const RETIRED_ONLINE_KEYS = ['apiBase', 'apiKey', 'apiKeyEnvFile', 'apiKeyEnvName', 'asrProvider', 'asrApiBase', 'asrModel', 'polishModel', 'review'];
 
 /**
  * Persist one proPrompt patch without carrying retired online-recognition fields

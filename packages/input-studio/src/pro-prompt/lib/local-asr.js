@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, open, rename, rm, stat } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,6 +18,8 @@ export const MODEL_REVISION = '2365baeacb507f821a0c8120fcee3d484dba7a07';
 export const VAD_REVISION = 'fba88cd2e921609e7675c3aaf51e0b9b295da4bc';
 export const MODEL_ORIGINS = Object.freeze(['https://huggingface.co', 'https://hf-mirror.com']);
 export const WORKER_PATH = fileURLToPath(new URL('./asr-worker.js', import.meta.url));
+export const RUNTIME_DEPENDENCY = 'sherpa-onnx-node';
+export const RUNTIME_DEPENDENCY_MESSAGE = '本地语音运行时依赖缺失：无法解析 sherpa-onnx-node，请重新安装依赖（pnpm install）后重试。';
 
 const SPEECH_REPO = 'csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17';
 
@@ -41,6 +44,11 @@ const VERIFY_CACHE_LIMIT = 16;
 
 function unavailable(message, code = 'ASR_MODEL_NOT_READY', status = 503) {
   return new ProPromptError(message, code, status);
+}
+
+/** Resolve the native module from the real worker file; resolving loads nothing. */
+function resolveInstalledRuntime() {
+  return createRequire(WORKER_PATH).resolve(RUNTIME_DEPENDENCY);
 }
 
 async function fileStat(path) {
@@ -77,7 +85,8 @@ function waitForExit(child, timeoutMs = 2000) {
 export class LocalAsrClient {
   /**
    * @param {{config: object, log?: Function, manifest?: typeof MODEL_FILES, fetchImpl?: Function,
-   *   spawnImpl?: Function, workerPath?: string, origins?: string[], env?: object, platform?: string}} options
+   *   spawnImpl?: Function, workerPath?: string, origins?: string[], env?: object, platform?: string,
+   *   resolveDependency?: () => string}} options
    */
   constructor(options = {}) {
     this.config = options.config || {};
@@ -86,6 +95,7 @@ export class LocalAsrClient {
     this.fetchImpl = typeof options.fetchImpl === 'function' ? options.fetchImpl : (...args) => fetch(...args);
     this.spawnImpl = typeof options.spawnImpl === 'function' ? options.spawnImpl : spawn;
     this.workerPath = typeof options.workerPath === 'string' ? options.workerPath : WORKER_PATH;
+    this.resolveDependency = typeof options.resolveDependency === 'function' ? options.resolveDependency : resolveInstalledRuntime;
     this.origins = Array.isArray(options.origins) && options.origins.length > 0 ? options.origins : MODEL_ORIGINS;
     this.env = options.env || process.env;
     this.platform = options.platform || process.platform;
@@ -106,6 +116,20 @@ export class LocalAsrClient {
     this.stderrTail = '';
     this.idleTimer = null;
     this.disposed = false;
+  }
+
+  /**
+   * Resolve the native ASR module without loading it or spawning the worker.
+   * A missing runtime must never be reported as ready.
+   */
+  runtimeCheck() {
+    try {
+      const resolved = this.resolveDependency();
+      if (typeof resolved === 'string' && resolved !== '') return { ok: true, error: '' };
+    } catch {
+      // Fall through to the path-free message below.
+    }
+    return { ok: false, error: RUNTIME_DEPENDENCY_MESSAGE };
   }
 
   managedBaseDirectory() {
@@ -175,6 +199,8 @@ export class LocalAsrClient {
 
   async runPrepare() {
     this.lastError = '';
+    const runtime = this.runtimeCheck();
+    if (!runtime.ok) throw unavailable(runtime.error, 'ASR_RUNTIME_UNAVAILABLE', 503);
     let report = await this.inspect(true);
     if (report.ready) {
       return this.statusFrom(report);
@@ -259,12 +285,17 @@ export class LocalAsrClient {
   }
 
   statusFrom(report) {
-    const state = this.downloading?.active ? 'downloading' : report.ready ? 'ready' : this.lastError ? 'error' : report.invalid ? 'invalid' : 'missing';
+    const runtime = this.runtimeCheck();
+    const state = this.downloading?.active
+      ? 'downloading'
+      : !runtime.ok
+        ? 'error'
+        : report.ready ? 'ready' : this.lastError ? 'error' : report.invalid ? 'invalid' : 'missing';
     return {
       engine: 'sensevoice-local',
       provider: 'local',
       offlineRecognition: true,
-      ready: report.ready === true,
+      ready: report.ready === true && runtime.ok,
       state,
       model: MODEL_ID,
       modelLabel: MODEL_LABEL,
@@ -273,7 +304,8 @@ export class LocalAsrClient {
       directoryKind: report.directoryKind,
       files: report.files.map(file => ({ key: file.key, name: file.name, state: file.state, size: file.size ?? 0 })),
       download: this.downloading,
-      error: this.lastError,
+      runtimeReady: runtime.ok,
+      error: runtime.ok ? this.lastError : runtime.error,
     };
   }
 
@@ -305,6 +337,8 @@ export class LocalAsrClient {
       this.lastError = detail;
       throw unavailable('本地离线识别模型尚未就绪，请在输入增强面板准备模型或指定有效的模型目录', 'ASR_MODEL_NOT_READY', 503);
     }
+    const runtime = this.runtimeCheck();
+    if (!runtime.ok) throw unavailable(runtime.error, 'ASR_RUNTIME_UNAVAILABLE', 503);
     this.lastError = '';
     return report;
   }
