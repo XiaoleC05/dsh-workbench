@@ -3,15 +3,15 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react');
     const h = React.createElement;
-    const { useState, useEffect, useCallback, useRef } = React;
+    const { useState, useEffect, useCallback, useRef, useSyncExternalStore } = React;
     const NS = 'workbench';
     const PANEL_ID = 'workbench';
     const API = '/dsh-workbench/api';
 
     const STRINGS = {
       zh: {
-        panelName: '工作台', title: '工作台', subtitle: '从要做的事开始；版本、开关和更新收进插件管理。',
-        check: '检查更新', updateAll: '更新全部', back: '返回对话', open: '打开', enabled: '已启用', disabled: '已停用',
+        panelName: '工作台', title: '工作台', subtitle: '按任务进入常用功能；版本、开关和更新统一管理。',
+        check: '检查更新', updateAll: '更新全部', backToWorkbench: '返回工作台', open: '打开', enabled: '已启用', disabled: '已停用',
         installed: '已安装', latest: '已是最新', needsUpdate: '需要更新', update: '一键更新', updating: '更新中…',
         checking: '正在检查并下载更新…', downloading: '正在下载…', unknown: '尚未检查', notInstalled: '未安装', noRelease: '未找到发布版',
         downloadError: '下载失败', error: '检查失败', restart: '已更新，重启生效', refresh: '刷新状态',
@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
         install: '安装', installing: '安装中…', installDone: '安装完成。', installFailed: '安装失败：', readyInstall: '可安装',
         navAria: '工作台页面', homeTab: '首页', overviewTab: '运行概览', pluginsTab: '插件管理', appTab: '应用管理', diagnosticsTab: '运行诊断',
         homeHint: '选择一项能力直接打开；未安装或已停用的插件会带你回到插件管理。',
-        groupChat: '对话与偏好', groupRd: '研发与交付', groupCollab: '多模型协作', groupModels: '模型与会话', groupOptional: '可选扩展',
+        groupCommon: '常用功能', groupCollab: '多模型协作', groupMore: '更多功能', groupOptional: '可选扩展',
         fInput: '输入增强', fInputD: '离线语音、转写润色、提示词优化与快捷提问。',
         fPersonal: '个性化', fPersonalD: '画像、规则卡、风格预设与最终生效规则。',
         fAnswer: '回答模式', fAnswerD: 'Chat、Plan、Debug、Agent 与工具权限。',
@@ -39,7 +39,7 @@ window.__ModuleLoader__.load({
         fDefaults: '会话默认设置', fDefaultsD: '新会话默认模型与协作方式。',
         fDiagnostics: '诊断与运维', fDiagnosticsD: '引擎实测、故障恢复、进程与会话操作。',
         fPets: '像素办公室', fPetsD: '右栏像素动物办公室与会话导航。',
-        availableTag: '可用 →', unavailableTag: '需启用', yes: '是', no: '否',
+        availableTag: '可用', unavailableTag: '需启用', yes: '是', no: '否',
         overviewTitle: '运行概览', overviewHint: '各插件提供自己的摘要；刷新可重新收集。', refreshOverview: '刷新摘要',
         noSummary: '还没有插件提供运行摘要。', providerError: '摘要读取失败：', generatedAt: '生成于',
         summaryRefresh: '刷新中…', summaryUpdated: '摘要已刷新。', summaryRefreshFailed: '刷新摘要失败：',
@@ -60,8 +60,8 @@ window.__ModuleLoader__.load({
         diagnosticsEmpty: '状态仍在加载，或管理器没有返回任何受管插件。', detailsLabel: '详情',
       },
       en: {
-        panelName: 'Workbench', title: 'Workbench', subtitle: 'Start from what you need; versions, switches and updates live in plugin management.',
-        check: 'Check updates', updateAll: 'Update all', back: 'Back to chat', open: 'Open', enabled: 'Enabled', disabled: 'Disabled',
+        panelName: 'Workbench', title: 'Workbench', subtitle: 'Start from the task you need; versions, switches and updates live in one place.',
+        check: 'Check updates', updateAll: 'Update all', backToWorkbench: 'Back to Workbench', open: 'Open', enabled: 'Enabled', disabled: 'Disabled',
         installed: 'Installed', latest: 'Up to date', needsUpdate: 'Update available', update: 'Update', updating: 'Updating…',
         checking: 'Checking and downloading updates…', downloading: 'Downloading…', unknown: 'Not checked', notInstalled: 'Not installed', noRelease: 'No release found',
         downloadError: 'Download failed', error: 'Check failed', restart: 'Updated; restart required', refresh: 'Refresh',
@@ -73,7 +73,7 @@ window.__ModuleLoader__.load({
         install: 'Install', installing: 'Installing…', installDone: 'Installed.', installFailed: 'Install failed: ', readyInstall: 'Ready to install',
         navAria: 'Workbench views', homeTab: 'Home', overviewTab: 'Overview', pluginsTab: 'Plugins', appTab: 'Application', diagnosticsTab: 'Diagnostics',
         homeHint: 'Open a capability directly. Missing or disabled plugins take you back to plugin management.',
-        groupChat: 'Conversation & preferences', groupRd: 'Development & delivery', groupCollab: 'Multi-model collaboration', groupModels: 'Models & sessions', groupOptional: 'Optional extension',
+        groupCommon: 'Frequently used', groupCollab: 'Multi-model collaboration', groupMore: 'More features', groupOptional: 'Optional extension',
         fInput: 'Input studio', fInputD: 'Offline voice, transcript polish, prompt optimization and quick prompts.',
         fPersonal: 'Personalization', fPersonalD: 'Profile, rule cards, style presets and the effective rule preview.',
         fAnswer: 'Answer mode', fAnswerD: 'Chat, Plan, Debug, Agent and their tool permissions.',
@@ -89,7 +89,7 @@ window.__ModuleLoader__.load({
         fDefaults: 'New-session defaults', fDefaultsD: 'Default model and collaboration mode for new sessions.',
         fDiagnostics: 'Diagnostics & operations', fDiagnosticsD: 'Probe engines, recover tasks, and operate processes or sessions.',
         fPets: 'Pixel office', fPetsD: 'Pixel animal office and session navigation in the right sidebar.',
-        availableTag: 'Open →', unavailableTag: 'Needs plugin', yes: 'Yes', no: 'No',
+        availableTag: 'Available', unavailableTag: 'Needs plugin', yes: 'Yes', no: 'No',
         overviewTitle: 'Runtime overview', overviewHint: 'Plugins contribute their own summaries; refresh to collect again.', refreshOverview: 'Refresh summaries',
         noSummary: 'No plugin has contributed a runtime summary yet.', providerError: 'Summary failed: ', generatedAt: 'Generated',
         summaryRefresh: 'Refreshing…', summaryUpdated: 'Summaries refreshed.', summaryRefreshFailed: 'Could not refresh summaries: ',
@@ -112,9 +112,9 @@ window.__ModuleLoader__.load({
     };
 
     const S = {
-      page: { height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: 'calc(var(--dsh-frame-top-clearance, 0px) + 26px) 28px 36px', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)' },
-      wrap: { maxWidth: 1080, margin: '0 auto' },
-      header: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap', marginBottom: 14 },
+      page: { height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: 'calc(var(--dsh-frame-top-clearance, 0px) + 24px) 28px 36px', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)' },
+      wrap: { maxWidth: 1040, margin: '0 auto' },
+      header: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap', marginBottom: 16 },
       h1: { margin: 0, fontSize: 24, lineHeight: '32px', fontWeight: 650, letterSpacing: '-0.01em' },
       sub: { margin: '6px 0 0', color: 'var(--dsw-alias-label-secondary)', fontSize: 13, lineHeight: '20px' },
       headerActions: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
@@ -149,14 +149,22 @@ window.__ModuleLoader__.load({
       spinner: { display: 'inline-block', width: 12, height: 12, borderRadius: '50%', border: '2px solid var(--dsw-alias-border-l3)', borderTopColor: 'var(--dsw-alias-state-business-primary)', verticalAlign: '-2px', marginRight: 6, animation: 'wb-spin 0.8s linear infinite' },
       section: { marginBottom: 24 },
       sectionHead: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', margin: '0 0 10px' },
-      sectionTitle: { margin: 0, fontSize: 16, lineHeight: '22px', fontWeight: 650 },
-      featureGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 },
-      feature: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 5, width: '100%', boxSizing: 'border-box', textAlign: 'left', padding: '12px 14px', borderRadius: 12, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-card-fill)', color: 'var(--dsw-alias-label-primary)', cursor: 'pointer', fontFamily: 'inherit' },
-      featureMuted: { opacity: 0.68 },
+      sectionTitle: { margin: 0, fontSize: 14, lineHeight: '20px', fontWeight: 650, color: 'var(--dsw-alias-label-secondary)' },
+      feature: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6, width: '100%', boxSizing: 'border-box', textAlign: 'left', padding: '12px 14px', borderRadius: 11, border: '1px solid transparent', background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)', cursor: 'pointer', fontFamily: 'inherit' },
+      featurePrimary: { padding: '16px', borderRadius: 14, minHeight: 104, gap: 9, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-card-fill)' },
+      featureMuted: { opacity: 0.62 },
       featureHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, width: '100%' },
       featureTitle: { fontSize: 14, lineHeight: '20px', fontWeight: 600 },
+      featureTitleLarge: { fontSize: 15, lineHeight: '22px', fontWeight: 650 },
       featureDesc: { fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)' },
       featureTag: { fontSize: 11, lineHeight: '16px', color: 'var(--dsw-alias-label-tertiary)', whiteSpace: 'nowrap' },
+      featureIcon: { width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: '0 0 auto', borderRadius: 9, color: 'var(--dsw-alias-state-business-primary)', background: 'var(--dsw-alias-state-business-tertiary)' },
+      featureIconSmall: { width: 26, height: 26, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: '0 0 auto', borderRadius: 8, color: 'var(--dsw-alias-label-secondary)', background: 'var(--dsw-alias-bg-layer-1)' },
+      collabItem: { display: 'flex', alignItems: 'flex-start', gap: 10, width: '100%', boxSizing: 'border-box', padding: '9px 10px', borderRadius: 9, border: '1px solid transparent', background: 'transparent', color: 'var(--dsw-alias-label-primary)', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' },
+      collabBody: { display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0, flex: 1 },
+      collabDesc: { fontSize: 12, lineHeight: '17px', color: 'var(--dsw-alias-label-secondary)' },
+      returnLayer: { position: 'absolute', top: 'calc(var(--dsh-frame-top-clearance, 0px) + 12px)', right: 16, zIndex: 30 },
+      returnBtn: { display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 999, padding: '6px 12px', background: 'var(--dsw-alias-card-fill)', color: 'var(--dsw-alias-label-primary)', cursor: 'pointer', fontSize: 12, lineHeight: '18px', fontWeight: 550, fontFamily: 'inherit', whiteSpace: 'nowrap' },
       panel: { padding: '16px', borderRadius: 12, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-card-fill)', marginBottom: 14 },
       row: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, padding: '12px 0', borderBottom: '1px solid var(--dsw-alias-border-l1)' },
       rowTitle: { margin: 0, fontSize: 14, lineHeight: '20px', fontWeight: 600 },
@@ -170,16 +178,18 @@ window.__ModuleLoader__.load({
     };
 
     const GROUPS = [
-      { key: 'groupChat', items: [
+      { key: 'groupCommon', layout: 'primary', items: [
         { key: 'fInput', desc: 'fInputD', pluginId: 'input-studio', panelId: 'input-studio', view: 'overview', nav: 'inputStudioNavigation' },
-        { key: 'fPersonal', desc: 'fPersonalD', pluginId: 'personalization', panelId: 'personalization', view: 'overview', nav: 'personalizationNavigation' },
         { key: 'fAnswer', desc: 'fAnswerD', pluginId: 'session-control', panelId: 'session-control', view: 'answer-mode', nav: 'sessionControlNavigation' },
+        { key: 'fEngines', desc: 'fEnginesD', pluginId: 'engines', panelId: 'harness-engines' },
       ] },
-      { key: 'groupRd', items: [
+      { key: 'groupMore', layout: 'compact', items: [
+        { key: 'fPersonal', desc: 'fPersonalD', pluginId: 'personalization', panelId: 'personalization', view: 'overview', nav: 'personalizationNavigation' },
+        { key: 'fDefaults', desc: 'fDefaultsD', pluginId: 'session-control', panelId: 'session-control', view: 'defaults', nav: 'sessionControlNavigation' },
         { key: 'fRd', desc: 'fRdD', pluginId: 'rd', panelId: 'rd-hub' },
         { key: 'fGithub', desc: 'fGithubD', pluginId: 'github-workflow', action: 'conversation' },
       ] },
-      { key: 'groupCollab', items: [
+      { key: 'groupCollab', layout: 'collab', items: [
         { key: 'fCompare', desc: 'fCompareD', pluginId: 'game-sim', panelId: 'cascade', view: 'compare', nav: 'collaborationNavigation' },
         { key: 'fAssign', desc: 'fAssignD', pluginId: 'game-sim', panelId: 'cascade', view: 'assign', nav: 'collaborationNavigation' },
         { key: 'fRelay', desc: 'fRelayD', pluginId: 'game-sim', panelId: 'cascade', view: 'relay', nav: 'collaborationNavigation' },
@@ -187,15 +197,44 @@ window.__ModuleLoader__.load({
         { key: 'fEval', desc: 'fEvalD', pluginId: 'game-sim', panelId: 'cascade', view: 'eval', nav: 'collaborationNavigation' },
         { key: 'fHistory', desc: 'fHistoryD', pluginId: 'game-sim', panelId: 'cascade', view: 'history', nav: 'collaborationNavigation' },
       ] },
-      { key: 'groupModels', items: [
-        { key: 'fEngines', desc: 'fEnginesD', pluginId: 'engines', panelId: 'harness-engines' },
-        { key: 'fDefaults', desc: 'fDefaultsD', pluginId: 'session-control', panelId: 'session-control', view: 'defaults', nav: 'sessionControlNavigation' },
-        { key: 'fDiagnostics', desc: 'fDiagnosticsD', pluginId: 'engines', panelId: 'harness-engines' },
-      ] },
-      { key: 'groupOptional', items: [
+      { key: 'groupOptional', layout: 'compact', items: [
         { key: 'fPets', desc: 'fPetsD', pluginId: 'work-pets', rightbar: true },
       ] },
     ];
+
+    const ICONS = {
+      fInput: ['M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z', 'M5 11a7 7 0 0 0 14 0', 'M12 18v3'],
+      fAnswer: ['M4 5h16v11H9l-5 4V5Z', 'M8 9h8', 'M8 12h5'],
+      fEngines: ['M8 8h8v8H8z', 'M12 2v3', 'M12 19v3', 'M2 12h3', 'M19 12h3', 'M5 6l2 2', 'M17 16l2 2', 'M19 6l-2 2', 'M7 16l-2 2'],
+      fPersonal: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M4 21a8 8 0 0 1 16 0'],
+      fDefaults: ['M4 6h9', 'M17 6h3', 'M4 12h3', 'M11 12h9', 'M4 18h7', 'M15 18h5', 'M13 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0', 'M7 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0', 'M11 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0'],
+      fRd: ['M5 4h14v16H5z', 'M8 9l2 2 4-4'],
+      fGithub: ['M6 4v16', 'M6 8a6 6 0 0 0 6 6h2', 'M16 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', 'M18 14v2a4 4 0 0 1-4 4h-2', 'M6 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z'],
+      fCompare: ['M4 5h6v14H4z', 'M14 5h6v14h-6z'],
+      fAssign: ['M4 6h10', 'M4 12h7', 'M4 18h5', 'M17 8l3 3-3 3', 'M14 11h6'],
+      fRelay: ['M4 10a6 6 0 0 1 10-4l2 2', 'M16 4v4h-4', 'M20 14a6 6 0 0 1-10 4l-2-2', 'M8 20v-4h4'],
+      fCascade: ['M12 4h4v4h-4z', 'M4 16h4v4H4z', 'M16 16h4v4h-4z', 'M14 8v4H6v4', 'M18 12v4'],
+      fEval: ['M5 19V9', 'M10 19V5', 'M15 19v-7', 'M20 19V3'],
+      fHistory: ['M4 12a8 8 0 1 0 2-5', 'M4 4v4h4', 'M12 8v5l3 2'],
+      fPets: ['M12 13c-3 0-6 2-6 5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2c0-3-3-5-6-5Z', 'M5 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', 'M19 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', 'M9 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', 'M15 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z'],
+    };
+
+    const WORKBENCH_CSS = [
+      '@keyframes wb-spin{to{transform:rotate(360deg)}}',
+      '.wb-btn:hover:not(:disabled){background:var(--dsw-alias-card-fill-hover)}',
+      '.wb-btn-primary:hover:not(:disabled){filter:brightness(1.05)}',
+      '.wb-feature{transition:background 120ms ease,border-color 120ms ease}',
+      '.wb-feature:hover{background:var(--dsw-alias-card-fill-hover);border-color:var(--dsw-alias-border-l2)}',
+      '.wb-collab-item:hover{background:var(--dsw-alias-bg-layer-1);border-color:var(--dsw-alias-border-l1)}',
+      '.wb-return-btn:hover{background:var(--dsw-alias-card-fill-hover)}',
+      '.wb-btn:focus-visible,.wb-switch:focus-visible,.wb-feature:focus-visible,.wb-collab-item:focus-visible,.wb-return-btn:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}',
+      '.wb-primary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}',
+      '.wb-feature-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}',
+      '.wb-single-grid{grid-template-columns:minmax(0,1fr);max-width:520px}',
+      '.wb-collab-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 6px}',
+      '@media (max-width:760px){.wb-primary-grid,.wb-feature-grid,.wb-collab-grid{grid-template-columns:minmax(0,1fr)}.wb-single-grid{max-width:none}}',
+      '@media (prefers-reduced-motion:reduce){.wb-feature{transition:none}}',
+    ].join('\n');
 
     const PROVIDER_LABELS = {
       'input-studio': 'fInput', 'personalization': 'fPersonal', 'session-control': 'fAnswer', 'github-workflow': 'fGithub',
@@ -235,6 +274,58 @@ window.__ModuleLoader__.load({
         h('rect', { x: 13.5, y: 3.5, width: 7, height: 7, rx: 1.7, ...stroke }),
         h('rect', { x: 3.5, y: 13.5, width: 7, height: 7, rx: 1.7, ...stroke }),
         h('path', { d: 'M17 13.5v7M13.5 17h7', ...stroke }));
+    }
+
+    function FeatureIcon(props) {
+      const paths = ICONS[props.name] || ICONS.fCompare;
+      const stroke = { stroke: 'currentColor', strokeWidth: 1.6, fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' };
+      return h('svg', { width: props.size || 18, height: props.size || 18, viewBox: '0 0 24 24', 'aria-hidden': true, style: { display: 'block' } },
+        paths.map((d, index) => h('path', { key: index, d, ...stroke })));
+    }
+
+    const workbenchMemory = { view: 'home', scrollTop: 0 };
+    const returnStore = {
+      snapshot: { target: null, view: 'home', scrollTop: 0 },
+      listeners: new Set(),
+      subscribe(listener) {
+        returnStore.listeners.add(listener);
+        return () => { returnStore.listeners.delete(listener) };
+      },
+      getSnapshot() { return returnStore.snapshot },
+      emit() {
+        for (const listener of [...returnStore.listeners]) { try { listener() } catch {} }
+      },
+      arm(target, view, scrollTop) {
+        if (typeof target !== 'string' || !target || target === PANEL_ID) return;
+        returnStore.snapshot = { target, view, scrollTop };
+        returnStore.emit();
+      },
+      clear() {
+        if (returnStore.snapshot.target === null) return;
+        returnStore.snapshot = { target: null, view: 'home', scrollTop: 0 };
+        returnStore.emit();
+      },
+      // A manual jump away from the opened panel ends the workbench return flow.
+      sync(activePanelId) {
+        const target = returnStore.snapshot.target;
+        if (target !== null && (activePanelId === null || activePanelId === PANEL_ID || activePanelId !== target)) returnStore.clear();
+      },
+    };
+
+    function ReturnToWorkbench({ t, usePanelInfo }) {
+      const state = useSyncExternalStore(returnStore.subscribe, returnStore.getSnapshot, returnStore.getSnapshot);
+      const activePanelId = typeof usePanelInfo === 'function' ? usePanelInfo(info => info.activePanelId) : null;
+      useEffect(() => { returnStore.sync(activePanelId) }, [activePanelId]);
+      if (state.target === null || activePanelId !== state.target) return null;
+      const tr = typeof t === 'function' ? t : (pageContext && pageContext.__t) || ((key) => key);
+      const back = () => {
+        workbenchMemory.view = state.view;
+        workbenchMemory.scrollTop = state.scrollTop;
+        returnStore.clear();
+        try { pageContext?.layout?.selectPanel?.(PANEL_ID) } catch {}
+      };
+      return h('div', { style: S.returnLayer },
+        h('button', { type: 'button', className: 'wb-return-btn', style: S.returnBtn, title: tr('backToWorkbench'), 'aria-label': tr('backToWorkbench'), onClick: back }, '← ' + tr('backToWorkbench')));
     }
 
     function statusInfo(item, busy) {
@@ -339,18 +430,28 @@ window.__ModuleLoader__.load({
       return rows;
     }
 
-    function useWorkbench(ctx, t) {
+    function useWorkbench(ctx, t, pageRef) {
       const [data, setData] = useState(null);
       const [overview, setOverview] = useState(null);
       const [overviewError, setOverviewError] = useState('');
       const [overviewLoading, setOverviewLoading] = useState(false);
-      const [view, setView] = useState('home');
+      const [view, setViewState] = useState(() => workbenchMemory.view || 'home');
       const [loading, setLoading] = useState(true);
       const [busy, setBusy] = useState('');
       const [notice, setNotice] = useState('');
       const [fatal, setFatal] = useState('');
       const aliveRef = useRef(true);
       const bootRef = useRef(false);
+
+      const setView = useCallback((next) => {
+        workbenchMemory.view = next;
+        setViewState(next);
+      }, []);
+
+      const rememberScroll = useCallback(() => {
+        const scroller = pageRef && pageRef.current;
+        if (scroller) workbenchMemory.scrollTop = scroller.scrollTop;
+      }, [pageRef]);
 
       const call = useCallback(async (path, options) => {
         const res = await fetch(API + path, { credentials: 'same-origin', method: options?.method || 'GET', headers: options?.body ? { 'content-type': 'application/json' } : undefined, body: options?.body ? JSON.stringify(options.body) : undefined });
@@ -450,7 +551,14 @@ window.__ModuleLoader__.load({
         if (!item.installed || !item.enabled) { setNotice(t('openUnavailable')); return }
         const layout = ctx.layout;
         if (!layout) { setNotice(t('actionFailed') + 'layout service unavailable'); return }
-        if (item.panelId) { try { layout.selectPanel(item.panelId) } catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) } }
+        if (item.panelId) {
+          try {
+            const origin = view;
+            rememberScroll();
+            layout.selectPanel(item.panelId);
+            returnStore.arm(item.panelId, origin, workbenchMemory.scrollTop);
+          } catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) }
+        }
         else if (item.rightbar) {
           let sidebarRight;
           try { sidebarRight = typeof ctx.get === 'function' ? ctx.get('sidebarRight') : ctx.sidebarRight } catch {}
@@ -458,7 +566,7 @@ window.__ModuleLoader__.load({
           try { layout.selectPanel(null); sidebarRight.openTab(item.rightbarTabKind) }
           catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) }
         }
-      }, [ctx, t]);
+      }, [ctx, t, view, rememberScroll]);
 
       const openFeature = useCallback((feature) => {
         const items = data?.items || [];
@@ -470,7 +578,14 @@ window.__ModuleLoader__.load({
         }
         if (feature.rightbar) { openItem(item); return; }
         if (!feature.panelId) { setNotice(t('openUnavailable')); return; }
-        try { ctx.layout?.selectPanel?.(feature.panelId) } catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))); return; }
+        const layout = ctx.layout;
+        if (!layout || typeof layout.selectPanel !== 'function') { setNotice(t('actionFailed') + 'layout service unavailable'); return; }
+        try {
+          const origin = view;
+          rememberScroll();
+          layout.selectPanel(feature.panelId);
+          returnStore.arm(feature.panelId, origin, workbenchMemory.scrollTop);
+        } catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))); return; }
         if (feature.nav) {
           let navigation;
           try { navigation = typeof ctx.get === 'function' ? ctx.get(feature.nav) : ctx[feature.nav] } catch {}
@@ -478,7 +593,7 @@ window.__ModuleLoader__.load({
             try { navigation.open(feature.view) } catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) }
           }
         }
-      }, [ctx, data, openItem, t]);
+      }, [ctx, data, openItem, t, view, rememberScroll]);
 
       const refreshOverview = useCallback(async () => {
         setNotice(''); setOverviewLoading(true);
@@ -499,7 +614,8 @@ window.__ModuleLoader__.load({
     function WorkbenchPage() {
       const ctx = pageContext;
       const t = ctx.__t;
-      const wb = useWorkbench(ctx, t);
+      const pageRef = useRef(null);
+      const wb = useWorkbench(ctx, t, pageRef);
       const { data, overview, overviewError, overviewLoading, view, setView, loading, busy, notice, fatal } = wb;
       const items = data?.items || [];
       const installedCount = items.filter(item => item.installed).length;
@@ -511,31 +627,59 @@ window.__ModuleLoader__.load({
       const generated = overview?.generatedAt ? new Date(overview.generatedAt).toLocaleString() : '—';
       const noticeIsError = notice.startsWith(t('actionFailed')) || notice.startsWith(t('toggleFailed')) || notice.startsWith(t('installFailed'));
 
+      useEffect(() => {
+        if (loading || fatal) return;
+        const scroller = pageRef.current;
+        if (scroller) scroller.scrollTop = workbenchMemory.scrollTop;
+      }, [loading, fatal]);
+
       if (loading && !data) return h('div', { style: S.page }, h('div', { style: S.wrap }, h('p', { style: S.sub }, t('checking'))));
       if (fatal) return h('div', { style: S.page }, h('div', { style: S.wrap }, h('h1', { style: S.h1 }, t('title')), h('p', { style: S.alert('error') }, t('errorPrefix') + fatal)));
 
       function itemFor(pluginId) { return items.find(entry => entry.id === pluginId) || null; }
-      function availabilityTag(item) { return !item || !item.installed || !item.enabled ? t('unavailableTag') : t('availableTag'); }
+
+      function featureButton(feature, primary) {
+        const item = itemFor(feature.pluginId);
+        const ready = Boolean(item?.installed && item?.enabled);
+        const style = primary ? { ...S.feature, ...S.featurePrimary } : S.feature;
+        return h('button', {
+          key: feature.key, type: 'button', className: 'wb-feature', style: ready ? style : { ...style, ...S.featureMuted },
+          onClick: () => wb.openFeature(feature), title: ready ? t(feature.key) : t('openUnavailable'),
+        },
+        h('span', { style: S.featureHead },
+          h('span', { style: { display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 } },
+            h('span', { style: primary ? S.featureIcon : S.featureIconSmall }, h(FeatureIcon, { name: feature.key, size: primary ? 18 : 15 })),
+            h('span', { style: primary ? S.featureTitleLarge : S.featureTitle }, t(feature.key))),
+          !ready ? h('span', { style: S.badge('muted') }, t('unavailableTag')) : null),
+        h('span', { style: S.featureDesc }, t(feature.desc)));
+      }
+
+      function collabButton(feature) {
+        const item = itemFor(feature.pluginId);
+        const ready = Boolean(item?.installed && item?.enabled);
+        return h('button', {
+          key: feature.key, type: 'button', className: 'wb-collab-item',
+          style: ready ? S.collabItem : { ...S.collabItem, ...S.featureMuted },
+          onClick: () => wb.openFeature(feature), title: ready ? t(feature.key) : t('openUnavailable'),
+        },
+        h('span', { style: S.featureIconSmall }, h(FeatureIcon, { name: feature.key, size: 15 })),
+        h('span', { style: S.collabBody }, h('span', { style: S.featureTitle }, t(feature.key)), h('span', { style: S.collabDesc }, t(feature.desc))),
+        !ready ? h('span', { style: S.badge('muted') }, t('unavailableTag')) : null);
+      }
 
       function homeView() {
         return h(React.Fragment, null,
-          h('p', { style: S.sub }, t('homeHint')),
-          h('div', { style: { ...S.summaryRow, marginTop: 14 } },
-            h('div', { style: S.stat }, h('span', { style: S.statNum }, enabledCount), h('span', null, t('enabled') + ' / ' + installedCount + ' ' + t('installedCount'))),
+          h('div', { style: S.summaryRow },
+            h('div', { style: S.stat }, h('span', { style: S.statNum }, enabledCount + '/' + installedCount), h('span', null, t('enabled'))),
             h('div', { style: S.stat }, h('span', { style: { ...S.statNum, color: updatableCount ? 'var(--dsw-alias-state-warn-primary)' : undefined } }, updatableCount), h('span', null, t('updateCount'))),
             h('div', { style: S.spacer }),
-            data?.runtimeVersion ? h('div', { style: S.stat }, 'DSH ' + data.runtimeVersion) : null),
-          h('div', { style: { height: 16 } }),
+            data?.runtimeVersion ? h('div', { style: { ...S.stat, ...S.mono } }, 'DSH ' + data.runtimeVersion) : null),
           GROUPS.map(group => h('section', { key: group.key, style: S.section, 'aria-label': t(group.key) },
-            h('h2', { style: S.sectionTitle }, t(group.key)),
-            h('div', { style: { ...S.featureGrid, marginTop: 10 } },
-              group.items.map(feature => {
-                const item = itemFor(feature.pluginId);
-                const ready = Boolean(feature.action === 'conversation' && item?.installed && item?.enabled) || Boolean(item?.installed && item?.enabled);
-                return h('button', { key: feature.key, type: 'button', className: 'wb-feature', style: ready ? S.feature : { ...S.feature, ...S.featureMuted }, onClick: () => wb.openFeature(feature), title: ready ? t(feature.key) : t('openUnavailable') },
-                  h('span', { style: S.featureHead }, h('span', { style: S.featureTitle }, t(feature.key)), h('span', { style: S.featureTag }, availabilityTag(item))),
-                  h('span', { style: S.featureDesc }, t(feature.desc)));
-              })))));
+            h('h2', { style: { ...S.sectionTitle, marginBottom: 10 } }, t(group.key)),
+            group.layout === 'collab'
+              ? h('div', { style: S.panel }, h('div', { className: 'wb-collab-grid' }, group.items.map(collabButton)))
+              : h('div', { className: group.layout === 'primary' ? 'wb-primary-grid' : (group.items.length === 1 ? 'wb-feature-grid wb-single-grid' : 'wb-feature-grid') },
+                group.items.map(feature => featureButton(feature, group.layout === 'primary'))))));
       }
 
       function overviewView() {
@@ -645,17 +789,22 @@ window.__ModuleLoader__.load({
 
       const tabs = [['home', 'homeTab'], ['overview', 'overviewTab'], ['plugins', 'pluginsTab'], ['app', 'appTab'], ['diagnostics', 'diagnosticsTab']];
 
-      return h('div', { style: S.page },
-        h('style', null, '@keyframes wb-spin{to{transform:rotate(360deg)}} .wb-btn:hover:not(:disabled){background:var(--dsw-alias-card-fill-hover)} .wb-btn-primary:hover:not(:disabled){filter:brightness(1.05)} .wb-feature:hover{background:var(--dsw-alias-card-fill-hover);border-color:var(--dsw-alias-border-l3)} .wb-btn:focus-visible,.wb-switch:focus-visible,.wb-feature:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px} '),
+      const openTab = (next) => {
+        workbenchMemory.scrollTop = 0;
+        if (pageRef.current) pageRef.current.scrollTop = 0;
+        setView(next);
+      };
+
+      return h('div', { style: S.page, ref: pageRef, onScroll: event => { workbenchMemory.scrollTop = event.currentTarget.scrollTop } },
+        h('style', null, WORKBENCH_CSS),
         h('div', { style: S.wrap },
           h('div', { style: S.header },
             h('div', null, h('h1', { style: S.h1 }, t('title')), h('p', { style: S.sub }, t('subtitle'))),
-            h('div', { style: S.headerActions },
-              h('button', { className: 'wb-btn', style: S.btnQuiet, onClick: () => { try { ctx.layout.selectPanel(null) } catch {} }, title: t('back') }, '← ' + t('back')),
-              view === 'plugins' ? h('button', { className: 'wb-btn', style: S.btn, onClick: wb.check, disabled: Boolean(busy), title: t('check') }, busy === 'check' ? h('span', null, h('span', { style: S.spinner }), t('checking')) : t('check')) : null,
-              view === 'plugins' ? h('button', { className: 'wb-btn-primary', style: { ...S.btnPrimary, opacity: (!updatableCount || busy) ? 0.5 : 1 }, onClick: wb.updateAll, disabled: Boolean(busy) || readyCount === 0, title: t('updateAll') }, t('updateAll') + (updatableCount ? ' (' + readyCount + '/' + updatableCount + ')' : '')) : null)),
+            view === 'plugins' ? h('div', { style: S.headerActions },
+              h('button', { className: 'wb-btn', style: S.btn, onClick: wb.check, disabled: Boolean(busy), title: t('check') }, busy === 'check' ? h('span', null, h('span', { style: S.spinner }), t('checking')) : t('check')),
+              h('button', { className: 'wb-btn-primary', style: { ...S.btnPrimary, opacity: (!updatableCount || busy) ? 0.5 : 1 }, onClick: wb.updateAll, disabled: Boolean(busy) || readyCount === 0, title: t('updateAll') }, t('updateAll') + (updatableCount ? ' (' + readyCount + '/' + updatableCount + ')' : ''))) : null),
           h('nav', { style: S.nav, role: 'tablist', 'aria-label': t('navAria') },
-            tabs.map(tab => h('button', { key: tab[0], type: 'button', role: 'tab', 'aria-selected': view === tab[0], style: view === tab[0] ? { ...S.tab, ...S.tabActive } : S.tab, onClick: () => setView(tab[0]) }, t(tab[1])))),
+            tabs.map(tab => h('button', { key: tab[0], type: 'button', role: 'tab', 'aria-selected': view === tab[0], style: view === tab[0] ? { ...S.tab, ...S.tabActive } : S.tab, onClick: () => openTab(tab[0]) }, t(tab[1])))),
           notice ? h('p', { style: S.alert(noticeIsError ? 'error' : 'info'), role: noticeIsError ? 'alert' : 'status' }, notice) : null,
           data?.error ? h('p', { style: S.alert('error'), role: 'alert' }, t('errorPrefix') + data.error) : null,
           view === 'home' ? homeView() : view === 'overview' ? overviewView() : view === 'plugins' ? pluginsView() : view === 'app' ? appView() : diagnosticsView(),
@@ -666,6 +815,7 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots', 'layout', 'locale'],
+      __test: { returnStore, workbenchMemory, STRINGS, WORKBENCH_CSS },
       apply(ctx) {
         if (!ctx || !ctx.slots) return;
         let t = (key) => key;
@@ -692,12 +842,17 @@ window.__ModuleLoader__.load({
           };
         }, 'dsh-workbench:presence');
 
+        ctx.effect(() => () => { returnStore.clear() }, 'dsh-workbench:return');
+
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist', id: PANEL_ID, order: 1, locale: NS, label: () => t('panelName'),
         }, PanelIcon));
         ctx.slots.inject('main', () => ctx.slots.register({
           name: 'main', key: PANEL_ID, locale: NS,
         }, WorkbenchPage));
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay', id: 'dsh-workbench.return', order: 20, locale: NS,
+        }, ReturnToWorkbench));
       },
     };
   },
