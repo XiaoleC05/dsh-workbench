@@ -1,2 +1,4 @@
 packages:
   - packages/*
+patchedDependencies:
+  '@deepseek-ai/schemastery@3.19.0': patches/@deepseek-ai__schemastery@3.19.0.patch
