@@ -198,11 +198,39 @@ export function apply(ctx, config) {
         verify: {
           type: 'boolean',
           description:
-            'Verify package.json version and docs/CHANGELOG.md against the tag before releasing. Defaults to true; pass false only when the user explicitly asks to skip the consistency check.',
+            'Verify package.json version and CHANGELOG against the tag before releasing. Module releases also require the strict package version (including prerelease) and CHANGELOG heading. Defaults to true; pass false only when the user explicitly asks to skip the consistency check.',
+        },
+        package_path: {
+          type: 'string',
+          description:
+            'Repository-relative module package directory for a prefixed module release, for example packages/github-workflow. Defaults to the repository root for legacy vX.Y.Z releases.',
+        },
+        tag_prefix: {
+          type: 'string',
+          description:
+            'Module tag prefix from the Workbench catalog, for example github-workflow-v. Required for module releases; tag must equal tag_prefix + the package.json version.',
+        },
+        assets: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'Local release asset files (.tgz) for a module release. Module releases require the exact npm-pack asset name and every member_packages asset, all with the same version.',
+        },
+        member_packages: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'Extra package names whose <name>-<version>.tgz assets must be uploaded with a module release (used by the engines bundle).',
+        },
+        target_commit: {
+          type: 'string',
+          description:
+            'Commit SHA the release tag must target. Defaults to the current clean default-branch HEAD; it must match the remote default branch and is passed to gh release create --target.',
         },
         tag: {
           type: 'string',
-          description: 'Semantic version tag to publish with release, such as `v1.4.0`.',
+          description:
+            'Release tag: a plain SemVer tag such as `v1.4.0` in legacy single-package mode, or `tag_prefix` + full SemVer such as `github-workflow-v0.1.1` in module mode.',
         },
         notes: {
           type: 'string',
@@ -302,6 +330,11 @@ export function apply(ctx, config) {
                 notes: args.notes,
                 draft: args.draft,
                 verify: args.verify,
+                packagePath: args.package_path,
+                tagPrefix: args.tag_prefix,
+                assets: args.assets,
+                memberPackages: args.member_packages,
+                targetCommit: args.target_commit,
               })
               break
             default:

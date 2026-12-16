@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -30,6 +31,7 @@ const UPSTREAM_REMOTE = [
 
 let workspace
 let targetFile
+const moduleFixtures = []
 
 before(() => {
   workspace = mkdtempSync(path.join(tmpdir(), 'ghw-service-'))
@@ -40,6 +42,7 @@ before(() => {
 
 after(() => {
   rmSync(workspace, { recursive: true, force: true })
+  for (const repo of moduleFixtures.splice(0)) rmSync(repo, { recursive: true, force: true })
 })
 
 function ok(stdout = '') {
@@ -61,6 +64,95 @@ function readyPrView(overrides = {}) {
     statusCheckRollup: [{ name: 'ci/test', conclusion: 'SUCCESS' }],
     baseRefName: 'main',
     headRefName: 'fix/9-toolbar-overflow',
+    ...overrides,
+  }
+}
+
+const RELEASE_HEAD = 'a'.repeat(40)
+
+function makeModuleReleaseFixture({
+  packageName = 'dsh-github-workflow',
+  version = '0.1.1',
+  packageDir = 'packages/github-workflow',
+  tagPrefix = 'github-workflow-v',
+  changelog = `# 变更日志\n\n## ${version} — 2026-12-17\n`,
+  assetNames = null,
+  memberPackages = [],
+} = {}) {
+  const repo = mkdtempSync(path.join(tmpdir(), 'ghw-module-release-'))
+  moduleFixtures.push(repo)
+  const dir = path.join(repo, packageDir)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: packageName, version }, null, 2))
+  if (changelog !== null) writeFileSync(path.join(dir, 'CHANGELOG.md'), changelog)
+  const prefix = `${packageName.replace(/^@/u, '').replaceAll('/', '-')}-`
+  const names =
+    assetNames ?? [`${prefix}${version}.tgz`, ...memberPackages.map((name) => `${name}-${version}.tgz`)]
+  const assetsDir = path.join(repo, '.release-assets')
+  mkdirSync(assetsDir, { recursive: true })
+  const assets = names.map((name, index) => {
+    const file = path.join(assetsDir, name)
+    const content = Buffer.from(`tgz-${index}-${name}`)
+    writeFileSync(file, content)
+    return {
+      name,
+      path: file,
+      size: content.length,
+      digest: `sha256:${createHash('sha256').update(content).digest('hex')}`,
+    }
+  })
+  return {
+    repo,
+    dir,
+    packageName,
+    packageDir,
+    tagPrefix,
+    version,
+    tag: `${tagPrefix}${version}`,
+    assets,
+    primaryName: names[0],
+    memberPackages,
+  }
+}
+
+function releaseViewFor(fixture, overrides = {}) {
+  return {
+    tagName: fixture.tag,
+    isDraft: false,
+    isPrerelease: false,
+    url: `https://github.com/acme/widgets/releases/tag/${fixture.tag}`,
+    targetCommitish: RELEASE_HEAD,
+    assets: fixture.assets.map(({ name, size, digest }) => ({ name, size, digest })),
+    ...overrides,
+  }
+}
+
+function moduleReleaseRun(fixture, { view = releaseViewFor(fixture), ...overrides } = {}) {
+  return makeRun({
+    revParse: () => ok(`${fixture.repo}\n`),
+    branch: () => ok('main\n'),
+    revParseHead: () => ok(`${RELEASE_HEAD}\n`),
+    resolveCommit: () => ok(`${RELEASE_HEAD}\n`),
+    lsRemoteHeads: () => ok(`${RELEASE_HEAD}\trefs/heads/main\n`),
+    lsRemoteTags: () => ok(''),
+    tagRef: () => failed(''),
+    releaseCreate: () => ok(`https://github.com/acme/widgets/releases/tag/${fixture.tag}\n`),
+    releaseView: (argv) =>
+      argv.includes('tagName') ? failed('release not found') : ok(JSON.stringify(view)),
+    ...overrides,
+  })
+}
+
+function moduleReleaseOptions(fixture, overrides = {}) {
+  return {
+    path: targetFile,
+    packagePath: fixture.packageDir,
+    tagPrefix: fixture.tagPrefix,
+    tag: fixture.tag,
+    assets: fixture.assets.map((asset) => asset.path),
+    memberPackages: fixture.memberPackages,
+    targetCommit: RELEASE_HEAD,
+    notes: 'Module release notes',
     ...overrides,
   }
 }
@@ -95,6 +187,11 @@ function makeRun(overrides = {}) {
     branchProtection: () => failed('gh: Branch not protected (HTTP 404)'),
     verifyRef: () => failed(''),
     verifyRemoteRef: () => ok('0123456789abcdef\n'),
+    tagRef: () => failed(''),
+    revParseHead: () => ok(`${RELEASE_HEAD}\n`),
+    resolveCommit: () => ok(`${RELEASE_HEAD}\n`),
+    lsRemoteHeads: () => ok(`${RELEASE_HEAD}\trefs/heads/main\n`),
+    lsRemoteTags: () => ok(''),
     fetch: () => ok(''),
     switchBranch: () => ok(''),
     pushBranch: () => ok(''),
@@ -103,6 +200,7 @@ function makeRun(overrides = {}) {
     prView: () => ok(JSON.stringify(readyPrView())),
     prMerge: () => ok(''),
     releaseCreate: () => ok('https://github.com/acme/widgets/releases/tag/v1.4.0\n'),
+    releaseView: () => failed('release not found'),
     labelCreate: () => ok(''),
     issueCreate: () => ok('https://github.com/acme/widgets/issues/42\n'),
     issueComment: () => ok(''),
@@ -125,6 +223,15 @@ function makeRun(overrides = {}) {
       return handlers.verifyRemoteRef(argv, options)
     if (/rev-parse --verify --quiet refs\/heads\//.test(command))
       return handlers.verifyRef(argv, options)
+    if (/rev-parse --verify --quiet refs\/tags\//.test(command))
+      return handlers.tagRef(argv, options)
+    if (/rev-parse --verify .*\^\{commit\}/.test(command))
+      return handlers.resolveCommit(argv, options)
+    if (/git -C [^ ]+ rev-parse HEAD$/.test(command)) return handlers.revParseHead(argv, options)
+    if (/git -C [^ ]+ ls-remote --heads/.test(command))
+      return handlers.lsRemoteHeads(argv, options)
+    if (/git -C [^ ]+ ls-remote --tags/.test(command))
+      return handlers.lsRemoteTags(argv, options)
     if (/git -C [^ ]+ fetch /.test(command)) return handlers.fetch(argv, options)
     if (/ remote -v/.test(command)) return handlers.remoteList(argv, options)
     if (/branch --show-current/.test(command)) return handlers.branch(argv, options)
@@ -143,6 +250,7 @@ function makeRun(overrides = {}) {
     if (/gh pr create/.test(command)) return handlers.prCreate(argv, options)
     if (/gh pr view/.test(command)) return handlers.prView(argv, options)
     if (/gh pr merge/.test(command)) return handlers.prMerge(argv, options)
+    if (/gh release view/.test(command)) return handlers.releaseView(argv, options)
     if (/gh release create/.test(command)) return handlers.releaseCreate(argv, options)
     if (/gh label create/.test(command)) return handlers.labelCreate(argv, options)
     if (/gh issue create/.test(command)) return handlers.issueCreate(argv, options)
@@ -1073,4 +1181,333 @@ test('merge_pr auto 模式允许待定检查排队，直接合并仍拒绝', asy
   assert.equal(auto.ok, true)
   assert.equal(auto.autoQueued, true)
   assert.ok(autoRun.calls.some((call) => /gh pr merge 43 .*--auto/.test(call.command)))
+})
+
+test('module release publishes exact asset files with target and verifies the readback', async () => {
+  const fixture = makeModuleReleaseFixture()
+  const state = moduleReleaseRun(fixture)
+  const result = await release(state.run, moduleReleaseOptions(fixture))
+  assert.equal(result.ok, true, JSON.stringify(result))
+  assert.equal(result.tag, fixture.tag)
+  assert.equal(result.releaseDraft, false)
+  assert.equal(result.releaseCommit, RELEASE_HEAD)
+  assert.deepEqual(
+    result.releaseAssets,
+    fixture.assets.map(({ name, size, digest }) => ({ name, size, digest })),
+  )
+  assert.equal(result.releaseUrl, `https://github.com/acme/widgets/releases/tag/${fixture.tag}`)
+  const created = state.calls.find((call) => /gh release create/.test(call.command))
+  assert.ok(created)
+  assert.ok(created.argv.includes(fixture.tag))
+  for (const asset of fixture.assets) assert.ok(created.argv.includes(asset.path))
+  assert.equal(created.argv[created.argv.indexOf('--target') + 1], RELEASE_HEAD)
+  assert.ok(created.argv.includes('--notes'))
+  assert.equal(created.argv.includes('--generate-notes'), false)
+  const precheckView = state.calls.find(
+    (call) => /gh release view/.test(call.command) && call.argv.includes('tagName'),
+  )
+  assert.ok(precheckView)
+  const readback = state.calls.find(
+    (call) =>
+      /gh release view/.test(call.command) &&
+      call.argv.includes('tagName,isDraft,isPrerelease,url,targetCommitish,assets,body'),
+  )
+  assert.ok(readback)
+  assert.ok(state.calls.indexOf(precheckView) < state.calls.indexOf(created))
+  assert.ok(state.calls.indexOf(created) < state.calls.indexOf(readback))
+})
+
+test('module release strictly validates prerelease tags, module version and module CHANGELOG', async () => {
+  const fixture = makeModuleReleaseFixture({
+    packageName: 'dsh-harness-bundle',
+    version: '0.3.0-alpha.2',
+    packageDir: 'packages/harness-engines/harness-bundle',
+    tagPrefix: 'engines-v',
+    memberPackages: ['dsh-harness'],
+  })
+  const successState = moduleReleaseRun(fixture)
+  const success = await release(successState.run, moduleReleaseOptions(fixture))
+  assert.equal(success.ok, true, JSON.stringify(success))
+  assert.equal(success.releaseCommit, RELEASE_HEAD)
+
+  // A tag without the module prefix is rejected before any git/gh call.
+  const wrongTagState = moduleReleaseRun(fixture)
+  const wrongTag = await release(
+    wrongTagState.run,
+    moduleReleaseOptions(fixture, { tag: 'v0.3.0-alpha.2' }),
+  )
+  assert.equal(wrongTag.ok, false)
+  assert.equal(wrongTag.code, 'INVALID_ARGUMENTS')
+  assert.equal(wrongTagState.calls.length, 0)
+
+  // The package.json prerelease must match the tag suffix, not just 0.3.0.
+  writeFileSync(
+    path.join(fixture.dir, 'package.json'),
+    JSON.stringify({ name: 'dsh-harness-bundle', version: '0.3.0-alpha.3' }),
+  )
+  const stalePkgState = moduleReleaseRun(fixture)
+  const stalePkg = await release(stalePkgState.run, moduleReleaseOptions(fixture))
+  assert.equal(stalePkg.ok, false)
+  assert.equal(stalePkg.code, 'RELEASE_INCONSISTENT')
+  assert.match(stalePkg.message, /0\.3\.0-alpha\.3/u)
+  assert.equal(stalePkgState.calls.some((call) => /gh release create/.test(call.command)), false)
+
+  const noLog = makeModuleReleaseFixture({
+    packageName: 'dsh-harness-bundle',
+    version: '0.3.0-alpha.2',
+    packageDir: 'packages/harness-engines/harness-bundle',
+    tagPrefix: 'engines-v',
+    changelog: null,
+    memberPackages: ['dsh-harness'],
+  })
+  const noLogState = moduleReleaseRun(noLog)
+  const missingLog = await release(noLogState.run, moduleReleaseOptions(noLog))
+  assert.equal(missingLog.ok, false)
+  assert.equal(missingLog.code, 'RELEASE_INCONSISTENT')
+  assert.match(missingLog.message, /CHANGELOG/u)
+  assert.equal(noLogState.calls.some((call) => /gh release create/.test(call.command)), false)
+
+  // verify:false is the explicit escape hatch for content consistency only.
+  const skippedState = moduleReleaseRun(noLog)
+  const skipped = await release(skippedState.run, moduleReleaseOptions(noLog, { verify: false }))
+  assert.equal(skipped.ok, true, JSON.stringify(skipped))
+})
+
+test('module release requires exact asset names and every member asset', async () => {
+  const fixture = makeModuleReleaseFixture({
+    packageName: 'dsh-harness-bundle',
+    version: '0.3.0-alpha.2',
+    packageDir: 'packages/harness-engines/harness-bundle',
+    tagPrefix: 'engines-v',
+    memberPackages: [
+      'dsh-harness',
+      'dsh-harness-engine-acp',
+      'dsh-harness-engine-claude',
+      'dsh-harness-engine-codex',
+      'dsh-harness-engine-pi',
+    ],
+  })
+
+  const fullState = moduleReleaseRun(fixture)
+  const full = await release(fullState.run, moduleReleaseOptions(fixture))
+  assert.equal(full.ok, true, JSON.stringify(full))
+  assert.equal(full.releaseAssets.length, 6)
+  assert.equal(full.releaseAssets[0].name, 'dsh-harness-bundle-0.3.0-alpha.2.tgz')
+  assert.ok(full.releaseAssets.some((asset) => asset.name === 'dsh-harness-engine-pi-0.3.0-alpha.2.tgz'))
+
+  const missingState = moduleReleaseRun(fixture)
+  const missing = await release(
+    missingState.run,
+    moduleReleaseOptions(fixture, { assets: fixture.assets.slice(0, -1).map((asset) => asset.path) }),
+  )
+  assert.equal(missing.ok, false)
+  assert.equal(missing.code, 'INVALID_ARGUMENTS')
+  assert.match(missing.message, /dsh-harness-engine-pi-0\.3\.0-alpha\.2\.tgz/u)
+  assert.equal(missingState.calls.some((call) => /gh release create/.test(call.command)), false)
+
+  const wrongFile = path.join(fixture.repo, '.release-assets', 'dsh-harness-bundle-0.3.0-alpha.1.tgz')
+  writeFileSync(wrongFile, 'wrong version')
+  const wrongState = moduleReleaseRun(fixture)
+  const wrong = await release(
+    wrongState.run,
+    moduleReleaseOptions(fixture, {
+      assets: [wrongFile, ...fixture.assets.slice(1).map((asset) => asset.path)],
+    }),
+  )
+  assert.equal(wrong.ok, false)
+  assert.equal(wrong.code, 'INVALID_ARGUMENTS')
+  assert.match(wrong.message, /不应上传 dsh-harness-bundle-0\.3\.0-alpha\.1\.tgz/u)
+
+  const extraFile = path.join(fixture.repo, '.release-assets', 'extra.tgz')
+  writeFileSync(extraFile, 'extra')
+  const extraState = moduleReleaseRun(fixture)
+  const extra = await release(
+    extraState.run,
+    moduleReleaseOptions(fixture, {
+      assets: [...fixture.assets.map((asset) => asset.path), extraFile],
+    }),
+  )
+  assert.equal(extra.ok, false)
+  assert.equal(extra.code, 'INVALID_ARGUMENTS')
+
+  const missingFileState = moduleReleaseRun(fixture)
+  const missingFile = await release(
+    missingFileState.run,
+    moduleReleaseOptions(fixture, {
+      assets: [path.join(fixture.repo, 'does-not-exist.tgz'), ...fixture.assets.slice(1).map((asset) => asset.path)],
+    }),
+  )
+  assert.equal(missingFile.ok, false)
+  assert.equal(missingFile.code, 'INVALID_ARGUMENTS')
+  assert.match(missingFile.message, /资产不存在/u)
+})
+
+test('module release requires a clean default branch, remote match, matching target and unused tag/release', async () => {
+  const fixture = makeModuleReleaseFixture()
+  const otherHead = 'b'.repeat(40)
+  const cases = [
+    ['dirty worktree', { status: () => ok(' M changed.js\n') }, {}],
+    ['non-default branch', { branch: () => ok('fix/other\n') }, {}],
+    ['remote tracking mismatch', { revList: () => ok('1\t0\n') }, {}],
+    ['remote mismatch', { lsRemoteHeads: () => ok(`${otherHead}\trefs/heads/main\n`) }, {}],
+    [
+      'target mismatch',
+      { resolveCommit: () => ok(`${otherHead}\n`) },
+      { targetCommit: otherHead },
+    ],
+    ['local tag exists', { tagRef: () => ok(`${RELEASE_HEAD}\n`) }, {}],
+    [
+      'remote tag exists',
+      { lsRemoteTags: () => ok(`${RELEASE_HEAD}\trefs/tags/${fixture.tag}\n`) },
+      {},
+    ],
+    ['release exists', { releaseView: () => ok(JSON.stringify({ tagName: fixture.tag })) }, {}],
+  ]
+  for (const [name, runOverrides, optionOverrides] of cases) {
+    const state = moduleReleaseRun(fixture, runOverrides)
+    const result = await release(state.run, moduleReleaseOptions(fixture, optionOverrides))
+    assert.equal(result.ok, false, name)
+    assert.equal(result.code, 'RELEASE_PRECONDITION_FAILED', `${name}: ${JSON.stringify(result)}`)
+    assert.equal(
+      state.calls.some((call) => /gh release create/.test(call.command)),
+      false,
+      `${name} must not create a release`,
+    )
+  }
+
+  const badTarget = await release(
+    moduleReleaseRun(fixture).run,
+    moduleReleaseOptions(fixture, { targetCommit: 'not-a-sha' }),
+  )
+  assert.equal(badTarget.ok, false)
+  assert.equal(badTarget.code, 'INVALID_ARGUMENTS')
+})
+
+test('module release accepts a target_commit that resolves to the current HEAD', async () => {
+  const fixture = makeModuleReleaseFixture()
+  const state = moduleReleaseRun(fixture)
+  const result = await release(
+    state.run,
+    moduleReleaseOptions(fixture, { targetCommit: RELEASE_HEAD.slice(0, 12) }),
+  )
+  assert.equal(result.ok, true, JSON.stringify(result))
+  const created = state.calls.find((call) => /gh release create/.test(call.command))
+  assert.equal(created.argv[created.argv.indexOf('--target') + 1], RELEASE_HEAD)
+})
+
+test('module release rejects package_path escaping the repository or absolute paths', async () => {
+  const fixture = makeModuleReleaseFixture()
+  for (const packagePath of ['../outside', 'packages/../../outside', fixture.dir]) {
+    const state = moduleReleaseRun(fixture)
+    const result = await release(state.run, moduleReleaseOptions(fixture, { packagePath }))
+    assert.equal(result.ok, false, packagePath)
+    assert.equal(result.code, 'INVALID_ARGUMENTS', packagePath)
+    assert.equal(state.calls.some((call) => /gh release create/.test(call.command)), false)
+  }
+})
+
+test('module release derives the primary asset prefix from scoped npm package names', async () => {
+  const fixture = makeModuleReleaseFixture({
+    packageName: '@local/dsh-game-sim',
+    version: '0.10.1',
+    packageDir: 'packages/game-sim',
+    tagPrefix: 'game-sim-v',
+  })
+  assert.equal(fixture.primaryName, 'local-dsh-game-sim-0.10.1.tgz')
+  const state = moduleReleaseRun(fixture)
+  const result = await release(state.run, moduleReleaseOptions(fixture))
+  assert.equal(result.ok, true, JSON.stringify(result))
+  assert.equal(result.releaseAssets[0].name, 'local-dsh-game-sim-0.10.1.tgz')
+})
+
+test('module release readback must match tag, draft, target, asset names, sizes and digests', async () => {
+  const fixture = makeModuleReleaseFixture()
+  const viewAssets = fixture.assets.map(({ name, size, digest }) => ({ name, size, digest }))
+  const variants = [
+    ['tagName mismatch', { tagName: 'github-workflow-v0.0.0' }],
+    ['draft flag mismatch', { isDraft: true }],
+    ['target mismatch', { targetCommitish: 'b'.repeat(40) }],
+    ['missing asset', { assets: viewAssets.slice(0, -1) }],
+    [
+      'wrong size',
+      { assets: viewAssets.map((asset, index) => (index === 0 ? { ...asset, size: asset.size + 1 } : asset)) },
+    ],
+    [
+      'wrong digest',
+      { assets: viewAssets.map((asset, index) => (index === 0 ? { ...asset, digest: 'sha256:' + '0'.repeat(64) } : asset)) },
+    ],
+    [
+      'extra asset',
+      { assets: [...viewAssets, { name: 'extra.tgz', size: 1, digest: 'sha256:' + '1'.repeat(64) }] },
+    ],
+    ['assets missing', { assets: undefined }],
+  ]
+  for (const [name, overrides] of variants) {
+    const state = moduleReleaseRun(fixture, { view: releaseViewFor(fixture, overrides) })
+    const result = await release(state.run, moduleReleaseOptions(fixture))
+    assert.equal(result.ok, false, name)
+    assert.equal(result.code, 'RELEASE_READBACK_FAILED', `${name}: ${JSON.stringify(result)}`)
+    assert.equal(
+      state.calls.filter((call) => /gh release create/.test(call.command)).length,
+      1,
+      `${name} still created once; only readback fails`,
+    )
+  }
+
+  const failedView = moduleReleaseRun(fixture, {
+    releaseView: (argv) =>
+      argv.includes('tagName') ? failed('release not found') : failed('gh: HTTP 500'),
+  })
+  const viewError = await release(failedView.run, moduleReleaseOptions(fixture))
+  assert.equal(viewError.ok, false)
+  assert.equal(viewError.code, 'RELEASE_READBACK_FAILED')
+  assert.match(viewError.message, /HTTP 500/u)
+
+  const unreadable = moduleReleaseRun(fixture, {
+    releaseView: (argv) =>
+      argv.includes('tagName') ? failed('release not found') : ok('not json'),
+  })
+  const badJson = await release(unreadable.run, moduleReleaseOptions(fixture))
+  assert.equal(badJson.ok, false)
+  assert.equal(badJson.code, 'RELEASE_READBACK_FAILED')
+})
+
+test('module release drafts are read back and never reported as Published or Workbench-visible', async () => {
+  const fixture = makeModuleReleaseFixture()
+  const state = moduleReleaseRun(fixture, { view: releaseViewFor(fixture, { isDraft: true }) })
+  const result = await release(state.run, moduleReleaseOptions(fixture, { draft: true }))
+  assert.equal(result.ok, true, JSON.stringify(result))
+  assert.equal(result.releaseDraft, true)
+  assert.doesNotMatch(result.message, /published/iu)
+  assert.doesNotMatch(result.guidance, /published/iu)
+  assert.match(result.message, /not visible to the updater/u)
+  const created = state.calls.find((call) => /gh release create/.test(call.command))
+  assert.ok(created.argv.includes('--draft'))
+
+  const wrongDraftState = moduleReleaseRun(fixture, { view: releaseViewFor(fixture, { isDraft: false }) })
+  const wrongDraft = await release(
+    wrongDraftState.run,
+    moduleReleaseOptions(fixture, { draft: true }),
+  )
+  assert.equal(wrongDraft.ok, false)
+  assert.equal(wrongDraft.code, 'RELEASE_READBACK_FAILED')
+})
+
+test('legacy plain-tag release remains compatible and marks drafts as not visible', async () => {
+  const { run, calls } = makeRun()
+  const result = await release(run, { path: targetFile, tag: 'v1.4.0', draft: true })
+  assert.equal(result.ok, true)
+  assert.equal(result.releaseDraft, true)
+  assert.doesNotMatch(result.message, /published/iu)
+  assert.doesNotMatch(result.guidance, /published/iu)
+  assert.equal(calls.some((call) => /gh release view|ls-remote/.test(call.command)), false)
+  const created = calls.find((call) => /gh release create/.test(call.command))
+  assert.ok(created.argv.includes('--draft'))
+  assert.equal(created.argv.includes('--target'), false)
+
+  const invalidState = makeRun()
+  const invalid = await release(invalidState.run, { path: targetFile, tag: 'v1.4.0', assets: ['a.tgz'] })
+  assert.equal(invalid.ok, false)
+  assert.equal(invalid.code, 'INVALID_ARGUMENTS')
+  assert.equal(invalidState.calls.length, 0)
 })

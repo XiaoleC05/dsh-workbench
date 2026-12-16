@@ -50,6 +50,16 @@ export const ERROR_CODES = {
     retryable: false,
     action: '对齐版本号与 CHANGELOG 后重发',
   },
+  RELEASE_PRECONDITION_FAILED: {
+    message: '发布前条件不满足',
+    retryable: false,
+    action: '按 message/guidance 处理工作区、默认分支、远端或已存在的 tag/release 后重试',
+  },
+  RELEASE_READBACK_FAILED: {
+    message: '发布回读校验失败',
+    retryable: false,
+    action: '不要报告发布成功；核对 GitHub Release 的 tag、draft、target 与资产的 name/size/digest 后再处理',
+  },
   forbidden: {
     message: '没有权限执行该操作',
     retryable: false,

@@ -87,4 +87,18 @@ export const RESULT_FIELDS = Object.freeze({
   commented: { type: 'boolean' },
   tag: { type: 'string' },
   releaseUrl: { type: 'string' },
+  releaseDraft: { type: 'boolean' },
+  releaseCommit: { type: 'string' },
+  releaseAssets: {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        name: { type: 'string' },
+        size: { type: 'integer' },
+        digest: { type: 'string' },
+      },
+    },
+  },
 })
