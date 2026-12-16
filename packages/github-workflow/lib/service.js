@@ -32,6 +32,8 @@ import {
 
 const GIT_TIMEOUT_MS = 20_000
 const GH_TIMEOUT_MS = 30_000
+const PR_VIEW_FIELDS =
+  'number,url,state,isDraft,mergeable,reviewDecision,statusCheckRollup,baseRefName,headRefName'
 
 const GH_INSTALL_GUIDANCE =
   'Install the GitHub CLI and make it available on the PATH of the DeepSeek Harness Host, then retry. ' +
@@ -606,13 +608,16 @@ async function switchBranch(run, root, switchArgs, checkoutArgs, signal) {
  * @param {Function} run - command runner.
  * @param {string} root - repository root.
  * @param {string} branch - branch to publish.
+ * @param {string} remoteName - Git remote selected by precheck.
  * @param {AbortSignal | undefined} signal - cancellation.
  * @returns {Promise<{ pushed: boolean; diagnostic?: string }>} push outcome.
  */
-async function pushBranch(run, root, branch, signal) {
+async function pushBranch(run, root, branch, remoteName, signal) {
+  const remote =
+    typeof remoteName === 'string' && remoteName.trim() !== '' ? remoteName.trim() : 'origin'
   const result = await runGit(
     run,
-    ['-C', root, 'push', '--set-upstream', 'origin', branch],
+    ['-C', root, 'push', '--set-upstream', remote, branch],
     root,
     signal,
   )
@@ -764,7 +769,7 @@ export async function precheck(run, options = {}) {
     if (branch !== '') {
       const counts = await runGit(
         run,
-        ['-C', repositoryRoot, 'rev-list', '--left-right', '--count', `HEAD...origin/${branch}`],
+        ['-C', repositoryRoot, 'rev-list', '--left-right', '--count', `HEAD...${remote.remoteName}/${branch}`],
         repositoryRoot,
         options.signal,
       )
@@ -985,9 +990,9 @@ export async function precheck(run, options = {}) {
       ...(warnings.length === 0 ? {} : { warnings }),
       message: `GitHub repository ${remote.slug} is ready; strategy: ${strategy}.`,
       guidance: `${diverged === true
-        ? `Local and origin/${branch} have diverged (ahead ${String(ahead)}, behind ${String(behind)}). Reconcile first: git fetch origin, git rebase origin/${branch}, resolve conflicts one by one, git rebase --continue, and stop if the rebase cannot be completed. `
+        ? `Local and ${remote.remoteName}/${branch} have diverged (ahead ${String(ahead)}, behind ${String(behind)}). Reconcile first: git fetch ${remote.remoteName}, git rebase ${remote.remoteName}/${branch}, resolve conflicts one by one, git rebase --continue, and stop if the rebase cannot be completed. `
         : behind !== undefined && behind > 0
-          ? `Local is ${String(behind)} commit(s) behind origin/${branch}: pull or rebase before starting so the module builds on the current head. `
+          ? `Local is ${String(behind)} commit(s) behind ${remote.remoteName}/${branch}: pull or rebase before starting so the module builds on the current head. `
           : ''}${strategy === 'pr'
         ? `The default branch ${String(defaultBranch)} is protected, so every module travels through a pull request: create_issue, prepare_branch, implement, commit, open_pr, merge_pr.`
         : 'Split the work into modules and create one GitHub issue per module before editing, then make one atomic commit per module. For a shared repository, prefer prepare_branch and open_pr over committing on the default branch.'}`,
@@ -1360,6 +1365,80 @@ function summarizeChecks(rollup) {
 }
 
 /**
+ * Normalize a pull request target: positive safe integers and numeric strings
+ * mean the pull request number; URLs and branch names stay as trimmed strings;
+ * anything empty/invalid falls back to the checked-out branch.
+ * @param {unknown} value - caller-supplied `pr`.
+ * @param {unknown} fallbackBranch - current branch from precheck.
+ * @returns {string} target for `gh pr view` / `gh pr merge`.
+ */
+export function resolvePrTarget(value, fallbackBranch) {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value)
+  if (typeof value === 'string' && value.trim() !== '') return value.trim()
+  return typeof fallbackBranch === 'string' ? fallbackBranch : ''
+}
+
+const READY_REVIEW_DECISIONS = new Set(['', 'APPROVED'])
+
+/**
+ * Decide whether `gh pr view --json` data is safe to merge now. Shared by the
+ * pr_status guidance and the merge_pr guard so both cannot drift apart.
+ * @param {Record<string, unknown>} info - parsed `gh pr view` payload.
+ * @param {{ allowPendingChecks?: boolean }} [options] - auto-merge may queue while checks are pending.
+ * @returns {{ ready: boolean; problems: string[]; counts: ReturnType<typeof summarizeChecks>; state: string; mergeable: string; reviewDecision: string; isDraft: boolean }} readiness.
+ */
+export function evaluatePrReadiness(info = {}, options = {}) {
+  const counts = summarizeChecks(info?.statusCheckRollup)
+  const state = typeof info?.state === 'string' ? info.state.toUpperCase() : ''
+  const mergeable = typeof info?.mergeable === 'string' ? info.mergeable.toUpperCase() : ''
+  const reviewDecision =
+    typeof info?.reviewDecision === 'string' ? info.reviewDecision.toUpperCase() : ''
+  const isDraft = info?.isDraft === true
+  const problems = []
+  if (state !== 'OPEN')
+    problems.push(state === '' ? 'pull request state is unknown' : `pull request is ${state}`)
+  if (isDraft) problems.push('pull request is still a draft')
+  if (mergeable !== 'MERGEABLE')
+    problems.push(mergeable === '' ? 'mergeability is unknown' : `mergeable is ${mergeable}`)
+  if (!READY_REVIEW_DECISIONS.has(reviewDecision)) {
+    if (reviewDecision === 'CHANGES_REQUESTED') problems.push('changes were requested')
+    else if (reviewDecision === 'REVIEW_REQUIRED') problems.push('a required review is pending')
+    else problems.push(`review decision is ${reviewDecision}`)
+  }
+  if (counts.failed > 0) problems.push(`${counts.failed} check(s) failed`)
+  if (counts.pending > 0 && options.allowPendingChecks !== true)
+    problems.push(`${counts.pending} check(s) pending`)
+  return { ready: problems.length === 0, problems, counts, state, mergeable, reviewDecision, isDraft }
+}
+
+/** @param {ReturnType<typeof evaluatePrReadiness>} readiness - shared readiness result. @returns {string} model-facing next step. */
+function readinessGuidance(readiness) {
+  const { counts } = readiness
+  if (counts.failed > 0 || readiness.mergeable === 'CONFLICTING') {
+    return `Resolve the failing checks or conflicts before merging.${counts.failing.length > 0 ? ` Failing: ${counts.failing.slice(0, 5).join(', ')}.` : ''} Report what the branch still needs instead of merging anyway.`
+  }
+  if (counts.pending > 0)
+    return 'Checks are still running. Wait for them or use merge_pr with auto=true, and do not claim a merge before it happens.'
+  if (readiness.state === 'MERGED')
+    return 'This pull request is already merged; do not call merge_pr. Verify the issue state with close_issue only if it is still open.'
+  if (readiness.state === 'CLOSED')
+    return 'This pull request is closed and cannot be merged. Open a new pull request if changes are still needed.'
+  if (readiness.state !== 'OPEN')
+    return 'Pull request state is unknown. Retry pr_status before merging.'
+  if (readiness.isDraft)
+    return 'This pull request is still a draft. Mark it ready for review before calling merge_pr.'
+  if (readiness.mergeable !== 'MERGEABLE')
+    return `GitHub has not reported mergeable=MERGEABLE (got ${readiness.mergeable || 'unknown'}). Retry pr_status before calling merge_pr.`
+  if (readiness.reviewDecision === 'CHANGES_REQUESTED')
+    return 'Changes were requested in review. Address the feedback before merging.'
+  if (readiness.reviewDecision === 'REVIEW_REQUIRED')
+    return 'A required review is still pending. Wait for approval before merging.'
+  if (!READY_REVIEW_DECISIONS.has(readiness.reviewDecision))
+    return `Review decision is ${readiness.reviewDecision}; resolve it before merging.`
+  return 'Ready to merge: call merge_pr (squash, delete branch).'
+}
+
+/**
  * Create or reuse the branch that carries one module.
  * @param {Function} run - command runner.
  * @param {{ path?: string; sessionCwd?: string; signal?: AbortSignal; branch?: unknown; base?: unknown }} options - branch identity and target.
@@ -1379,6 +1458,8 @@ export async function prepareBranch(run, options = {}) {
   if (gate.blocked !== undefined) return gate.blocked
   const check = gate.check
   const root = check.repositoryRoot
+  const remoteName =
+    typeof check.remoteName === 'string' && check.remoteName !== '' ? check.remoteName : 'origin'
 
   try {
     const existing = await runGit(
@@ -1426,14 +1507,14 @@ export async function prepareBranch(run, options = {}) {
       typeof options.base === 'string' && options.base.trim() !== ''
         ? options.base.trim()
         : (check.defaultBranch ?? 'HEAD')
-    await runGit(run, ['-C', root, 'fetch', 'origin', base], root, options.signal)
+    await runGit(run, ['-C', root, 'fetch', remoteName, base], root, options.signal)
     const remoteRef = await runGit(
       run,
-      ['-C', root, 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${base}`],
+      ['-C', root, 'rev-parse', '--verify', '--quiet', `refs/remotes/${remoteName}/${base}`],
       root,
       options.signal,
     )
-    const startPoint = remoteRef.exitCode === 0 ? `origin/${base}` : base
+    const startPoint = remoteRef.exitCode === 0 ? `${remoteName}/${base}` : base
     const created = await switchBranch(
       run,
       root,
@@ -1579,7 +1660,7 @@ export async function openPr(run, options = {}) {
       }
     }
 
-    const push = await pushBranch(run, root, head, options.signal)
+    const push = await pushBranch(run, root, head, check.remoteName, options.signal)
     if (!push.pushed) {
       return failure(action, 'PUSH_FAILED', `git push ${head} failed: ${String(push.diagnostic)}`, {
         ...repositoryIdentity(check),
@@ -1681,10 +1762,7 @@ export async function prStatus(run, options = {}) {
   const gate = await ready(run, options, action)
   if (gate.blocked !== undefined) return gate.blocked
   const check = gate.check
-  const target =
-    typeof options.pr === 'string' && options.pr.trim() !== ''
-      ? options.pr.trim()
-      : (check.branch ?? '')
+  const target = resolvePrTarget(options.pr, check.branch)
   if (target === '') {
     return failure(action, 'INVALID_ARGUMENTS', 'Cannot determine which pull request to read.', {
       guidance: 'Pass `pr` (number or URL) or run open_pr first.',
@@ -1701,7 +1779,7 @@ export async function prStatus(run, options = {}) {
         '--repo',
         check.slug,
         '--json',
-        'number,url,state,isDraft,mergeable,reviewDecision,statusCheckRollup,baseRefName,headRefName',
+        PR_VIEW_FIELDS,
       ],
       check.repositoryRoot,
       options.signal,
@@ -1735,9 +1813,9 @@ export async function prStatus(run, options = {}) {
         },
       )
     }
-    const counts = summarizeChecks(info.statusCheckRollup)
+    const readiness = evaluatePrReadiness(info)
+    const counts = readiness.counts
     const state = typeof info.state === 'string' ? info.state : undefined
-    const blocked = counts.failed > 0 || info.mergeable === 'CONFLICTING'
     return compact({
       ok: true,
       action,
@@ -1758,11 +1836,7 @@ export async function prStatus(run, options = {}) {
         ? {}
         : { pendingChecks: counts.pendingNames.slice(0, 10) }),
       message: `Pull request ${String(info.number ?? target)} is ${String(state ?? 'unknown')}; checks: ${counts.passed} passed, ${counts.failed} failed, ${counts.pending} pending.`,
-      guidance: blocked
-        ? `Resolve the failing checks or conflicts before merging.${counts.failing.length > 0 ? ` Failing: ${counts.failing.slice(0, 5).join(', ')}.` : ''} Report what the branch still needs instead of merging anyway.`
-        : counts.pending > 0
-          ? 'Checks are still running. Wait for them or use merge_pr with auto=true, and do not claim a merge before it happens.'
-          : 'Ready to merge: call merge_pr (squash, delete branch).',
+      guidance: readinessGuidance(readiness),
     })
   } catch (error) {
     return executionFailure(action, error)
@@ -1798,10 +1872,7 @@ export async function mergePr(run, options = {}) {
   const gate = await ready(run, options, action)
   if (gate.blocked !== undefined) return gate.blocked
   const check = gate.check
-  const target =
-    typeof options.pr === 'string' && options.pr.trim() !== ''
-      ? options.pr.trim()
-      : (check.branch ?? '')
+  const target = resolvePrTarget(options.pr, check.branch)
   if (target === '') {
     return failure(action, 'INVALID_ARGUMENTS', 'Cannot determine which pull request to merge.', {
       guidance: 'Pass `pr` (number or URL) or run open_pr first.',
@@ -1810,6 +1881,57 @@ export async function mergePr(run, options = {}) {
   const deleteBranch = options.deleteBranch !== false
 
   try {
+    const preflight = await runGh(
+      run,
+      ['pr', 'view', target, '--repo', check.slug, '--json', PR_VIEW_FIELDS],
+      check.repositoryRoot,
+      options.signal,
+    )
+    if (preflight.exitCode !== 0) {
+      const classified = classifyGitHubDiagnostic(preflight.stderr || preflight.stdout, check.host)
+      return failure(action, 'PR_LOOKUP_FAILED', `gh pr view ${target} failed: ${classified.diagnostic}`, {
+        ...repositoryIdentity(check),
+        guidance: `${classified.guidance} Do not call merge_pr or claim a merge until this is resolved.`,
+      })
+    }
+    let prInfo = null
+    try {
+      prInfo = JSON.parse(preflight.stdout)
+    } catch {
+      prInfo = null
+    }
+    if (prInfo === null || typeof prInfo !== 'object' || Array.isArray(prInfo)) {
+      return failure(action, 'PR_LOOKUP_FAILED', `gh pr view ${target} returned an unreadable response.`, {
+        ...repositoryIdentity(check),
+        guidance: 'Verify the pull request on GitHub, then retry merge_pr. Do not claim a merge.',
+      })
+    }
+    const readiness = evaluatePrReadiness(prInfo, { allowPendingChecks: options.auto === true })
+    if (!readiness.ready) {
+      const counts = readiness.counts
+      return failure(
+        action,
+        'PR_NOT_READY',
+        `Pull request ${String(prInfo.number ?? target)} is not ready to merge: ${readiness.problems.join('; ')}.`,
+        {
+          ...repositoryIdentity(check),
+          ...(typeof prInfo.headRefName === 'string' ? { branch: prInfo.headRefName } : {}),
+          ...(typeof prInfo.baseRefName === 'string' ? { baseBranch: prInfo.baseRefName } : {}),
+          ...(typeof prInfo.number === 'number' ? { prNumber: prInfo.number } : {}),
+          ...(typeof prInfo.url === 'string' ? { prUrl: prInfo.url } : {}),
+          ...(readiness.state === '' ? {} : { prState: readiness.state }),
+          prDraft: readiness.isDraft,
+          ...(readiness.mergeable === '' ? {} : { mergeable: readiness.mergeable }),
+          ...(readiness.reviewDecision === '' ? {} : { reviewDecision: readiness.reviewDecision }),
+          checksPassed: counts.passed,
+          checksFailed: counts.failed,
+          checksPending: counts.pending,
+          ...(counts.failing.length === 0 ? {} : { failingChecks: counts.failing.slice(0, 10) }),
+          ...(counts.pendingNames.length === 0 ? {} : { pendingChecks: counts.pendingNames.slice(0, 10) }),
+          guidance: readinessGuidance(readiness),
+        },
+      )
+    }
     const argv = ['pr', 'merge', target, '--repo', check.slug, `--${method}`]
     if (deleteBranch) argv.push('--delete-branch')
     if (options.auto === true) argv.push('--auto')
@@ -1924,7 +2046,8 @@ export async function release(run, options = {}) {
         ...repositoryIdentity(check),
         tag,
         ...(releaseWarnings.length === 0 ? {} : { warnings: releaseWarnings }),
-        guidance: '先把版本号与 CHANGELOG 条目对齐（或显式传 verify: false 跳过校验），再重新发版。',
+        guidance:
+          '先把版本号与 CHANGELOG 条目对齐（仅在用户明确同意时传 verify: false 跳过校验），再重新发版。',
       })
     }
   }

@@ -21,6 +21,12 @@ const GITHUB_REMOTE = [
   'origin\thttps://github.com/acme/widgets.git (fetch)',
   'origin\thttps://github.com/acme/widgets.git (push)',
 ].join('\n')
+const UPSTREAM_REMOTE = [
+  'origin\thttps://gitlab.com/acme/widgets.git (fetch)',
+  'origin\thttps://gitlab.com/acme/widgets.git (push)',
+  'upstream\thttps://github.com/acme/widgets.git (fetch)',
+  'upstream\thttps://github.com/acme/widgets.git (push)',
+].join('\n')
 
 let workspace
 let targetFile
@@ -42,6 +48,21 @@ function ok(stdout = '') {
 
 function failed(stderr, exitCode = 1) {
   return { exitCode, signal: null, stdout: '', stderr, truncated: false }
+}
+
+function readyPrView(overrides = {}) {
+  return {
+    number: 43,
+    url: 'https://github.com/acme/widgets/pull/43',
+    state: 'OPEN',
+    isDraft: false,
+    mergeable: 'MERGEABLE',
+    reviewDecision: 'APPROVED',
+    statusCheckRollup: [{ name: 'ci/test', conclusion: 'SUCCESS' }],
+    baseRefName: 'main',
+    headRefName: 'fix/9-toolbar-overflow',
+    ...overrides,
+  }
 }
 
 /**
@@ -79,20 +100,7 @@ function makeRun(overrides = {}) {
     pushBranch: () => ok(''),
     prList: () => ok('[]\n'),
     prCreate: () => ok('https://github.com/acme/widgets/pull/43\n'),
-    prView: () =>
-      ok(
-        JSON.stringify({
-          number: 43,
-          url: 'https://github.com/acme/widgets/pull/43',
-          state: 'OPEN',
-          isDraft: true,
-          mergeable: 'MERGEABLE',
-          reviewDecision: '',
-          statusCheckRollup: [],
-          baseRefName: 'main',
-          headRefName: 'fix/9-toolbar-overflow',
-        }),
-      ),
+    prView: () => ok(JSON.stringify(readyPrView())),
     prMerge: () => ok(''),
     releaseCreate: () => ok('https://github.com/acme/widgets/releases/tag/v1.4.0\n'),
     labelCreate: () => ok(''),
@@ -617,15 +625,18 @@ test('pr_status counts checks and blocks the merge path while a check fails', as
 })
 
 test('merge_pr squash-merges, deletes the branch, and reports the merged state', async () => {
+  let merged = false
   const { run, calls } = makeRun({
     prView: () =>
       ok(
-        JSON.stringify({
-          number: 43,
-          url: 'https://github.com/acme/widgets/pull/43',
-          state: 'MERGED',
-        }),
+        JSON.stringify(
+          merged ? { number: 43, url: 'https://github.com/acme/widgets/pull/43', state: 'MERGED' } : readyPrView(),
+        ),
       ),
+    prMerge: () => {
+      merged = true
+      return ok('')
+    },
   })
   const result = await mergePr(run, { path: targetFile, pr: '43' })
   assert.equal(result.ok, true)
@@ -758,7 +769,14 @@ test('merge_pr：瞬时失败重试一次，永久失败不重试', async () => 
       attempts += 1
       return attempts === 1 ? failed('gh: connection reset by peer') : ok('')
     },
-    prView: () => ok(JSON.stringify({ number: 43, url: 'https://github.com/acme/widgets/pull/43', state: 'MERGED' })),
+    prView: () =>
+      ok(
+        JSON.stringify(
+          attempts >= 2
+            ? { number: 43, url: 'https://github.com/acme/widgets/pull/43', state: 'MERGED' }
+            : readyPrView(),
+        ),
+      ),
   })
   const recovered = await mergePr(flaky.run, { path: targetFile, pr: '43' })
   assert.equal(recovered.ok, true)
@@ -778,13 +796,17 @@ test('merge_pr：瞬时失败重试一次，永久失败不重试', async () => 
 })
 
 test('merge_pr：auto 模式确认排队状态', async () => {
+  let mergeCalled = false
   const queued = makeRun({
-    prMerge: () => ok(''),
+    prMerge: () => {
+      mergeCalled = true
+      return ok('')
+    },
     prView: (argv) => {
-      const json = argv.includes('autoMergeRequest')
-        ? { autoMergeRequest: { enabledBy: { login: 'octocat' } } }
-        : { number: 43, url: 'https://github.com/acme/widgets/pull/43', state: 'OPEN' }
-      return ok(JSON.stringify(json))
+      if (argv.includes('autoMergeRequest'))
+        return ok(JSON.stringify({ autoMergeRequest: { enabledBy: { login: 'octocat' } } }))
+      if (!mergeCalled) return ok(JSON.stringify(readyPrView()))
+      return ok(JSON.stringify({ number: 43, url: 'https://github.com/acme/widgets/pull/43', state: 'OPEN' }))
     },
   })
   const result = await mergePr(queued.run, { path: targetFile, pr: '43', auto: true })
@@ -919,4 +941,136 @@ test('precheck 在 gh 版本过低时只给提示，不阻断', async () => {
   const unknown = await precheck(missing.run, { path: targetFile })
   assert.equal(unknown.ok, true)
   assert.ok((unknown.warnings ?? []).some((warning) => /读不到 gh 版本/u.test(warning)))
+})
+
+test('非 origin 的 GitHub remote：precheck、prepare_branch 与 open_pr 都使用 remoteName', async () => {
+  const checked = makeRun({ remoteList: () => ok(UPSTREAM_REMOTE + '\n') })
+  const check = await precheck(checked.run, { path: targetFile })
+  assert.equal(check.remoteName, 'upstream')
+  const revList = checked.calls.find((call) => /rev-list --left-right --count/.test(call.command))
+  assert.match(revList.command, /HEAD\.\.\.upstream\/fix\/login-retry/u)
+
+  const behindRun = makeRun({
+    remoteList: () => ok(UPSTREAM_REMOTE + '\n'),
+    revList: () => ok('0\t2\n'),
+  })
+  const behind = await precheck(behindRun.run, { path: targetFile })
+  assert.match(behind.guidance, /behind upstream\/fix\/login-retry/u)
+
+  const prepared = makeRun({ remoteList: () => ok(UPSTREAM_REMOTE + '\n') })
+  const branch = await prepareBranch(prepared.run, { path: targetFile, branch: 'fix/9-upstream' })
+  assert.equal(branch.ok, true, JSON.stringify(branch))
+  assert.ok(prepared.calls.some((call) => /fetch upstream main/.test(call.command)))
+  assert.ok(
+    prepared.calls.some((call) =>
+      / switch -c fix\/9-upstream upstream\/main/.test(call.command),
+    ),
+    '应从 upstream/main 建分支',
+  )
+
+  const opened = makeRun({
+    remoteList: () => ok(UPSTREAM_REMOTE + '\n'),
+    branch: () => ok('fix/9-upstream\n'),
+  })
+  const pr = await openPr(opened.run, {
+    path: targetFile,
+    title: 'fix: upstream (#9)',
+    body: 'x',
+    issue: 9,
+  })
+  assert.equal(pr.ok, true)
+  assert.ok(
+    opened.calls.some((call) =>
+      /push --set-upstream upstream fix\/9-upstream/.test(call.command),
+    ),
+    '应把分支推送到 upstream',
+  )
+})
+
+test('pr_status / merge_pr 的数字、字符串与 URL 目标统一解析', async () => {
+  const url = 'https://github.com/acme/widgets/pull/43'
+  const numeric = makeRun({ prView: () => ok(JSON.stringify(readyPrView())) })
+  const statusNumber = await prStatus(numeric.run, { path: targetFile, pr: 43 })
+  assert.equal(statusNumber.ok, true)
+  assert.ok(numeric.calls.some((call) => /gh pr view 43 --repo/.test(call.command)))
+
+  const urlRun = makeRun({ prView: () => ok(JSON.stringify(readyPrView())) })
+  const statusUrl = await prStatus(urlRun.run, { path: targetFile, pr: url })
+  assert.equal(statusUrl.ok, true)
+  assert.ok(urlRun.calls.some((call) => call.argv.includes(url)))
+
+  const textRun = makeRun({ prView: () => ok(JSON.stringify(readyPrView())) })
+  const statusText = await prStatus(textRun.run, { path: targetFile, pr: ' 43 ' })
+  assert.equal(statusText.ok, true)
+  assert.ok(textRun.calls.some((call) => /gh pr view 43 --repo/.test(call.command)))
+
+  let merged = false
+  const merge = makeRun({
+    prView: () => ok(JSON.stringify(merged ? readyPrView({ state: 'MERGED' }) : readyPrView())),
+    prMerge: () => {
+      merged = true
+      return ok('')
+    },
+  })
+  const mergedByNumber = await mergePr(merge.run, { path: targetFile, pr: 43 })
+  assert.equal(mergedByNumber.ok, true)
+  assert.ok(merge.calls.some((call) => /gh pr merge 43 --repo/.test(call.command)))
+})
+
+test('pr_status 指引与 merge_pr 保护共用 readiness 矩阵', async () => {
+  const cases = [
+    ['MERGED', { state: 'MERGED' }, /merged/iu],
+    ['CLOSED', { state: 'CLOSED' }, /closed/iu],
+    ['draft', { isDraft: true }, /draft/iu],
+    ['CONFLICTING', { mergeable: 'CONFLICTING' }, /conflict/iu],
+    ['UNKNOWN', { mergeable: 'UNKNOWN' }, /mergeable=/iu],
+    ['BLOCKED', { mergeable: 'BLOCKED' }, /mergeable=/iu],
+    ['missing mergeability', { mergeable: undefined }, /mergeab/iu],
+    ['CHANGES_REQUESTED', { reviewDecision: 'CHANGES_REQUESTED' }, /change/iu],
+    ['REVIEW_REQUIRED', { reviewDecision: 'REVIEW_REQUIRED' }, /review/iu],
+    ['failed check', { statusCheckRollup: [{ name: 'ci', conclusion: 'FAILURE' }] }, /fail/iu],
+    ['pending check', { statusCheckRollup: [{ name: 'ci', status: 'IN_PROGRESS' }] }, /pending|running/iu],
+  ]
+  for (const [label, overrides, pattern] of cases) {
+    const statusRun = makeRun({ prView: () => ok(JSON.stringify(readyPrView(overrides))) })
+    const status = await prStatus(statusRun.run, { path: targetFile, pr: 43 })
+    assert.equal(status.ok, true, label)
+    assert.doesNotMatch(String(status.guidance), /Ready to merge/u, label)
+    assert.match(String(status.guidance), pattern, label)
+
+    const { run, calls } = makeRun({ prView: () => ok(JSON.stringify(readyPrView(overrides))) })
+    const result = await mergePr(run, { path: targetFile, pr: 43 })
+    assert.equal(result.ok, false, label)
+    assert.equal(result.code, 'PR_NOT_READY', label)
+    assert.equal(calls.some((call) => /gh pr merge/.test(call.command)), false, label)
+    assert.doesNotMatch(String(result.guidance), /Ready to merge/u, label)
+    assert.match(String(result.guidance), pattern, label)
+  }
+})
+
+test('merge_pr auto 模式允许待定检查排队，直接合并仍拒绝', async () => {
+  const pending = readyPrView({ statusCheckRollup: [{ name: 'ci', status: 'IN_PROGRESS' }] })
+  const directRun = makeRun({ prView: () => ok(JSON.stringify(pending)) })
+  const direct = await mergePr(directRun.run, { path: targetFile, pr: 43 })
+  assert.equal(direct.ok, false)
+  assert.equal(direct.code, 'PR_NOT_READY')
+  assert.equal(directRun.calls.some((call) => /gh pr merge/.test(call.command)), false)
+
+  let mergeCalled = false
+  const autoRun = makeRun({
+    prView: (argv) => {
+      if (argv.includes('autoMergeRequest'))
+        return ok(JSON.stringify({ autoMergeRequest: { enabledBy: { login: 'octocat' } } }))
+      if (!mergeCalled) return ok(JSON.stringify(pending))
+      return ok(JSON.stringify({ number: 43, url: 'https://github.com/acme/widgets/pull/43', state: 'OPEN' }))
+    },
+    prMerge: () => {
+      mergeCalled = true
+      return ok('')
+    },
+  })
+  const auto = await mergePr(autoRun.run, { path: targetFile, pr: 43, auto: true })
+  assert.equal(auto.ok, true)
+  assert.equal(auto.autoQueued, true)
+  assert.ok(autoRun.calls.some((call) => /gh pr merge 43 .*--auto/.test(call.command)))
 })

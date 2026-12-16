@@ -239,7 +239,7 @@ export async function runDrill() {
     title: 'fix(toolbar): 窄屏溢出',
     body: '窄屏下改成 flex-wrap。',
     issue: issueNumber,
-    draft: true,
+    draft: false,
   })
   const bodyHasKeyword = String(state.pull?.body ?? '').includes(`Closes #${issueNumber}`)
   record(

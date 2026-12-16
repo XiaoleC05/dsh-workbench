@@ -51,6 +51,7 @@ test('apply registers the fixed prompt section and the github_workflow tool', as
   assert.deepEqual(tools[0].output.schema.required, ['ok', 'action', 'message'])
   const actionParam = tools[0].parameters.properties.action
   assert.deepEqual(actionParam.enum, [...RESULT_ACTIONS])
+  assert.equal(tools[0].parameters.properties.verify.type, 'boolean')
   assert.equal(injections.length, 1)
   assert.deepEqual(injections[0].deps, ['dshWorkbenchSummaries'])
 
