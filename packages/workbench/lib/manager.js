@@ -2,6 +2,7 @@ import { promises as fsp } from 'node:fs'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { execFileSync } from 'node:child_process'
 import { MANAGED_PLUGINS, DEFAULT_REPOSITORY } from './catalog.js'
 import { fetchReleases, selectLatestRelease, selectReleaseAsset } from './github.js'
 import { isNewer } from './semver.js'
@@ -31,7 +32,7 @@ export class WorkbenchManager {
     this.updating = false
     this.error = null
     this.runtime = new Map(MANAGED_PLUGINS.map(meta => [meta.id, {
-      latestVersion: null, latestTag: null, assetName: null, assetUrl: null, downloadedPath: null,
+      latestVersion: null, latestTag: null, assetName: null, assetUrl: null, extraAssets: [], downloadedPath: null,
       downloading: false, downloadError: null, phase: 'idle', restartRequired: false, error: null,
     }]))
   }
@@ -83,31 +84,40 @@ export class WorkbenchManager {
   }
 
   downloadPath(meta, version) {
+    if (meta.memberPackages) return join(this.storageDir, 'downloads', meta.id, version, `${meta.bundleName}-${version}.tgz`)
     return join(this.storageDir, 'downloads', meta.id, `${version}.tgz`)
+  }
+
+  async fetchToFile(url, dest) {
+    const dir = dirname(dest)
+    await fsp.mkdir(dir, { recursive: true })
+    if (existsSync(dest)) return dest
+    const tmp = `${dest}.part`
+    try {
+      const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(this.timeoutMs) : undefined
+      const response = await this.fetchImpl(url, { headers: { 'user-agent': 'dsh-workbench' }, redirect: 'follow', signal })
+      if (!response || !response.ok) throw new Error('下载更新包失败：HTTP ' + (response ? response.status : 'unknown'))
+      const bytes = Buffer.from(await response.arrayBuffer())
+      if (bytes.length === 0) throw new Error('下载到的更新包为空')
+      await fsp.writeFile(tmp, bytes)
+      await fsp.rename(tmp, dest)
+      return dest
+    } catch (error) {
+      try { await fsp.rm(tmp, { force: true }) } catch {}
+      throw error
+    }
   }
 
   async download(meta) {
     const r = this.runtime.get(meta.id)
     if (!r.latestVersion || !r.assetUrl) throw new Error('没有可下载的 Release 资产')
     const dest = this.downloadPath(meta, r.latestVersion)
-    const dir = dirname(dest)
-    await fsp.mkdir(dir, { recursive: true })
-    if (existsSync(dest)) { r.downloadedPath = dest; return dest }
-    const tmp = `${dest}.part`
-    try {
-      const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(this.timeoutMs) : undefined
-      const response = await this.fetchImpl(r.assetUrl, { headers: { 'user-agent': 'dsh-workbench' }, redirect: 'follow', signal })
-      if (!response || !response.ok) throw new Error('下载更新包失败：HTTP ' + (response ? response.status : 'unknown'))
-      const bytes = Buffer.from(await response.arrayBuffer())
-      if (bytes.length === 0) throw new Error('下载到的更新包为空')
-      await fsp.writeFile(tmp, bytes)
-      await fsp.rename(tmp, dest)
-      r.downloadedPath = dest
-      return dest
-    } catch (error) {
-      try { await fsp.rm(tmp, { force: true }) } catch {}
-      throw error
+    await this.fetchToFile(r.assetUrl, dest)
+    if (meta.memberPackages) {
+      for (const extra of r.extraAssets) await this.fetchToFile(extra.url, join(dirname(dest), extra.name))
     }
+    r.downloadedPath = dest
+    return dest
   }
 
   async check() {
@@ -124,7 +134,7 @@ export class WorkbenchManager {
         r.restartRequired = false
         const latest = selectLatestRelease(releases, meta.tagPrefix)
         if (!latest) {
-          r.latestVersion = null; r.latestTag = null; r.assetName = null; r.assetUrl = null
+          r.latestVersion = null; r.latestTag = null; r.assetName = null; r.assetUrl = null; r.extraAssets = []
           r.error = `未找到以 ${meta.tagPrefix} 开头的 GitHub Release`
           continue
         }
@@ -135,6 +145,17 @@ export class WorkbenchManager {
         r.assetName = asset?.name ?? null
         r.assetUrl = asset?.browser_download_url ?? null
         if (!asset) { r.error = `Release ${latest.tagName} 中没有 ${meta.assetPrefix}*.tgz`; continue }
+        r.extraAssets = []
+        if (meta.memberPackages) {
+          let missing = null
+          for (const packageName of meta.memberPackages) {
+            const name = `${packageName}-${latest.version}.tgz`
+            const memberAsset = (release.assets ?? []).find(entry => entry.name === name)
+            if (!memberAsset || typeof memberAsset.browser_download_url !== 'string') { missing = name; break }
+            r.extraAssets.push({ packageName, name, url: memberAsset.browser_download_url })
+          }
+          if (missing) { r.error = `Release ${latest.tagName} 缺少依赖资产 ${missing}`; continue }
+        }
         const bundle = bundles.get(meta.bundleName)
         if (bundle?.installed === true && bundle.version && isNewer(latest.version, bundle.version)) {
           r.downloading = true
@@ -156,11 +177,31 @@ export class WorkbenchManager {
     const dir = join(this.storageDir, 'downloads', meta.id)
     let names = []
     try { names = await fsp.readdir(dir) } catch { return }
+    const keepDir = meta.memberPackages ? dirname(keepPath) : null
     for (const name of names) {
       const full = join(dir, name)
-      if (full === keepPath) continue
-      if (name.endsWith('.tgz') || name.endsWith('.part')) { try { await fsp.rm(full, { force: true }) } catch {} }
+      if (full === keepPath || (keepDir !== null && full === keepDir)) continue
+      if (keepDir !== null || name.endsWith('.tgz') || name.endsWith('.part')) {
+        try { await fsp.rm(full, { recursive: true, force: true }) } catch {}
+      }
     }
+  }
+
+  async prepareBundleSource(meta, r, dest) {
+    if (!meta.memberPackages) return dest
+    const versionDir = dirname(dest)
+    const extractDir = join(versionDir, '_extract')
+    const prepared = join(versionDir, `${meta.bundleName}-${r.latestVersion}-local.tgz`)
+    await fsp.rm(extractDir, { recursive: true, force: true })
+    await fsp.mkdir(extractDir, { recursive: true })
+    execFileSync('tar', ['-xzf', dest, '-C', extractDir], { stdio: 'pipe' })
+    const manifestPath = join(extractDir, 'package', 'package.json')
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    manifest.dependencies = manifest.dependencies && typeof manifest.dependencies === 'object' ? manifest.dependencies : {}
+    for (const extra of r.extraAssets) manifest.dependencies[extra.packageName] = 'file:' + join(versionDir, extra.name).replaceAll('\\', '/')
+    await fsp.writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
+    execFileSync('tar', ['-czf', prepared, '-C', extractDir, 'package'], { stdio: 'pipe' })
+    return prepared
   }
 
   async applyUpdate(meta, item) {
@@ -176,7 +217,8 @@ export class WorkbenchManager {
         try { dest = await this.download(meta) } finally { r.downloading = false }
       }
       if (r.latestVersion !== item.latestVersion) throw new Error('检查结果已变化，请重试')
-      const result = await this.pluginManager.installBundle(dest, { enabled: true, expected: { name: meta.bundleName, version: item.latestVersion } })
+      const installSource = await this.prepareBundleSource(meta, r, dest)
+      const result = await this.pluginManager.installBundle(installSource, { enabled: true, expected: { name: meta.bundleName, version: item.latestVersion } })
       const ok = result?.application === 'applied' || result?.application === 'restart-required'
       if (ok) {
         r.restartRequired = result.application === 'restart-required'

@@ -44,6 +44,13 @@ export const MANAGED_PLUGINS = Object.freeze([
     "title": "引擎与模型",
     "description": "按会话选择 DeepSeek、Claude Code、Codex、Pi 与 ACP 引擎。",
     "panelId": "harness-engines",
+    "memberPackages": [
+      "dsh-harness",
+      "dsh-harness-engine-acp",
+      "dsh-harness-engine-claude",
+      "dsh-harness-engine-codex",
+      "dsh-harness-engine-pi"
+    ],
     "tagPrefix": "engines-v",
     "assetPrefix": "dsh-harness-bundle-"
   }
