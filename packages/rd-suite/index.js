@@ -15,6 +15,7 @@ import * as github from './github/index.js'
 import { collectStatus } from './code-pipeline/lib/status.js'
 import { collectRoots, pickHttpRoot } from './code-pipeline/lib/roots.js'
 import { createRequestGuard, REJECTION_HEADERS } from './code-pipeline/lib/trust.js'
+import { installToolTiming } from './lib/tool-timing.js'
 
 export const name = 'rd-suite'
 
@@ -56,6 +57,8 @@ export function apply(ctx, config) {
     })
   const effect = typeof ctx.effect === 'function' ? ctx.effect.bind(ctx) : null
   if (effect === null) return
+  // 任意工具的耗时都走 tools/execute 事件；没有会话/根目录的样本不会算进某个会话。
+  effect(() => installToolTiming(ctx))
   const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
   const statusBase = { ok: true, pluginVersion: manifest.version }
   effect(() =>
@@ -69,16 +72,19 @@ export function apply(ctx, config) {
           return jsonResponse({ error: { code: rejection.code } }, rejection.status)
         }
         try {
-          const picked = pickHttpRoot(
-            collectRoots(ctx),
-            new URL(request.url).searchParams.get('root'),
-          )
+          const url = new URL(request.url)
+          const picked = pickHttpRoot(collectRoots(ctx), url.searchParams.get('root'))
           if (picked.root === null)
             return jsonResponse({ ...statusBase, warnings: [picked.error ?? 'no-workspace'] })
+          const rawSession = url.searchParams.get('sessionId')
+          const sessionId = typeof rawSession === 'string' ? rawSession.trim() : ''
           return jsonResponse({
             ...statusBase,
             root: picked.root,
-            ...await collectStatus({ root: picked.root }),
+            ...await collectStatus({
+              root: picked.root,
+              ...(sessionId === '' ? {} : { sessionId }),
+            }),
           })
         } catch (cause) {
           ctx.logger?.warn?.(
