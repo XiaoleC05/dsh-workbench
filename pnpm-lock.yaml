@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@deepseek-ai/schemastery@3.19.0': 6ed8734e42a48a34af04b7e40a0c20f1ec958a2d41de9378633c0c2d2f0ee8ec
+
 importers:
 
   .: {}
@@ -17,7 +20,7 @@ importers:
         version: 0.2.3-alpha.4(7b714f9d8d298e3540858fff6094939b)
       '@deepseek-ai/schemastery':
         specifier: ~3.19.0
-        version: 3.19.0
+        version: 3.19.0(patch_hash=6ed8734e42a48a34af04b7e40a0c20f1ec958a2d41de9378633c0c2d2f0ee8ec)
 
   packages/harness-engines: {}
 
@@ -25,7 +28,7 @@ importers:
     dependencies:
       '@deepseek-ai/schemastery':
         specifier: ~3.19.0
-        version: 3.19.0
+        version: 3.19.0(patch_hash=6ed8734e42a48a34af04b7e40a0c20f1ec958a2d41de9378633c0c2d2f0ee8ec)
       sherpa-onnx-node:
         specifier: 1.13.8
         version: 1.13.8
@@ -36,7 +39,7 @@ importers:
     dependencies:
       '@deepseek-ai/schemastery':
         specifier: ~3.19.0
-        version: 3.19.0
+        version: 3.19.0(patch_hash=6ed8734e42a48a34af04b7e40a0c20f1ec958a2d41de9378633c0c2d2f0ee8ec)
 
   packages/rd-suite:
     dependencies:
@@ -45,13 +48,13 @@ importers:
         version: 0.2.3-alpha.4(7b714f9d8d298e3540858fff6094939b)
       '@deepseek-ai/schemastery':
         specifier: ~3.19.0
-        version: 3.19.0
+        version: 3.19.0(patch_hash=6ed8734e42a48a34af04b7e40a0c20f1ec958a2d41de9378633c0c2d2f0ee8ec)
 
   packages/session-control:
     dependencies:
       '@deepseek-ai/schemastery':
         specifier: ~3.19.0
-        version: 3.19.0
+        version: 3.19.0(patch_hash=6ed8734e42a48a34af04b7e40a0c20f1ec958a2d41de9378633c0c2d2f0ee8ec)
 
   packages/work-pets: {}
 
@@ -358,7 +361,7 @@ snapshots:
     dependencies:
       '@deepseek-ai/cordis': 4.2.0
 
-  '@deepseek-ai/schemastery@3.19.0':
+  '@deepseek-ai/schemastery@3.19.0(patch_hash=6ed8734e42a48a34af04b7e40a0c20f1ec958a2d41de9378633c0c2d2f0ee8ec)':
     dependencies:
       '@deepseek-ai/cosmokit': 1.9.0
       '@standard-schema/spec': 1.1.0

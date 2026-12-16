@@ -1,0 +1,19 @@
+diff --git a/index.js b/index.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..33cef2cad39b339428007340f48c2b2d024c2f2b
+--- /dev/null
++++ b/index.js
+@@ -0,0 +1 @@
++export { default } from './lib/index.mjs';
+diff --git a/package.json b/package.json
+index 2152bdd7a86d45678721ae77c5281ac8ab575ce5..e3f38ab7fc18f6eb858c1ee923fd136294db8e10 100644
+--- a/package.json
++++ b/package.json
+@@ -24,6 +24,7 @@
+     "./package.json": "./package.json"
+   },
+   "files": [
++    "index.js",
+     "lib/index.mjs",
+     "lib/index.cjs",
+     "lib/types/**/*.d.ts",
