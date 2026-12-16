@@ -1,0 +1,76 @@
+{
+  "name": "dsh-input-studio",
+  "version": "0.1.0",
+  "author": "XiaoleC05",
+  "license": "MIT",
+  "type": "module",
+  "description": "输入增强：本地离线语音识别、转写润色、提示词优化与快捷提问，独立于对话助手安装。",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "voice-input",
+    "offline-asr",
+    "sensevoice",
+    "prompt-optimize",
+    "quick-prompts"
+  ],
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.2-rc.5"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "icon": "icon.svg",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "./index.js",
+    "./client.js",
+    "cordis.patch.yml",
+    "src/*.js",
+    "src/client/*.js",
+    "src/pro-prompt/index.js",
+    "src/pro-prompt/client.js",
+    "src/pro-prompt/lib/*.js",
+    "locale/*.json",
+    "scripts/*.mjs",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test \"src/pro-prompt/test/*.test.js\" \"test/*.test.js\"",
+    "check": "node scripts/check-syntax.mjs",
+    "build:client": "node scripts/build-client.mjs"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.19.0",
+    "sherpa-onnx-node": "1.13.8"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  }
+}
