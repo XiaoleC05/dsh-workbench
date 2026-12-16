@@ -1,0 +1,501 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { AGENT_CONSTRAINTS as HOST_CONSTRAINTS } from '../lib/prompts.js';
+
+// A minimal React stand-in: element objects plus a sequential hook runtime, so
+// one render pass through the real components can be inspected without a DOM.
+const hooks = { values: [], index: 0 };
+const ReactStub = {
+  Fragment: Symbol('Fragment'),
+  createElement(type, props, ...children) {
+    const merged = { ...(props || {}) };
+    if (children.length === 1) merged.children = children[0];
+    else if (children.length > 1) merged.children = children;
+    return { type, props: merged, children };
+  },
+  useState(initial) {
+    const slot = hooks.index;
+    hooks.index += 1;
+    if (!(slot in hooks.values)) hooks.values[slot] = typeof initial === 'function' ? initial() : initial;
+    const setter = (next) => { hooks.values[slot] = typeof next === 'function' ? next(hooks.values[slot]) : next; };
+    return [hooks.values[slot], setter];
+  },
+  useRef(initial) {
+    const slot = hooks.index;
+    hooks.index += 1;
+    if (!(slot in hooks.values)) hooks.values[slot] = { current: initial };
+    return hooks.values[slot];
+  },
+  useEffect() {},
+  useCallback(callback) { return callback; },
+  useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot(); },
+};
+const ReactDomStub = { createPortal() { return null; } };
+
+function resetHooks() {
+  hooks.values = [];
+  hooks.index = 0;
+}
+
+function walk(node, visit) {
+  if (node === null || node === undefined || node === false) return;
+  if (Array.isArray(node)) {
+    for (const child of node) walk(child, visit);
+    return;
+  }
+  if (typeof node === 'string' || typeof node === 'number') {
+    visit({ text: String(node) });
+    return;
+  }
+  if (typeof node.type === 'function') {
+    if (node.type === ReactStub.Fragment) {
+      walk(node.children, visit);
+      return;
+    }
+    visit(node);
+    walk(node.type(node.props || {}), visit);
+    return;
+  }
+  visit(node);
+  walk(node.children, visit);
+}
+
+let captured = null;
+globalThis.window = {
+  __ModuleLoader__: { load(definition) { captured = definition; } },
+  isSecureContext: true,
+  localStorage: { removeItem() {} },
+};
+globalThis.document = {
+  querySelector() { return null; },
+  createElement() { return { dataset: {}, textContent: '' }; },
+  head: { appendChild() {} },
+};
+await import('../client.js');
+
+const plugin = captured.factory(function requireStub(name) {
+  if (name === 'react') return ReactStub;
+  if (name === 'react-dom') return ReactDomStub;
+  throw new Error('unexpected module: ' + name);
+});
+const browser = plugin.__test;
+
+function jsonResponse(data) {
+  return new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
+}
+
+function localStatus(patch = {}) {
+  return {
+    enabled: true, offlineRecognition: true, defaultMode: 'structure', defaultPersisted: true,
+    language: 'zh', maxSeconds: 60, polish: 'auto', polishProvider: '宿主当前会话模型', asrProvider: 'local-sensevoice',
+    asrModel: 'sensevoice-small-int8', asrReady: false, modelState: 'missing', quickPrompts: [],
+    asr: { engine: 'sensevoice-local', provider: 'local', offlineRecognition: true, ready: false, state: 'missing', model: 'sensevoice-small-int8', modelLabel: 'SenseVoiceSmall int8', totalBytes: 241357257, files: [], download: null, error: '' },
+    model: { available: true, provider: 'deepseek', model: 'deepseek-v4.1', source: 'session' },
+    features: { voice: true, optimize: true, quickPrompts: true },
+    ...patch,
+  };
+}
+
+test('the browser half keeps the Chinese copy and the host constraint titles in sync', () => {
+  assert.equal(captured.id, 'pro-prompt');
+  assert.equal(browser.STRINGS.panelTitle, '输入增强');
+  assert.equal(browser.STRINGS.sectionVoice, '离线语音');
+  assert.equal(browser.STRINGS.voicePrepare, '下载并校验模型');
+  assert.equal('sectionKey' in browser.STRINGS, false);
+  assert.equal('keySave' in browser.STRINGS, false);
+  assert.match(browser.STRINGS.voicePrivacy, /不保存语音历史/);
+  assert.equal(browser.VERSION, undefined, 'version is exposed through host status, not a provider key');
+  assert.equal(browser.MODES[0].name, '结构优化');
+  assert.equal(browser.MODES[1].name, '保真润色');
+  assert.equal(browser.AGENT_CONSTRAINTS.length, 9);
+  assert.deepEqual(
+    browser.AGENT_CONSTRAINTS.map(function (item) { return item[0]; }),
+    HOST_CONSTRAINTS.map(function (item) { return item.title; }),
+    'client and host constraint titles must stay in sync',
+  );
+});
+
+test('encodeWav emits a canonical 16 kHz mono PCM16 header', () => {
+  const wav = browser.encodeWav(new Float32Array([0, 0.5, -0.5, 1]), 16000);
+  const view = new DataView(wav);
+  assert.equal(wav.byteLength, 44 + 8);
+  assert.equal(String.fromCharCode(...new Uint8Array(wav, 0, 4)), 'RIFF');
+  assert.equal(String.fromCharCode(...new Uint8Array(wav, 8, 4)), 'WAVE');
+  assert.equal(view.getUint32(24, true), 16000);
+  assert.equal(view.getUint16(22, true), 1);
+  assert.equal(view.getUint16(34, true), 16);
+  assert.equal(view.getUint32(40, true), 8);
+});
+
+test('formatElapsed renders a compact timer', () => {
+  assert.equal(browser.formatElapsed(0), '0:00');
+  assert.equal(browser.formatElapsed(65_400), '1:05');
+});
+
+test('applyComposerText replaces, inserts at the cursor, and falls back to appending', () => {
+  const replaced = [];
+  assert.equal(browser.applyComposerText({ setDraft(value) { replaced.push(value); } }, 'old', 'new prompt', 'replace'), true);
+  assert.deepEqual(replaced, ['new prompt']);
+
+  const inserted = [];
+  const cursorActions = {
+    setDraft(value) { inserted.push(value); },
+    captureInsertion() { return { start: 2, end: 2 }; },
+    insertText(text, span) { inserted.push(text + '@' + span.start); return true; },
+  };
+  assert.equal(browser.applyComposerText(cursorActions, 'old', 'voice', 'insert'), true);
+  assert.deepEqual(inserted, ['voice@2']);
+
+  const appended = [];
+  assert.equal(browser.applyComposerText({ setDraft(value) { appended.push(value); } }, 'old', 'voice', 'insert'), true);
+  assert.deepEqual(appended, ['old\n\nvoice']);
+  assert.equal(browser.applyComposerText(null, 'old', 'x', 'insert'), false);
+
+  const busy = {
+    setDraft() {},
+    captureInsertion() { return { start: 0, end: 0 }; },
+    insertText() { return false; },
+  };
+  assert.equal(browser.applyComposerText(busy, 'old', 'voice', 'insert'), false);
+  assert.equal(browser.applyComposerText(busy, 'old', 'voice', 'replace'), true);
+});
+
+test('the studio loads local model status and saves voice settings, model preparation and default mode', async () => {
+  const calls = [];
+  let ready = false;
+  globalThis.fetch = async (url, options) => {
+    const path = String(url);
+    calls.push({ path, options: options || {} });
+    if (path.includes('/status')) {
+      return jsonResponse({ ok: true, data: localStatus({ asrReady: ready, asr: { ...localStatus().asr, ready, state: ready ? 'ready' : 'missing' } }) });
+    }
+    if (path.endsWith('/local-asr/prepare') && options.method === 'POST') {
+      ready = true;
+      return jsonResponse({ ok: true, data: { ready: true, state: 'ready' } });
+    }
+    if (path.endsWith('/voice-settings') && options.method === 'POST') {
+      const body = JSON.parse(options.body);
+      return jsonResponse({ ok: true, data: { ...body, persisted: true } });
+    }
+    if (path.endsWith('/default-mode')) return jsonResponse({ ok: true, data: { mode: 'faithful', persisted: true } });
+    return jsonResponse({ ok: false, error: { code: 'UNEXPECTED', message: 'unexpected ' + path } });
+  };
+
+  const studio = browser.createStudio();
+  await studio.ensureLoaded();
+  let state = studio.getSnapshot();
+  assert.equal(state.status, 'ready');
+  assert.equal(state.server.asrReady, false);
+  assert.equal(state.server.asr.provider, 'local');
+  assert.equal(state.server.offlineRecognition, true);
+  assert.equal('key' in state, false);
+  assert.equal('configured' in state.server, false);
+  assert.equal(calls[0].options.credentials, 'same-origin');
+  assert.equal('saveKey' in studio, false);
+  assert.equal('clearKey' in studio, false);
+  assert.equal('account' in studio, false);
+
+  const settings = await studio.saveVoiceSettings({ maxSeconds: 30, language: 'ja', polish: false });
+  assert.equal(settings.persisted, true);
+  state = studio.getSnapshot();
+  assert.equal(state.server.maxSeconds, 30);
+  assert.equal(state.server.language, 'ja');
+  assert.equal(state.server.polish, false);
+  const posted = calls.find(call => call.path.endsWith('/voice-settings'));
+  assert.deepEqual(JSON.parse(posted.options.body), { maxSeconds: 30, language: 'ja', polish: false });
+
+  const prepared = await studio.prepareModel('s1');
+  assert.equal(prepared.ready, true);
+  state = studio.getSnapshot();
+  assert.equal(state.preparing, false);
+  assert.equal(state.server.asrReady, true);
+  assert.equal(state.server.asr.state, 'ready');
+  assert.ok(calls.some(call => call.path.endsWith('/local-asr/prepare') && call.options.method === 'POST'));
+
+  const mode = await studio.setDefaultMode('faithful');
+  assert.equal(mode.persisted, true);
+  assert.equal(studio.getSnapshot().defaultMode, 'faithful');
+});
+test('apply publishes the hub page, right tab, turn-tail suggestions and right-side composer actions', async () => {
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: { configured: false, defaultMode: 'structure', key: keyView({}) } });
+  const tabs = [];
+  const registrations = [];
+  const injections = [];
+  const ctx = {
+    locale: { register() {}, bind() { return function () { return undefined; }; } },
+    slots: {
+      inject(key, callback) {
+        injections.push(key);
+        return callback();
+      },
+      register(definition, component) {
+        registrations.push({ definition, component });
+        return function () {};
+      },
+    },
+    sidebarRightTabs: {
+      register(definition) {
+        tabs.push(definition);
+        return function () {};
+      },
+    },
+    effect(callback) { return callback(); },
+  };
+  await plugin.apply(ctx);
+  assert.equal(plugin.pages.length, 1);
+  assert.equal(plugin.pages[0].id, 'pro-prompt');
+  assert.equal(plugin.pages[0].labelKey, 'panelTitle');
+  assert.equal(typeof plugin.pages[0].component, 'function');
+  assert.equal(typeof plugin.pages[0].props().studio, 'object');
+
+  assert.equal(tabs.length, 1);
+  assert.equal(tabs[0].id, 'pro-prompt');
+  assert.equal(tabs[0].kind, 'proPrompt');
+  assert.equal(tabs[0].title(), '增强');
+  assert.deepEqual(injections, ['sidebar.right.pane.tab', 'conversation.chat.turnTail', 'conversation.input.right']);
+  assert.equal(registrations.length, 3);
+  assert.equal(registrations[0].definition.name, 'sidebar.right.pane.tab');
+  assert.equal(registrations[0].definition.key, 'pro-prompt');
+  assert.equal(registrations[1].definition.name, 'conversation.chat.turnTail');
+  assert.equal(registrations[1].definition.id, 'pro-prompt-quick-prompts');
+  assert.equal(registrations[1].definition.order, 30);
+  assert.equal(registrations[1].component, browser.QuickSuggestions);
+  assert.equal(registrations[2].definition.name, 'conversation.input.right');
+  assert.equal(registrations[2].definition.id, 'pro-prompt-actions');
+  assert.equal(registrations[2].definition.order, 30);
+  assert.equal(registrations[2].component, browser.ComposerActions);
+  assert.equal(registrations[2].definition.inject('a').sessionId, 'a');
+});
+
+test('the panel renders the local model card first, then mode and optimize cards', async () => {
+  globalThis.fetch = async () => jsonResponse({
+    ok: true,
+    data: localStatus({
+      asrReady: true, modelState: 'ready', polish: 'auto',
+      asr: { ...localStatus().asr, ready: true, state: 'ready' },
+      model: { available: true, provider: 'deepseek', model: 'deepseek-v4.1', source: 'session' },
+    }),
+  });
+  const ctx = {
+    locale: { register() {}, bind() { return function (key) { return browser.STRINGS[key]; }; } },
+    slots: { inject(key, callback) { return callback(); }, register() { return function () {}; } },
+    effect(callback) { return callback(); },
+  };
+  await plugin.apply(ctx);
+  const page = plugin.pages[plugin.pages.length - 1];
+  const studio = page.props().studio;
+  // An earlier test already loaded this store; read the status again with this test's data.
+  await studio.refresh();
+  resetHooks();
+  const tree = ReactStub.createElement(page.component, { studio, t: key => browser.STRINGS[key] || key });
+
+  const texts = [];
+  const elements = [];
+  walk(tree, node => { if (node.text !== undefined) texts.push(node.text); else elements.push(node); });
+
+  const cardTitles = elements
+    .filter(node => node.type === 'h2' && (node.props.className === 'pp-card-title'))
+    .map(node => node.children.join(''));
+  assert.deepEqual(cardTitles, ['离线语音', '优化模式', '提示词优化']);
+
+  const cards = elements.filter(node => node.type === 'section'
+    && typeof node.props.className === 'string'
+    && node.props.className.split(' ').includes('pp-card'));
+  assert.equal(cards.length, 3);
+
+  assert.equal(elements.some(node => node.type === 'input'), false, 'no credential input is rendered');
+  assert.equal(texts.some(text => /SiliconFlow|密钥/.test(text)), false);
+  assert.ok(texts.includes('本地离线 · SenseVoiceSmall int8'));
+  assert.ok(texts.includes('模型已就绪'));
+  assert.ok(texts.includes('本地识别已就绪'));
+  assert.ok(texts.includes('手动设置语音输入'), 'the manual voice settings are one disclosure away');
+  assert.ok(texts.includes('deepseek/deepseek-v4.1'), 'the optimize card names the conversation model');
+  assert.ok(texts.some(text => /不保存语音历史/.test(text)));
+});
+
+test('trimSilence drops dead air around a sentence and never cuts short speech', () => {
+  const rate = 16000;
+  const samples = new Float32Array(rate * 2);
+  for (let index = rate * 0.6; index < rate * 1.4; index += 1) samples[index] = Math.sin(index / 10) * 0.5;
+  const trimmed = browser.trimSilence(samples, rate);
+  assert.ok(trimmed.trimmedMs >= 700 && trimmed.trimmedMs <= 1000, 'about one second of silence goes');
+  assert.ok(trimmed.samples.length < samples.length);
+
+  const short = new Float32Array(rate * 1.5);
+  for (let index = rate * 0.6; index < rate * 0.85; index += 1) short[index] = Math.sin(index / 10) * 0.5;
+  assert.equal(browser.trimSilence(short, rate).trimmedMs, 0, 'speech under 600 ms is left untouched');
+
+  assert.equal(browser.trimSilence(new Float32Array(rate), rate).trimmedMs, 0, 'pure silence is returned as is');
+});
+
+test('the composer hides a control whose switch is off', () => {
+  const studio = browser.createStudio();
+  const labels = () => {
+    resetHooks();
+    const tree = ReactStub.createElement(browser.ComposerButton, {
+      studio,
+      t: key => browser.STRINGS[key] || key,
+      useInput: selector => selector({ draft: '' }),
+      inputActions: {},
+      sessionId: 'sess-1',
+    });
+    const found = [];
+    walk(tree, node => { if (node.type === 'button' && typeof node.props['aria-label'] === 'string') found.push(node.props['aria-label']); });
+    return found;
+  };
+  const previous = globalThis.window.__ASSIST_SUITE_FEATURES__;
+  try {
+    delete globalThis.window.__ASSIST_SUITE_FEATURES__;
+    assert.ok(labels().includes(browser.STRINGS.composerVoice), 'without the shared store every control shows');
+    globalThis.window.__ASSIST_SUITE_FEATURES__ = {
+      getSnapshot: () => ({ features: [{ id: 'voice', enabled: false }], pending: {} }),
+      subscribe: () => () => {},
+      isEnabled: id => id !== 'voice',
+    };
+    const hidden = labels();
+    assert.equal(hidden.includes(browser.STRINGS.composerVoice), false);
+    assert.ok(hidden.some(label => label.startsWith('优化输入')), 'the other controls stay');
+  } finally {
+    if (previous === undefined) delete globalThis.window.__ASSIST_SUITE_FEATURES__;
+    else globalThis.window.__ASSIST_SUITE_FEATURES__ = previous;
+  }
+});
+
+test('a preset prompt is sent on an empty draft and never sends a live draft', async () => {
+  const replaced = [];
+  const submitted = [];
+  const empty = {
+    setDraft(value) { replaced.push(value); },
+    submit() { submitted.push(true); },
+  };
+  assert.equal(browser.sendQuickPrompt(empty, '', '没有看懂你的回答，用大白话直观的语言再讲一遍。'), 'sent');
+  assert.deepEqual(replaced, ['没有看懂你的回答，用大白话直观的语言再讲一遍。']);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(submitted.length, 1, 'submit runs after the draft is written');
+
+  const inserted = [];
+  const busyDraft = {
+    setDraft(value) { inserted.push(value); },
+    captureInsertion() { return { start: 2, end: 2 }; },
+    insertText(text, span) { inserted.push(text + '@' + span.start); return true; },
+    submit() { submitted.push(true); },
+  };
+  assert.equal(browser.sendQuickPrompt(busyDraft, '我自己的半句话', '给个例子'), 'inserted');
+  assert.deepEqual(inserted, ['给个例子@2']);
+  assert.equal(submitted.length, 1, 'a live draft is never submitted');
+
+  assert.equal(browser.sendQuickPrompt(empty, '', '   '), 'failed');
+  assert.equal(browser.sendQuickPrompt(null, '', '给个例子'), 'failed');
+  assert.equal(browser.STRINGS.quickSuggestions, '快捷追问');
+});
+
+test('quick suggestions appear only under the latest closed turn while the input is empty', async () => {
+  const prompts = [
+    { label: '给个例子', text: '给一个具体例子，说明它怎么用。' },
+    { label: '拷问我', text: '用 grill-me 拷问这个方案。' },
+  ];
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: prompts }) });
+  const studio = browser.createStudio();
+  await studio.ensureLoaded();
+  const t = key => browser.STRINGS[key] || key;
+  const actions = { setDraft() {}, submit() {} };
+  const render = (options = {}) => {
+    resetHooks();
+    const input = { draft: '', phase: 'plain', attachmentIds: [], ...(options.input || {}) };
+    const tree = ReactStub.createElement(browser.QuickSuggestions, {
+      studio,
+      t,
+      sessionId: 'sess-quick',
+      inputActions: actions,
+      turn: options.turn === undefined ? { turn: 2, status: 'closed' } : options.turn,
+      useInput: selector => selector(input),
+      useConversation: options.useConversation === undefined
+        ? selector => selector({ views: { get: key => key === 'chat' ? { timeline: { turnOrder: [1, 2] } } : undefined } })
+        : options.useConversation,
+    });
+    const nodes = [];
+    walk(tree, node => nodes.push(node));
+    return nodes;
+  };
+  const labels = nodes => nodes
+    .filter(node => node.type === 'button' && typeof node.props.className === 'string' && node.props.className.includes('pp-suggestion'))
+    .map(node => node.children.filter(child => child !== null && child !== undefined).join(''));
+  const previous = globalThis.window.__ASSIST_SUITE_FEATURES__;
+  try {
+    delete globalThis.window.__ASSIST_SUITE_FEATURES__;
+    assert.deepEqual(labels(render()), ['给个例子', '拷问我']);
+    assert.equal(labels(render({ turn: { turn: 1, status: 'closed' } })).length, 0, 'older turns keep no suggestions');
+    assert.equal(labels(render({ turn: { turn: 2, status: 'open' } })).length, 0, 'an open turn has no trailing suggestions');
+    assert.equal(labels(render({ input: { draft: '继续写' } })).length, 0, 'a non-empty draft hides suggestions');
+    assert.equal(labels(render({ input: { attachmentIds: ['a1'] } })).length, 0, 'attachments hide suggestions');
+    assert.equal(labels(render({ useConversation: selector => selector({ views: { get: () => undefined } }) })).length, 0, 'without a chat timeline there is no latest-turn anchor');
+
+    globalThis.window.__ASSIST_SUITE_FEATURES__ = {
+      getSnapshot: () => ({ features: [{ id: 'quickPrompts', enabled: false }], pending: {} }),
+      subscribe: () => () => {},
+      isEnabled: id => id !== 'quickPrompts',
+    };
+    assert.equal(labels(render()).length, 0, 'the quickPrompts switch hides the chips');
+  } finally {
+    if (previous === undefined) delete globalThis.window.__ASSIST_SUITE_FEATURES__;
+    else globalThis.window.__ASSIST_SUITE_FEATURES__ = previous;
+  }
+});
+
+test('clicking a quick suggestion fills and submits the empty composer', async () => {
+  const prompts = [{ label: '先说结论', text: '先给结论，再给理由，控制在五行以内。' }];
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: prompts }) });
+  const studio = browser.createStudio();
+  await studio.ensureLoaded();
+  const replaced = [];
+  const submitted = [];
+  const actions = { setDraft(value) { replaced.push(value); }, submit() { submitted.push(true); } };
+  resetHooks();
+  const tree = ReactStub.createElement(browser.QuickSuggestions, {
+    studio,
+    t: key => browser.STRINGS[key] || key,
+    sessionId: 'sess-send',
+    inputActions: actions,
+    turn: { turn: 1, status: 'closed' },
+    useInput: selector => selector({ draft: '', phase: 'plain', attachmentIds: [] }),
+    useConversation: selector => selector({ views: { get: () => ({ timeline: { turnOrder: [1] } }) } }),
+  });
+  const nodes = [];
+  walk(tree, node => nodes.push(node));
+  const chip = nodes.find(node => node.type === 'button' && node.props.className === 'pp-suggestion');
+  assert.ok(chip);
+  chip.props.onClick();
+  assert.deepEqual(replaced, ['先给结论，再给理由，控制在五行以内。']);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(submitted.length, 1);
+});
+
+test('composer actions render only optimize and voice on the right, and keep disabled controls readable', async () => {
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus() });
+  const studio = browser.createStudio();
+  await studio.ensureLoaded();
+  resetHooks();
+  const tree = ReactStub.createElement(browser.ComposerActions, {
+    studio,
+    t: key => browser.STRINGS[key] || key,
+    useInput: selector => selector({ draft: '' }),
+    inputActions: {},
+    sessionId: 'sess-actions',
+  });
+  const nodes = [];
+  walk(tree, node => nodes.push(node));
+  const actions = nodes.find(node => node.type === 'span' && node.props.className === 'pp-composer-actions');
+  assert.ok(actions);
+  const buttons = nodes.filter(node => node.type === 'button');
+  assert.equal(buttons.length, 2);
+  assert.ok(buttons.some(node => String(node.props['aria-label']).startsWith('优化输入')));
+  assert.equal(buttons.some(node => String(node.props['aria-label']).startsWith('语音输入')), true);
+  assert.equal(nodes.some(node => node.props.role === 'menu' || node.props['aria-haspopup'] === 'menu'), false, 'no quick prompt dropdown remains in the toolbar');
+  assert.ok(browser.CSS.includes('.pp-composer-actions'));
+  assert.ok(browser.CSS.includes('.pp-suggestion'));
+  assert.equal(browser.CSS.includes('.pp-quick-menu'), false);
+  const disabledRule = browser.CSS.match(/\.pp-composer-btn:disabled\s*\{[^}]*\}/);
+  assert.ok(disabledRule);
+  assert.equal(disabledRule[0].includes('opacity'), false, 'disabled buttons keep full text/icon contrast');
+});

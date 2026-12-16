@@ -1,0 +1,190 @@
+---
+description: "面向需要并行运行多种 Harness 与模型组合的用户和维护者的会话级 Harness 绑定：每个会话保持启动时的引擎与模型，外部 Agent 引擎负责回答所属会话的模型步骤。"
+kind: "package-reference"
+---
+
+# dsh-harness
+
+[English](README.md) | 中文
+
+## 概述
+
+每个会话在第一次模型调用时锁定引擎与模型。提供方决定使用哪个引擎，Agent preset 独立决定会话模式。外部引擎在 `ctx.harness` 上注册，并为每个会话保持一个持久对话。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用本包
+
+在 Host 上与 Agent 循环、Session 投影注册表和 LLM 服务一起挂载该服务。[`dsh-harness-bundle`](../harness-bundle/README.zh.md) 会把它与 ACP、Claude Code 和 Codex 引擎一起挂载。
+
+```yaml
+- id: harness
+  name: 'dsh-harness'
+  config:
+    nativeDefault: { provider: deepseek-official, model: deepseek-chat }
+```
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `nativeDefault` | 无 | 引擎按钮切回 DeepSeek Harness 时的默认模型；在未配置显式 `auxiliaryRoute` 的引擎上，它是已保存原生偏好之后的首个辅助候选。省略时，菜单与辅助调用选择目录中不属于任何引擎的原生模型 |
+| `mcp` | `{ enabled: true }` | 提供给引擎会话的工具端点。`tools` 替换默认名单；`enabled: false` 时不提供端点 |
+| `sessionDefaults` | 无 | 新会话默认值：`selection`（provider、model、可选 reasoningEffort）与 `collaboration`。由控制台保存，在空白根会话创建、复用或恢复时应用一次 |
+
+### 选择 Harness 与模型
+
+新会话的模式仍由 preset 选择器决定。本包的客户端插件在 composer 模型菜单的模型行之前加入引擎行，并在会话标题旁显示「引擎 · 模型 · 推理强度」。该行列出 DeepSeek Harness 以及 Antigravity、Grok Build、Claude Code、Codex 等已注册引擎。选择引擎时，若该引擎列出了当前模型则保持该模型，否则记录该引擎的默认模型。随后 composer 模型列表和 /model 菜单只显示该引擎的提供方分组；DeepSeek Harness 显示不属于任何引擎的分组。每个列出的模型只提供它声明的推理强度。模式保持为会话的 preset。
+
+### 新会话默认配置
+
+侧栏「引擎」→「引擎与模型」顶部的「新会话默认配置」将默认引擎、模型、推理档位和协作模式保存到 `harness.config.sessionDefaults`。普通根会话在创建、复用或恢复为空白会话时应用一次这些默认值：先设置协作模式，再写入模型选择并立即追加绑定。因此配置了默认模型的会话从创建起就按该路由锁定；保存默认配置时也会同步当前存活的空白会话。未配置默认模型时仍在首轮模型步骤绑定。带历史的会话、fork 与子代理不套用默认值；模型不可用时跳过默认模型并记录警告。
+
+输入框下方 dock 状态栏提供轻量「协作模式」控件，并调用 `remote.agentTeams.setEnabled` 切换当前会话的智能体团队协作。未开启且未锁定时只显示图标按钮；开启后显示「已开启」；锁定时变成带小锁的只读徽章（不再使用低对比度禁用样式），未开启且锁定时隐藏。保存失败时单行显示错误（超长以省略号截断），完整错误在 `role="alert"` 文本和 `title` 中。它不占用输入框工具行，避免把原生模型 seat 挤成纯图标。
+
+### 绑定与锁定
+
+每个会话的第一个模型步骤追加一条 `plugin:harness/bound` 记录，包含引擎、preset、提供方、模型和显式推理强度。preset 注册表本身已在首轮之后拒绝更换 preset。本服务增加模型锁定：
+
+- provider、model 或推理强度与绑定不同的模型步骤会在 `step/start` 之前以 `HARNESS_MODEL_LOCKED` 失败；Agent 循环把已领取的输入退回 inbox，因此消息保留下来，可在绑定的模型下重试。
+- Host 直接调用 `agent.model.select` 时由插件守卫拒绝不同的选择并抛出 `HARNESS_MODEL_LOCKED`；旧版 Host 的 `api-session/model-selecting` 事件也保留拒绝逻辑。原生 Web 模型菜单仍可打开，但不会记录不同的路由。
+- 绑定后协作模式也锁定：`agentTeams.setEnabled` 的修改会以 `HARNESS_CONFIG_LOCKED` 拒绝，不追加新的 `team/mode`。
+- `modelSelectionLock` 投影携带已绑定的选择；本插件的引擎行、引擎面板与协作按钮读取该投影并禁用修改。DSH 0.3.0-rc.3 的原生 Web 菜单不读取该投影，因此不要通过改写 `app.asar` 禁用原生菜单：宿主升级会覆盖补丁，且不同版本通常不兼容。
+
+未配置新会话默认模型时，请在首轮之前于输入框旁的模型菜单选择本会话的模型。侧栏「引擎」打开独立的全局控制台，可查看全部会话的活跃任务、引擎健康与最近调用，并保存全局引擎默认模型、空闲释放时间和外部模型设置到当前 profile；它不会改动任何当前会话。「诊断与运维」必须先显式选择目标会话。恢复会话时会从日志中还原绑定，编辑默认值不会改变已有绑定。控制台显示本机 CC Switch 供应商，可打开桌面应用切换。
+
+对话输入框右下角会在数据可用时显示上下文用量和上限，悬停数字可查看剩余量，宿主提供明细时可点击占用环展开。
+
+会话顶栏的「子代理」显示活跃数和列表总数，点开可查看名称和状态。启动中、运行中和等待中的代理计入活跃数。列表包含宿主已加载的本会话子代理，以及 Codex 或 Claude Code 当前进程上报的活跃代理和最近 8 个已结束的代理。进程释放后会清除该进程的记录。
+
+顶栏的后台进程计入常驻引擎和本会话的活跃任务。子进程按引擎上报的命令执行事件统计，未上报的命令不可见。
+
+### 引擎
+
+引擎插件在其生命周期内调用 `ctx.harness.registerEngine(engine)`，提供身份、preset、提供方路由、默认模型、权限策略、空闲超时，以及打开或恢复单个会话对话的 `open(request)` 操作。服务把这些路由注册到 `ctx.llm`，并回答已绑定会话的每个模型步骤：
+
+- 每个会话一个对话：在第一个步骤打开，并一直复用，直到会话的 Agent 离开、空闲超时释放它或其进程结束。之后的步骤用 `request.resume` 重新打开已记录的对话。
+- 同一会话中的轮次依次执行。每轮按消息顺序接收上次送达后的用户文本、文件句柄和受支持的图片。运行时快照与通知留在宿主中。
+- 引擎的正文与推理以原生块流入助手消息。引擎自己执行的工具实时记录为 `tool/call` 与 `tool/result`，由 DSH 原生工具卡渲染，状态为「工具调用」而不是回答文本或推理行；它们不进入模型工具列表，因此宿主不会重复执行。经回环 MCP 桥执行的 `dsh.*` 工具保留原名和原生卡片，不重复记录。
+- 上下文占用取最近一次模型请求的输入侧（未缓存输入 + 缓存读取 + 缓存写入），不含尚未进入下一次请求的输出；单轮累计计费另计。若引擎只给出多调用轮次的累计值，该值只记入计费，不冒充最近一次占用，由宿主按会话估算补位。容量优先取引擎上报的有效窗口，否则取路由配置。
+- 引擎路由从不重试失败的请求，因为重试会重新发送引擎可能已经执行过的输入。
+- 辅助请求（如会话标题、压缩、时间线或插件的 `pro-prompt`）与没有存活会话的一次性模型调用不启动引擎对话。显式 `auxiliaryRoute` 优先；否则依次使用 `enginePreferences` 中 `deepseek-harness` 的已保存原生 `preferred` 模型、`nativeDefault`、宿主 `agentDefaultModel` 当前默认模型、目录中第一个不属于外部引擎的原生模型，并核对候选的提供方与模型仍在目录中。请求保留系统提示、消息、采样参数、工具、取消信号、`sessionId` 与 `purpose`，只移除外部引擎的 `reasoningEffort`。没有任何可用原生路由时以 `HARNESS_AUXILIARY_UNAVAILABLE` 失败。显式辅助路由不得指向自己或经其他引擎成环。
+- 权限请求使用为会话当前权限预设配置的模式：`allow`、`reject` 或 `ask`；`ask` 通过 `ctx.approval` 询问用户，没有组合应答方时拒绝。
+
+### 引擎会话里的插件工具
+
+打开引擎对话的会话还会收到一个回环 MCP 端点，它按该会话提供宿主的工具注册表。桥接在 `127.0.0.1` 的随机端口监听，在 `/mcp` 上以无状态 streamable HTTP 应答，只接受自己的 bearer token（放在 `Authorization` 头或 `token` 查询参数里），因此一个引擎无法访问另一个会话的工具。
+
+默认名单是 `memory_*`、`confluence_*`、`skill`、`web_search`、`web_fetch`、`github_workflow` 和 `todo_write`。文件、shell、子代理、目标与展示类工具留给宿主，因为引擎本身已有对应能力。某个名字在该会话下没有注册的工具时直接跳过，而不是让列表失败。每次调用都通过 `ctx.tools.execute` 落到该会话的 Agent 上，因此审批、权限预设和记录与原生步骤一致。端点随对话一起释放。
+
+### 失败与恢复
+
+每个失败都携带 [`src/error.ts`](src/error.ts) 中 `HARNESS_ERROR_CODES` 的一个代码，该文件逐条说明各个条件。启动与登录失败以 `HARNESS_ENGINE_START_FAILED` 或 `HARNESS_ENGINE_AUTH_REQUIRED` 结束该轮；无法恢复已记录对话的引擎以 `HARNESS_ENGINE_SESSION_LOST` 结束该轮，而不会悄悄开启新对话。
+
+-----
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+<details>
+<summary>实现细节——点击展开</summary>
+
+### 源码地图
+
+| 文件 | 职责 |
+|---|---|
+| [`src/index.ts`](src/index.ts) | `HarnessService`：引擎注册表、绑定守卫、模型选择拒绝、引擎名册 |
+| [`src/client/index.ts`](src/client/index.ts) | 客户端插件：引擎行、全局引擎控制台和会话标题 |
+| [`src/engine.ts`](src/engine.ts) | 引擎路由适配器、按会话的对话池、轮次输入、chunk 组装、权限桥接 |
+| [`src/records.ts`](src/records.ts) | 插件记录以及 `modelSelectionLock` 与 `harnessEngineSessions` 投影 |
+| [`src/error.ts`](src/error.ts) | 失败代码 |
+| [`src/mcp.ts`](src/mcp.ts) | 把本会话的工具提供给其引擎的回环 MCP 端点 |
+| [`src/types.ts`](src/types.ts) | 引擎注册与记录类型 |
+
+### 记录与投影
+
+`plugin:harness/bound` 只记录一次绑定；fork 随复制的前缀继承它。`plugin:harness/engine-session` 记录引擎打开的每个对话，`plugin:harness/delivered` 记录对话接收的最后一条消息，因此失败轮次之后的步骤只发送引擎从未收到的输入。`modelSelectionLock` 发布给客户端，但不进入会话摘要；`harnessEngineSessions` 只留在 Host 上，并标记记录在 fork 继承前缀中的对话。
+
+### 守卫与对齐
+
+守卫是 Host 级的 `agent/pre-step` 监听器，它最外层运行并检查最终决定；不发送请求的步骤不检查。客户端插件读取 `harnessEngines` 投影，渲染引擎行和会话标题，并记录所选引擎的默认模型。会话 preset 仍是模式。
+
+</details>
+
+-----
+
+<a id="further-exploration"></a>
+## 进一步探索
+
+- [ACP 引擎](../harness-engine-acp/README.zh.md)——基于 ACP 的 Antigravity 与 Grok Build 对话。
+- [Claude Code 引擎](../harness-engine-claude/README.zh.md)——持久的 `claude -p` stream-json 对话。
+- [Codex 引擎](../harness-engine-codex/README.zh.md)——持久的 `codex app-server` 线程。
+- [Harness bundle](../harness-bundle/README.zh.md)——包含引擎与 preset 的 profile 层。
+- [Agent preset 注册表](../../preset/agent-preset-registry/README.zh.md)——preset 及其首轮锁定。
+- [Session Controller](../../api/session-controller/README.zh.md)——`session.selectModel` 及其拒绝事件。
+- [用户审批](../../interaction/user-approval/README.zh.md)——`ask` 权限路径。
+- [Harness 绑定 Agent Note](../../../.agents/notes/implemented/architecture/2026-12-09-per-session-harness-binding.zh.md)——为何由引擎回答模型路由。
+
+-----
+
+<a id="model-experience"></a>
+## 模型体验
+
+### 原生会话的绑定
+
+#### 模型看到的内容
+
+没有新内容：绑定与锁定不添加模型可见的文本，被拒绝的步骤不发送请求。
+
+#### Token 影响
+
+绑定不发送模型请求，因此不增加 token。
+
+#### KV Cache 影响
+
+锁定使每个会话只使用一个模型，因此不会因切换模型而丢弃提供方已缓存的前缀，也不会追加模型切换通知。
+
+### 引擎轮次输入
+
+#### 模型看到的内容
+
+引擎模型按顺序原样收到会话新用户消息的文本，以及文件句柄和受支持的图片。打开对话时，Harness 还会发送会话渲染后的系统提示——原生循环组装的各段内容，外加一段说明：宿主提供端点时写明已挂载的插件工具，否则写明本引擎无法访问的工具——使引擎遵循会话模式。接受系统提示的引擎将其追加在自身提示之后；不接受系统提示的引擎在首轮之前收到这段文本。工具 schema 与运行时上下文仍由引擎对话自己持有；已挂载的工具改由端点提供。
+
+#### Token 影响
+
+渲染后的提示按对话计费一次，而不是每轮一次。引擎仍为自己的系统提示与工具定义付费。
+
+#### KV Cache 影响
+
+引擎对话跨轮次持续存在，因此每一轮都延续引擎自己的上下文，并可复用引擎的缓存。释放空闲对话会重启引擎进程，引擎随后恢复已保存的对话；其提供方缓存是否保留取决于引擎。
+
+## 已知限制与延期工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **引擎会话的 fork 无法继续** —— fork 继承了源会话的引擎对话，会在其第一个步骤以 `HARNESS_ENGINE_FORK_UNSUPPORTED` 失败。
+- **图片需要模型声明** —— 在 `inputModalities` 中列出 `image` 的模型会在轮次中收到会话的图片；其余模型收到替代文本。其他内容以 `HARNESS_ENGINE_UNSUPPORTED_CONTENT` 失败。
+- **名单之外的插件工具仍留给宿主** —— 文件、shell、子代理、目标与展示类工具只在原生步骤中运行，引擎使用自己的对应工具。`mcp.tools` 可扩展或替换挂载的名字。
+- **引擎运行中的输入需要等待** —— 引导消息会在当前轮结束后作为下一轮发给引擎。
+- **外部工具卡片不还原完整参数** —— 引擎自有的工具调用以原生卡片显示状态和标题（`harness_external`），`dsh.*` 桥接工具保留自己的结构化卡片；各引擎未上报的参数与输出不会补写。工具卡锚定在记录时的事件位置，与原生 step 内逐个工具调用完全相同的交错排版需宿主提供分段投影。
+- **Harness 压缩不作用于引擎会话** —— 引擎自己管理上下文；引擎 preset 不挂载压缩。
+- **在空白引擎会话中选择的模型会成为全局默认** —— `session.selectModel` 会保存它；对齐会把之后新建的会话切换到匹配的 Harness 或 `nativeDefault`。
+- **对话属于单个进程** —— 对话池属于一个 Host 进程；跨重启时由引擎自己的存储保存对话。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者的工作上下文——点击展开</summary>
+
+- **结构化的引擎工具卡片** —— 基于持久工具记录的客户端渲染器。
+
+</details>

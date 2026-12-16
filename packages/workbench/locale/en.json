@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Self-developed plugin workbench",
+    "description": "One entry for self-developed DSH plugins: versions, switches and GitHub Release updates.",
+    "detail": "docs/DETAIL.md"
+  }
+}

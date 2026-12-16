@@ -1,0 +1,12 @@
+node_modules/
+.pnpm-store/
+.tmp/
+**/.tmp/
+**/.tmp-*
+.cascade/
+**/.cascade/
+*.tgz
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db

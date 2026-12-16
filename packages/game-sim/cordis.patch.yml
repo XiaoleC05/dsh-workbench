@@ -1,0 +1,30 @@
+# dsh-game-sim — bundle patch。插入一行，挂载 ./index.js 里的宿主插件。
+# 插件只提供多模型协同推演：面板在 /cascade/panel-url，浏览器壳 client.js 读取后内嵌。
+- insert:
+    - id: cascade
+      name: '@local/dsh-game-sim'
+      config:
+        # 留空 = 用会话工作区；写死路径则所有推演都落在这一个目录。
+        workspace: ''
+        # auto：有 DSH llm 走宿主，有中转站配置走 relay，都没有走离线 sim。
+        channel: auto
+        # 队列里只写裸模型名时用它补路由，例如 codex。留空则要求写 provider/model。
+        defaultProvider: ''
+        # 中转站（OpenAI 兼容）。留空 = 未配置。
+        relayBaseUrl: ''
+        relayApiKey: ''
+        # Anthropic 原生 Messages API。留空 = 未配置；baseUrl 默认官方地址。
+        anthropicBaseUrl: ''
+        anthropicApiKey: ''
+        # Token 警戒线与单节点时限（毫秒）。
+        tokenLimit: 60000
+        nodeTimeoutMs: 60000
+        # 面板与路由：panel: false 只留命令与工具，不起页面。
+        panel: true
+        # true = 必须带有效令牌，拒绝 x-cascade-user 自报身份。
+        # 宿主提供 auth/session 服务时会自动注册校验器，届时同样不再接受自报身份。
+        requireAuth: false
+        route: true
+        panelPort: 57510
+        # 轨迹根目录，相对工作区。
+        storageRoot: ''

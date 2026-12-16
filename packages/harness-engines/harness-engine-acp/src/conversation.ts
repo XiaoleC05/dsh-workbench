@@ -1,0 +1,754 @@
+/**
+ * One Session's persistent ACP conversation: a long-lived agent process, one ACP session created or resumed when the
+ * conversation opens, and one `session/prompt` per engine turn.
+ * @module
+ */
+
+import { Readable, Writable } from 'node:stream'
+import {
+  client as createAcpClientApp,
+  methods,
+  ndJsonStream,
+  PROTOCOL_VERSION,
+  type ContentBlock as AcpContentBlock,
+  type InitializeResponse,
+  type McpServer,
+  type RequestPermissionRequest,
+  type RequestPermissionResponse,
+  type SessionConfigOption,
+  type SessionModeState,
+  type SessionUpdate,
+  type StopReason,
+  type Usage,
+} from '@agentclientprotocol/sdk'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { z } from 'zod'
+import type { TokenUsage } from '@deepseek-ai/dsh-llm/types'
+import type {
+  HarnessEngineConversation,
+  HarnessEngineOpenRequest,
+  HarnessEngineTurnOutcome,
+  HarnessEngineTurnRequest,
+} from 'dsh-harness'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
+
+/**
+ * Engine failure raised inside the ACP process. Defined here so the row does not import
+ * `dsh-harness` at runtime; installed hosts load that plugin by file path.
+ */
+class AcpEngineError extends HarnessError {
+  /**
+   * @param message - names the failed stage and the safe next step.
+   * @param code - `HARNESS_*` failure code.
+   * @param options - standard `cause` chaining.
+   */
+  constructor(message: string, code: string, options?: ErrorOptions) {
+    super(message, code, options)
+    this.name = 'AcpEngineError'
+  }
+}
+
+/** JSON-RPC error code ACP agents return when a request needs authentication. */
+const AUTH_REQUIRED_CODE = -32000
+
+/** Longest engine error text carried into a failure message. */
+const MAX_DETAIL_CHARS = 500
+
+/** Resolved process, protocol, and teardown settings of one ACP engine. */
+export interface AcpConversationSpec {
+  /** Engine display name used in failure messages. */
+  readonly displayName: string
+  /** Executable started for each conversation. */
+  readonly command: string
+  /** Arguments before model arguments are inserted. */
+  readonly args: readonly string[]
+  /** Model and effort arguments inserted into `args`; `{model}` and `{effort}` are replaced. */
+  readonly modelArgs?: {
+    readonly insertAt: number
+    readonly model: readonly string[]
+    readonly effort: readonly string[]
+  }
+  /** ACP session configuration options that receive the model and the effort. */
+  readonly configOptions?: { readonly model?: string; readonly effort?: string }
+  readonly discoverModel?: boolean
+  /** Authentication method used when the agent answers `auth_required`. */
+  readonly authenticate?: { readonly methodId: string }
+  /** Resumption methods tried in order for a recorded conversation. */
+  readonly resume: readonly ('resume' | 'load')[]
+  /** Bound for each startup request, in milliseconds. */
+  readonly startTimeoutMs: number
+  /** Wait for the agent to end a cancelled prompt before the process is closed, in milliseconds. */
+  readonly cancelGraceMs: number
+  /** Grace after stdin EOF before the process range is terminated, in milliseconds. */
+  readonly disposeEofGraceMs: number
+  /** Grace between termination tiers, in milliseconds. */
+  readonly disposeGraceMs: number
+  /** Shared subprocess service spawn operation. */
+  readonly spawn: (spec: SubprocessSpawnSpec) => SubprocessHandle
+  /** Host diagnostic sink. */
+  readonly warn: (message: string, error: unknown) => void
+}
+
+/** The active turn that receives session updates and permission requests. */
+interface ActiveTurn {
+  readonly request: HarnessEngineTurnRequest
+  costUsd?: number
+}
+
+const formSchema = z.object({
+  type: z.literal('object').optional(),
+  required: z.array(z.string()).nullish(),
+  properties: z.record(z.string().min(1), z.object({
+    type: z.enum(['string', 'integer', 'number', 'boolean']),
+    title: z.string().nullish(), description: z.string().nullish(),
+    enum: z.array(z.string().min(1)).nullish(),
+    minimum: z.number().nullish(), maximum: z.number().nullish(),
+    minLength: z.number().nullish(), maxLength: z.number().nullish(),
+    format: z.null().optional(), pattern: z.null().optional(), oneOf: z.null().optional(),
+  })),
+})
+
+async function askForm(turn: ActiveTurn, message: string, schema: unknown) {
+  const result = formSchema.safeParse(schema)
+  if (!result.success || !turn.request.ask) return
+  const fields = Object.entries(result.data.properties)
+  const required = new Set(result.data.required)
+  if (!fields.length || fields.length > 32 || [...required].some(id => !Object.hasOwn(result.data.properties, id))) return
+  const questions = fields.map(([id, field]) => {
+    const options = field.type === 'boolean' ? ['是', '否'] : field.enum
+    const question = [message, field.title ?? id, field.description].filter(Boolean).join(' · ')
+    return { id, question, ...options?.length ? { options } : {} }
+  })
+  const answers = await turn.request.ask(questions)
+  const content = new Map<string, string | number | boolean>()
+  for (const [id, field] of fields) {
+    const values = Object.hasOwn(answers, id) ? answers[id] : undefined
+    if (!values?.length && !required.has(id)) continue
+    if (!values || values.length !== 1 || typeof values[0] !== 'string') return
+    const value = values[0]
+    if (field.type === 'string') {
+      if (field.enum && !field.enum.includes(value) || [...value].length < (field.minLength ?? 0)
+        || [...value].length > (field.maxLength ?? Infinity)) return
+      content.set(id, value)
+    } else if (field.type === 'boolean') {
+      if (!['是', '否', 'true', 'false'].includes(value)) return
+      content.set(id, value === '是' || value === 'true')
+    } else {
+      const number = Number(value)
+      if (!value.trim() || !Number.isFinite(number) || field.type === 'integer' && !Number.isSafeInteger(number)
+        || number < (field.minimum ?? -Infinity) || number > (field.maximum ?? Infinity)) return
+      content.set(id, number)
+    }
+  }
+  if (content.size) return Object.fromEntries(content)
+}
+
+export function turnUsage(usage: Usage | null | undefined): TokenUsage | undefined {
+  if (!usage) return
+  const { inputTokens, outputTokens, totalTokens } = usage
+  const read = usage.cachedReadTokens ?? 0
+  const write = usage.cachedWriteTokens ?? 0
+  const thought = usage.thoughtTokens ?? 0
+  if (![inputTokens, outputTokens, totalTokens, read, write, thought].every(n => Number.isSafeInteger(n) && n >= 0)) return
+  // Some agents split cache and reasoning counts out of the totals.
+  const extra = totalTokens - inputTokens - outputTokens
+  const cache = read + write
+  const separateCache = cache > 0 && (extra === cache || extra === cache + thought)
+  const separateThought = extra - (separateCache ? cache : 0)
+  if (separateThought !== 0 && separateThought !== thought) return
+  const input = inputTokens - (separateCache ? 0 : cache)
+  const output = outputTokens + separateThought
+  if (input < 0 || thought > output) return
+  return {
+    inputTokens: input, outputTokens: output, totalTokens,
+    cacheReadTokens: read, cacheWriteTokens: write,
+    ...usage.thoughtTokens == null ? {} : { reasoningTokens: thought },
+  }
+}
+
+/**
+ * Read token usage from a prompt response. Standard ACP carries `usage`; Grok 2.x puts the same reading under
+ * `_meta.usage` (or flat in `_meta`) with `cacheCreationTokens` and `reasoningTokens` names.
+ * @param response - settled `session/prompt` response.
+ * @returns the provider reading in standard ACP field names, before normalization.
+ */
+export function promptUsage(response: { readonly usage?: Usage | null; readonly _meta?: unknown }): Usage | undefined {
+  return promptUsageReading(response)?.usage
+}
+
+/**
+ * Distinguish one model call from Grok's multi-call turn aggregate. The aggregate sums every call's prompt and
+ * must never be published as the latest context reading.
+ * @param response - settled `session/prompt` response.
+ * @returns the provider reading and whether it aggregates several model calls.
+ */
+export function promptUsageReading(response: { readonly usage?: Usage | null; readonly _meta?: unknown }): { readonly usage: Usage; readonly aggregated: boolean } | undefined {
+  if (response.usage != null) return { usage: response.usage, aggregated: false }
+  const meta = response._meta
+  if (typeof meta !== 'object' || meta === null || Array.isArray(meta)) return undefined
+  const nested: unknown = Reflect.get(meta, 'usage')
+  const fromNested = typeof nested === 'object' && nested !== null && !Array.isArray(nested)
+  const raw: unknown = fromNested ? nested : meta
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const number = (key: string): number | undefined => {
+    const value: unknown = Reflect.get(raw, key)
+    return typeof value === 'number' ? value : undefined
+  }
+  const inputTokens = number('inputTokens')
+  const outputTokens = number('outputTokens')
+  const totalTokens = number('totalTokens')
+  if (inputTokens === undefined || outputTokens === undefined || totalTokens === undefined) return undefined
+  const read = number('cachedReadTokens') ?? number('cached_read_tokens')
+  const write = number('cachedWriteTokens') ?? number('cacheCreationTokens') ?? number('cached_write_tokens')
+  const thought = number('thoughtTokens') ?? number('reasoningTokens')
+  const modelCalls = number('modelCalls')
+  return {
+    aggregated: modelCalls !== undefined && Number.isSafeInteger(modelCalls) && modelCalls > 1,
+    usage: {
+      inputTokens, outputTokens, totalTokens,
+      ...read === undefined ? {} : { cachedReadTokens: read },
+      ...write === undefined ? {} : { cachedWriteTokens: write },
+      ...thought === undefined ? {} : { thoughtTokens: thought },
+    },
+  }
+}
+
+/** Some agents expose effort as a model variant instead of a separate configuration option. */
+function variantFor(
+  options: readonly SessionConfigOption[] | null | undefined,
+  modelOption: string,
+  effortOption: string | undefined,
+  request: HarnessEngineOpenRequest,
+): string | undefined {
+  if (request.reasoningEffort === undefined || options?.some(option => option.id === effortOption)) return undefined
+  const selector = options?.find(option => option.id === modelOption)
+  if (selector?.type !== 'select') return undefined
+  const variant = `${request.model}-${request.reasoningEffort}`
+  const advertised = selector.options.some(item => 'options' in item
+    ? item.options.some(entry => entry.value === variant)
+    : item.value === variant)
+  return advertised ? variant : undefined
+}
+
+/** Bounded engine-provided text for a failure message. */
+function detailOf(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  return message.length <= MAX_DETAIL_CHARS ? message : `${message.slice(0, MAX_DETAIL_CHARS - 1)}…`
+}
+
+/** Exit facts as a short phrase. */
+function exitText(outcome: SubprocessOutcome | undefined): string {
+  if (outcome === undefined) return 'ended its protocol stream'
+  return outcome.signal === null ? `exited with code ${String(outcome.exitCode)}` : `was terminated by ${outcome.signal}`
+}
+
+/** Whether an ACP request failed because the agent needs authentication. */
+function needsAuthentication(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const code: unknown = Reflect.get(error, 'code')
+  return code === AUTH_REQUIRED_CODE
+}
+
+/**
+ * Build the process argv: `args` with the model arguments inserted, placeholders replaced.
+ * @param spec - engine process settings.
+ * @param model - the Session's engine model id.
+ * @param effort - the Session's effort, when chosen; effort arguments are omitted otherwise.
+ * @returns the executable followed by its arguments.
+ */
+export function conversationArgv(spec: AcpConversationSpec, model: string, effort: string | undefined): string[] {
+  const args = [...spec.args]
+  if (spec.modelArgs !== undefined) {
+    const inserted = [
+      ...spec.modelArgs.model.map(part => part.replaceAll('{model}', model)),
+      ...effort === undefined ? [] : spec.modelArgs.effort.map(part => part.replaceAll('{effort}', effort)),
+    ]
+    args.splice(spec.modelArgs.insertAt, 0, ...inserted)
+  }
+  return [spec.command, ...args]
+}
+
+/**
+ * Map an ACP stop reason to the turn outcome.
+ * @param reason - stop reason of `session/prompt`.
+ * @param displayName - engine name for the failure message.
+ * @returns the terminal outcome; an unknown future reason is a failure, never a completion.
+ */
+export function stopOutcome(reason: StopReason, displayName: string): HarnessEngineTurnOutcome {
+  switch (reason) {
+    case 'end_turn':
+    case 'refusal':
+      return { kind: 'completed' }
+    case 'max_tokens':
+      return { kind: 'max-tokens' }
+    case 'cancelled':
+      return { kind: 'cancelled' }
+    case 'max_turn_requests':
+      return { kind: 'failed', code: 'HARNESS_ENGINE_TURN_FAILED', message: `${displayName} reached its request limit for one turn.` }
+    // A stop reason a later protocol version adds is not a known completion.
+    default:
+      return { kind: 'failed', code: 'HARNESS_ENGINE_TURN_FAILED', message: `${displayName} ended the turn with stop reason "${String(reason)}".` }
+  }
+}
+
+/**
+ * Forward one session update of the active turn as an engine event.
+ * @param update - the ACP session update.
+ * @param request - the active turn.
+ */
+export function forwardUpdate(update: SessionUpdate, request: HarnessEngineTurnRequest): void {
+  switch (update.sessionUpdate) {
+    case 'agent_message_chunk':
+      if (update.content.type === 'text') request.emit({ kind: 'text', text: update.content.text })
+      return
+    case 'agent_thought_chunk':
+      if (update.content.type === 'text') request.emit({ kind: 'reasoning', text: update.content.text })
+      return
+    case 'tool_call':
+      request.emit({
+        kind: 'tool',
+        callId: update.toolCallId,
+        title: update.title,
+        ...update.kind === undefined ? {} : { toolKind: update.kind },
+        status: update.status ?? 'pending',
+      })
+      return
+    case 'tool_call_update':
+      if ((update.status ?? undefined) === undefined && (update.title ?? undefined) === undefined) return
+      request.emit({
+        kind: 'tool',
+        callId: update.toolCallId,
+        title: update.title ?? '',
+        ...update.kind === undefined || update.kind === null ? {} : { toolKind: update.kind },
+        status: update.status ?? 'in_progress',
+      })
+      return
+    // Plans, commands, modes, configuration, usage, compaction, and replayed user chunks are not turn output.
+    default:
+      return
+  }
+}
+
+/**
+ * Open a Session's ACP conversation: start the agent process, initialize, create or resume the ACP session, and
+ * apply the model. A failure releases the process before rejecting.
+ * @param spec - engine process and protocol settings.
+ * @param request - Session, model, directory, environment, recorded conversation, and cancellation.
+ * @returns the live conversation.
+ */
+export async function openAcpConversation(
+  spec: AcpConversationSpec,
+  request: HarnessEngineOpenRequest,
+): Promise<HarnessEngineConversation> {
+  request.signal.throwIfAborted()
+  let child: SubprocessHandle
+  try {
+    child = spec.spawn({
+      argv: conversationArgv(spec, request.model, request.reasoningEffort),
+      cwd: request.cwd,
+      stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' },
+      graceMs: spec.disposeGraceMs,
+      env: request.env,
+    })
+  } catch (error: unknown) {
+    throw new AcpEngineError(`${spec.displayName} could not start: ${detailOf(error)}`, 'HARNESS_ENGINE_START_FAILED', { cause: error })
+  }
+  /* v8 ignore next 3 -- piped dispositions expose both streams by the subprocess contract. */
+  if (child.stdin === undefined || child.stdout === undefined) {
+    throw new AcpEngineError(`${spec.displayName} started without protocol streams`, 'HARNESS_ENGINE_START_FAILED')
+  }
+
+  let outcome: SubprocessOutcome | undefined
+  const exited = child.done.then(
+    (value) => { outcome = value },
+    (error: unknown) => { spec.warn(`${spec.displayName} process failed`, error) },
+  )
+  let sessionId: string | undefined
+  let loading = false
+  let active: ActiveTurn | undefined
+  const executions = new Set<string>()
+  let plan: string[] | undefined
+  let planId: string | undefined
+  let supportsCompact = false
+  let controlling = false
+  let modes: string[] = []
+  let mode: string | undefined
+  let modeConfig: string | undefined
+  let sessionCost: number | undefined = request.resume ? undefined : 0
+  const receiveModes = (options?: SessionConfigOption[] | null, legacy?: SessionModeState | null): void => {
+    const selector = options?.find(option => option.category === 'mode' && option.type === 'select')
+    if (selector?.type === 'select') {
+      mode = selector.currentValue
+      modes = selector.options.flatMap(item => 'options' in item ? item.options.map(entry => entry.value) : [item.value])
+      modeConfig = selector.id
+    } else if (legacy) {
+      mode = legacy.currentModeId
+      modes = legacy.availableModes.map(item => item.id)
+      modeConfig = undefined
+    }
+  }
+  let occupancy: { used: number; size: number } | undefined
+  // Agents that never send usage_update still report the prompt side with the settled response.
+  let lastPromptUsed: number | undefined
+  /** Whether the agent advertised image content in `session/prompt`. */
+  let acceptsImages = false
+  const answer = async (params: RequestPermissionRequest): Promise<RequestPermissionResponse> => {
+    const turn = active
+    if (turn === undefined || turn.request.signal.aborted || params.sessionId !== sessionId) return { outcome: { outcome: 'cancelled' } }
+    const call = params.toolCall
+    const decision = await turn.request.decide({
+      toolName: call.name ?? call.kind ?? 'tool',
+      title: call.title ?? call.toolCallId,
+    })
+    if (turn !== active || turn.request.signal.aborted) return { outcome: { outcome: 'cancelled' } }
+    const preferred = decision === 'allow' ? 'allow_once' : 'reject_once'
+    const option = params.options.find(candidate => candidate.kind === preferred)
+    return option === undefined
+      ? { outcome: { outcome: 'cancelled' } }
+      : { outcome: { outcome: 'selected', optionId: option.optionId } }
+  }
+  const connection = createAcpClientApp({ name: 'deepseek-harness' })
+    .onNotification(methods.client.session.update, ({ params }) => {
+      const turn = active
+      if (loading || params.sessionId !== sessionId) return Promise.resolve()
+      const update = params.update
+      if (update.sessionUpdate === 'available_commands_update') {
+        supportsCompact = update.availableCommands.some(command => command.name === 'compact' || command.name === '/compact')
+      }
+      if (update.sessionUpdate === 'plan_removed' && update.planId === planId) plan = undefined
+      if (update.sessionUpdate === 'plan' || update.sessionUpdate === 'plan_update') {
+        const value = update.sessionUpdate === 'plan' ? update : update.plan
+        planId = 'planId' in value ? value.planId : undefined
+        plan = 'entries' in value ? value.entries.map(entry => {
+          const status = entry.status === 'completed' ? '已完成' : entry.status === 'in_progress' ? '进行中' : '待处理'
+          return status + ' · ' + entry.content
+        }) : value.type === 'markdown' ? [value.content] : undefined
+      }
+      if (update.sessionUpdate === 'current_mode_update') mode = update.currentModeId
+      if (update.sessionUpdate === 'config_option_update') receiveModes(update.configOptions)
+      if (update.sessionUpdate === 'usage_update') {
+        // ACP reports an absolute reading. A compaction can reduce it between turns.
+        if (Number.isSafeInteger(update.used) && update.used >= 0
+          && Number.isSafeInteger(update.size) && update.size > 0) {
+          occupancy = { used: update.used, size: update.size }
+        }
+        const cost = update.cost
+        if (cost?.currency === 'USD' && Number.isFinite(cost.amount) && cost.amount >= 0) {
+          if (turn && sessionCost !== undefined && cost.amount >= sessionCost) {
+            turn.costUsd = (turn.costUsd ?? 0) + (cost.amount - sessionCost)
+          }
+          sessionCost = cost.amount
+        }
+        return Promise.resolve()
+      }
+      if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+        if (update.status === 'completed' || update.status === 'failed') executions.delete(update.toolCallId)
+        else if (turn !== undefined && update.kind === 'execute') executions.add(update.toolCallId)
+      }
+      if (turn !== undefined) forwardUpdate(update, turn.request)
+      return Promise.resolve()
+    })
+    .onRequest(methods.client.session.requestPermission, ({ params }) => answer(params))
+    .onRequest(methods.client.elicitation.create, async ({ params }) => {
+      const turn = active
+      if (!turn || turn.request.signal.aborted || params.mode !== 'form' || !('sessionId' in params)
+        || sessionId !== params.sessionId || !('requestedSchema' in params)) return { action: 'decline' }
+      const content = await askForm(turn, params.message, params.requestedSchema).catch(() => undefined)
+      return content && turn === active && !turn.request.signal.aborted ? { action: 'accept', content } : { action: 'decline' }
+    })
+    .connect(ndJsonStream(
+      Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
+      Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
+    ))
+  const agent = connection.agent
+
+  let disposal: Promise<void> | undefined
+  const close = (): Promise<void> => (disposal ??= (async () => {
+    connection.close()
+    child.stdin?.end()
+    let quiescent = false
+    try {
+      quiescent = await child.waitForExit(AbortSignal.timeout(spec.disposeEofGraceMs))
+    } catch (error: unknown) {
+      spec.warn(`${spec.displayName} exit observation failed`, error)
+    }
+    if (!quiescent) {
+      child.terminate()
+      await child.waitForExit()
+    }
+  })())
+  const closed = Promise.race([exited, connection.closed.then(() => undefined, () => undefined)])
+
+  /** Bound one startup request by the startup timeout, the caller's cancellation, and process exit. */
+  const during = async <T>(operation: Promise<T>, stage: string): Promise<T> => {
+    const bound = AbortSignal.any([request.signal, AbortSignal.timeout(spec.startTimeoutMs)])
+    const stopped = Promise.withResolvers<never>()
+    const onAbort = (): void => { stopped.reject(bound.reason) }
+    bound.addEventListener('abort', onAbort, { once: true })
+    if (bound.aborted) onAbort()
+    const ended = closed.then((): never => { throw new Error(`${spec.displayName} ${exitText(outcome)}`) })
+    stopped.promise.catch(() => {})
+    ended.catch(() => {})
+    try {
+      return await Promise.race([operation, stopped.promise, ended])
+    } catch (error: unknown) {
+      if (error instanceof AcpEngineError) throw error
+      request.signal.throwIfAborted()
+      if (bound.aborted) {
+        throw new AcpEngineError(`${spec.displayName} did not finish ${stage} within ${spec.startTimeoutMs} ms.`, 'HARNESS_ENGINE_START_FAILED', { cause: error })
+      }
+      throw new AcpEngineError(`${spec.displayName} failed during ${stage}: ${detailOf(error)}`, 'HARNESS_ENGINE_START_FAILED', { cause: error })
+    } finally {
+      bound.removeEventListener('abort', onAbort)
+    }
+  }
+
+  /** Run one session request, authenticating once when the agent requires it. */
+  const authenticated = async <T>(operation: () => Promise<T>, stage: string): Promise<T> => {
+    try {
+      return await during(operation(), stage)
+    } catch (error: unknown) {
+      if (!needsAuthentication(error instanceof AcpEngineError ? error.cause : error)) throw error
+      const method = spec.authenticate
+      if (method === undefined) {
+        throw new AcpEngineError(`${spec.displayName} requires sign-in; sign in with its CLI, then send the message again.`, 'HARNESS_ENGINE_AUTH_REQUIRED', { cause: error })
+      }
+      try {
+        await during(agent.request(methods.agent.authenticate, { methodId: method.methodId }), 'authentication')
+      } catch (authError: unknown) {
+        throw new AcpEngineError(
+          `${spec.displayName} sign-in with method "${method.methodId}" failed; sign in with its CLI, then send the message again.`,
+          'HARNESS_ENGINE_AUTH_REQUIRED',
+          { cause: authError },
+        )
+      }
+      return during(operation(), stage)
+    }
+  }
+
+  const resumeSession = async (initialized: InitializeResponse, id: string): Promise<SessionConfigOption[] | null | undefined> => {
+    const capabilities = initialized.agentCapabilities
+    const failures: unknown[] = []
+    for (const method of spec.resume) {
+      if (method === 'resume' && (capabilities?.sessionCapabilities?.resume ?? null) === null) continue
+      if (method === 'load' && capabilities?.loadSession !== true) continue
+      try {
+        if (method === 'resume') {
+          const result = await authenticated(() => agent.request(methods.agent.session.resume, { sessionId: id, cwd: request.cwd, mcpServers }), 'session resume')
+          receiveModes(result.configOptions, result.modes)
+          return result.configOptions
+        } else {
+          loading = true
+          try {
+            const result = await authenticated(() => agent.request(methods.agent.session.load, { sessionId: id, cwd: request.cwd, mcpServers }), 'session load')
+            receiveModes(result?.configOptions, result?.modes)
+            return result?.configOptions
+          } finally {
+            loading = false
+          }
+        }
+      } catch (error: unknown) {
+        if (error instanceof AcpEngineError && error.code === 'HARNESS_ENGINE_AUTH_REQUIRED') throw error
+        request.signal.throwIfAborted()
+        failures.push(error)
+      }
+    }
+    throw new AcpEngineError(
+      failures.length === 0
+        ? `${spec.displayName} supports none of the configured resume methods (${spec.resume.join(', ')}); this session's conversation cannot continue. Start a new session.`
+        : `${spec.displayName} could not resume this session's conversation: ${detailOf(failures.at(-1))}. Start a new session.`,
+      'HARNESS_ENGINE_SESSION_LOST',
+      { cause: failures.at(-1) },
+    )
+  }
+
+  const mcpServers: McpServer[] = (request.mcpServers ?? []).map(server => {
+    const url = new URL(server.url)
+    const headers = Object.entries(server.headers ?? {}).map(([name, value]) => ({ name, value }))
+    if (headers.some(h => h.name.toLowerCase() === 'authorization')) url.searchParams.delete('token')
+    return { type: 'http' as const, name: server.name, url: url.href, headers }
+  })
+  try {
+    const initialized = await during(agent.request(methods.agent.initialize, {
+      protocolVersion: PROTOCOL_VERSION,
+      clientCapabilities: { elicitation: { form: {} } },
+    }), 'initialization')
+    acceptsImages = initialized.agentCapabilities?.promptCapabilities?.image === true
+    let advertised: SessionConfigOption[] | null | undefined
+    if (request.resume === undefined) {
+      const created = await authenticated(() => agent.request(methods.agent.session.new, { cwd: request.cwd, mcpServers }), 'session creation')
+      const id: unknown = Reflect.get(created, 'sessionId')
+      if (typeof id !== 'string' || id.length === 0) {
+        throw new AcpEngineError(`${spec.displayName} created a session without an id.`, 'HARNESS_ENGINE_START_FAILED')
+      }
+      sessionId = id
+      advertised = created.configOptions
+      receiveModes(created.configOptions, created.modes)
+    } else {
+      advertised = await resumeSession(initialized, request.resume.externalSessionId)
+      sessionId = request.resume.externalSessionId
+    }
+    const selector = spec.discoverModel ? advertised?.find(o => o.category === 'model' || o.id === 'model') : undefined
+    const options = spec.configOptions ?? (selector ? { model: selector.id, effort: undefined } : undefined)
+    const current = sessionId
+    const variant = options?.model === undefined ? undefined : variantFor(advertised, options.model, options.effort, request)
+    if (options?.model !== undefined) {
+      const configId = options.model
+      const value = variant ?? request.model
+      const result = await during(agent.request(methods.agent.session.setConfigOption, { sessionId: current, configId, value }), `model selection (${value})`)
+      receiveModes(result.configOptions)
+    }
+    if (variant === undefined && options?.effort !== undefined && request.reasoningEffort !== undefined) {
+      const configId = options.effort
+      const value = request.reasoningEffort
+      const result = await during(agent.request(methods.agent.session.setConfigOption, { sessionId: current, configId, value }), `effort selection (${value})`)
+      receiveModes(result.configOptions)
+    }
+  } catch (error: unknown) {
+    try {
+      await close()
+    } catch (closeError: unknown) {
+      spec.warn(`${spec.displayName} startup cleanup failed`, closeError)
+    }
+    throw error
+  }
+
+  // A resumed ACP session already holds the brief in its own history; only a new one needs it.
+  let pendingInstructions = request.resume === undefined ? request.instructions : undefined
+  const externalSessionId = sessionId
+  const control = async (action: () => Promise<void>): Promise<void> => {
+    if (active || disposal || controlling) throw new Error('会话正在处理其他请求')
+    controlling = true
+    const timer = setTimeout(() => { void close() }, spec.startTimeoutMs)
+    try {
+      await Promise.race([action(), closed.then(() => { throw new Error('引擎连接已断开') })])
+    } finally {
+      clearTimeout(timer)
+      controlling = false
+    }
+  }
+  const compact = () => control(async () => {
+    const result = await agent.request(methods.agent.session.prompt, {
+      sessionId: externalSessionId, prompt: [{ type: 'text', text: '/compact' }],
+    })
+    if (result.stopReason !== 'end_turn') throw new Error('会话压缩未完成')
+  })
+  const setMode = async (value: string): Promise<void> => {
+    if (active || disposal || !modes.includes(value)) throw new Error('当前无法切换到此模式')
+    if (modeConfig !== undefined) {
+      const result = await agent.request(methods.agent.session.setConfigOption, { sessionId: externalSessionId, configId: modeConfig, value })
+      mode = value
+      receiveModes(result.configOptions)
+    } else {
+      await agent.request(methods.agent.session.setMode, { sessionId: externalSessionId, modeId: value })
+      mode = value
+    }
+  }
+  const conversation: HarnessEngineConversation = {
+    externalSessionId,
+    get plan() { return plan },
+    get mode() { return mode },
+    get modes() { return modes },
+    get childCount() { return executions.size },
+    get contextUsed() { return occupancy?.used ?? lastPromptUsed },
+    get contextWindow() { return occupancy?.size },
+    closed,
+    close,
+    turn: async (turn: HarnessEngineTurnRequest): Promise<HarnessEngineTurnOutcome> => {
+      if (active || controlling) return { kind: 'failed', code: 'HARNESS_ENGINE_TURN_FAILED', message: '会话正在处理其他请求，请稍后再试' }
+      if (disposal !== undefined || connection.signal.aborted) {
+        return { kind: 'failed', code: 'HARNESS_ENGINE_TURN_FAILED', message: `${spec.displayName} ${exitText(outcome)} before the turn started.` }
+      }
+      // An already cancelled step never reaches the agent, so its input stays undelivered for the next turn.
+      if (turn.signal.aborted) return { kind: 'cancelled' }
+      const cancelled = Promise.withResolvers<'cancel-timeout'>()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let listening = false
+      const onAbort = (): void => {
+        agent.notify(methods.agent.session.cancel, { sessionId: externalSessionId }).catch((error: unknown) => {
+          spec.warn(`${spec.displayName} cancel notification failed`, error)
+        })
+        timer = setTimeout(() => { cancelled.resolve('cancel-timeout') }, spec.cancelGraceMs)
+      }
+      try {
+        // Every step that can throw runs inside the block that clears the active turn.
+        active = { request: turn }
+        const blocks: AcpContentBlock[] = []
+        const brief = pendingInstructions
+        // ACP carries no system prompt, so the rendered Session prompt leads the first turn.
+        if (brief !== undefined) blocks.push({ type: 'text', text: brief })
+        for (const part of turn.content ?? [...turn.text, ...turn.images]) {
+          if (typeof part === 'string') {
+            blocks.push({ type: 'text', text: part })
+            continue
+          }
+          const image = part
+          if (!acceptsImages) {
+            // The agent declared no image support; the turn still carries the rest of the input.
+            spec.warn(`${spec.displayName} did not advertise image input; ${image.name ?? 'an image'} was sent as text`, new Error('promptCapabilities.image is false'))
+            blocks.push({ type: 'text', text: `[image omitted because this agent accepts text only: ${image.name ?? `${image.width}x${image.height} ${image.mediaType}`}]` })
+            continue
+          }
+          blocks.push({ type: 'image', mimeType: image.mediaType, data: Buffer.from(image.data).toString('base64') })
+        }
+        const prompt = agent.request(methods.agent.session.prompt, { sessionId: externalSessionId, prompt: blocks })
+        if (brief !== undefined) pendingInstructions = undefined
+        turn.delivered()
+        turn.signal.addEventListener('abort', onAbort, { once: true })
+        listening = true
+        if (turn.signal.aborted) onAbort()
+        const settled = await Promise.race([
+          prompt.then(response => ({ kind: 'response' as const, response }), (error: unknown) => ({ kind: 'error' as const, error })),
+          closed.then(() => ({ kind: 'closed' as const })),
+          cancelled.promise.then(() => ({ kind: 'cancel-timeout' as const })),
+        ])
+        switch (settled.kind) {
+          case 'response': {
+            const reading = promptUsageReading(settled.response)
+            const usage = reading === undefined ? undefined : turnUsage(reading.usage)
+            if (usage && !turn.signal.aborted) {
+              const cost = active.costUsd === undefined ? {} : { costUsd: active.costUsd }
+              if (reading?.aggregated) {
+                // Only charges are known; clear the stale single-call reading so the meter estimates instead.
+                lastPromptUsed = undefined
+                turn.emit({
+                  kind: 'usage', turnTotals: {
+                    input: usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0),
+                    output: usage.outputTokens,
+                  }, ...cost,
+                })
+              } else {
+                lastPromptUsed = usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+                turn.emit({ kind: 'usage', usage, ...cost })
+              }
+            }
+            return turn.signal.aborted ? { kind: 'cancelled' } : stopOutcome(settled.response.stopReason, spec.displayName)
+          }
+          case 'error':
+            if (turn.signal.aborted) return { kind: 'cancelled' }
+            return { kind: 'failed', code: 'HARNESS_ENGINE_TURN_FAILED', message: `${spec.displayName} failed the turn: ${detailOf(settled.error)}` }
+          case 'closed':
+            if (turn.signal.aborted) return { kind: 'cancelled' }
+            return { kind: 'failed', code: 'HARNESS_ENGINE_TURN_FAILED', message: `${spec.displayName} ${exitText(outcome)} during the turn.` }
+          case 'cancel-timeout':
+            // The agent ignored the cancellation; its process is released and the next turn resumes the conversation.
+            await close()
+            return { kind: 'cancelled' }
+          default: {
+            const unknown: never = settled
+            throw new Error(`harness-engine-acp: unknown turn settlement ${JSON.stringify(unknown)}`)
+          }
+        }
+      } finally {
+        active = undefined
+        executions.clear()
+        if (timer !== undefined) clearTimeout(timer)
+        if (listening) turn.signal.removeEventListener('abort', onAbort)
+      }
+    },
+  }
+  return Object.defineProperties(conversation, {
+    setMode: { get: () => modes.length ? (value: string) => control(() => setMode(value)) : undefined },
+    compact: { get: () => supportsCompact ? compact : undefined },
+  })
+}

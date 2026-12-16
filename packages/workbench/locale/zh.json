@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "自研插件工作台",
+    "description": "统一管理自研 DSH 插件的入口、版本、开关与更新。",
+    "detail": "docs/DETAIL.md"
+  }
+}

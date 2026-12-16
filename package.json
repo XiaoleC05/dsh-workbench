@@ -1,0 +1,14 @@
+{
+  "name": "dsh-workbench-root",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Unified workspace for self-developed DeepSeek Harness plugins",
+  "scripts": {
+    "test": "node scripts/test-all.mjs",
+    "check": "node scripts/check-all.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

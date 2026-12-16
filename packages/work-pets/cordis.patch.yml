@@ -1,0 +1,5 @@
+# dsh-work-pets — 一行融合插件。
+- insert:
+    - id: work-pets
+      name: 'dsh-work-pets'
+      config: {}

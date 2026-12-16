@@ -1,0 +1,216 @@
+{
+  "version": 1,
+  "frame": {
+    "width": 32,
+    "height": 32
+  },
+  "scene": {
+    "width": 204,
+    "height": 160,
+    "back": "scene-back.png",
+    "seats": [
+      {
+        "id": "main",
+        "role": "main",
+        "species": "capybara",
+        "x": 0,
+        "y": 36,
+        "width": 68,
+        "height": 62,
+        "sprite": {
+          "x": 18,
+          "y": 40
+        },
+        "desk": {
+          "x": 0,
+          "y": 68,
+          "width": 68,
+          "height": 30,
+          "off": "desk-main-off.png",
+          "on": "desk-main-on.png"
+        }
+      },
+      {
+        "id": "sub1",
+        "role": "sub",
+        "species": "owl",
+        "x": 68,
+        "y": 36,
+        "width": 68,
+        "height": 62,
+        "sprite": {
+          "x": 86,
+          "y": 40
+        },
+        "desk": {
+          "x": 68,
+          "y": 68,
+          "width": 68,
+          "height": 30,
+          "off": "desk-sub-off.png",
+          "on": "desk-sub-on.png"
+        }
+      },
+      {
+        "id": "sub2",
+        "role": "sub",
+        "species": "beaver",
+        "x": 136,
+        "y": 36,
+        "width": 68,
+        "height": 62,
+        "sprite": {
+          "x": 154,
+          "y": 40
+        },
+        "desk": {
+          "x": 136,
+          "y": 68,
+          "width": 68,
+          "height": 30,
+          "off": "desk-sub-off.png",
+          "on": "desk-sub-on.png"
+        }
+      },
+      {
+        "id": "sub3",
+        "role": "sub",
+        "species": "fox",
+        "x": 0,
+        "y": 98,
+        "width": 68,
+        "height": 62,
+        "sprite": {
+          "x": 18,
+          "y": 102
+        },
+        "desk": {
+          "x": 0,
+          "y": 130,
+          "width": 68,
+          "height": 30,
+          "off": "desk-sub-off.png",
+          "on": "desk-sub-on.png"
+        }
+      },
+      {
+        "id": "sub4",
+        "role": "sub",
+        "species": "frog",
+        "x": 68,
+        "y": 98,
+        "width": 68,
+        "height": 62,
+        "sprite": {
+          "x": 86,
+          "y": 102
+        },
+        "desk": {
+          "x": 68,
+          "y": 130,
+          "width": 68,
+          "height": 30,
+          "off": "desk-sub-off.png",
+          "on": "desk-sub-on.png"
+        }
+      },
+      {
+        "id": "sub5",
+        "role": "sub",
+        "species": "duck",
+        "x": 136,
+        "y": 98,
+        "width": 68,
+        "height": 62,
+        "sprite": {
+          "x": 154,
+          "y": 102
+        },
+        "desk": {
+          "x": 136,
+          "y": 130,
+          "width": 68,
+          "height": 30,
+          "off": "desk-sub-off.png",
+          "on": "desk-sub-on.png"
+        }
+      }
+    ]
+  },
+  "actions": {
+    "think": {
+      "row": 0,
+      "frames": 4,
+      "fps": 3,
+      "loop": true
+    },
+    "read": {
+      "row": 1,
+      "frames": 4,
+      "fps": 4,
+      "loop": true
+    },
+    "write": {
+      "row": 2,
+      "frames": 4,
+      "fps": 6,
+      "loop": true
+    },
+    "terminal": {
+      "row": 3,
+      "frames": 4,
+      "fps": 6,
+      "loop": true
+    },
+    "net": {
+      "row": 4,
+      "frames": 4,
+      "fps": 4,
+      "loop": true
+    },
+    "work": {
+      "row": 5,
+      "frames": 4,
+      "fps": 5,
+      "loop": true
+    },
+    "wait": {
+      "row": 6,
+      "frames": 4,
+      "fps": 3,
+      "loop": true
+    },
+    "cheer": {
+      "row": 7,
+      "frames": 4,
+      "fps": 6,
+      "loop": false
+    },
+    "fail": {
+      "row": 8,
+      "frames": 4,
+      "fps": 4,
+      "loop": false
+    }
+  },
+  "animals": {
+    "capybara": {
+      "sheet": "animals/capybara.png"
+    },
+    "owl": {
+      "sheet": "animals/owl.png"
+    },
+    "beaver": {
+      "sheet": "animals/beaver.png"
+    },
+    "fox": {
+      "sheet": "animals/fox.png"
+    },
+    "frog": {
+      "sheet": "animals/frog.png"
+    },
+    "duck": {
+      "sheet": "animals/duck.png"
+    }
+  }
+}

@@ -1,0 +1,4 @@
+node_modules/
+.tmp/
+.workbuddy-ai/
+/dsh-assist-suite-*.tgz

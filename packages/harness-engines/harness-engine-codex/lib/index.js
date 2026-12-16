@@ -1,0 +1,2103 @@
+import { readFileSync, statSync, watch } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import z from "@deepseek-ai/schemastery";
+import { MAX_TIMER_DELAY_MS } from "@deepseek-ai/dsh-timeout";
+import { randomUUID } from "node:crypto";
+import { rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { HarnessError } from "@deepseek-ai/dsh-error";
+import { JsonRpcLineTransport, JsonRpcResponseError } from "@deepseek-ai/dsh-sdk-protocol";
+//#region ../../../../../../10_Archive/dsh-local-build-2026-12-14/deepseek-harness/node_modules/.pnpm/smol-toml@1.9.0/node_modules/smol-toml/dist/error.js
+/*!
+* Copyright (c) Squirrel Chat et al., All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are met:
+*
+* 1. Redistributions of source code must retain the above copyright notice, this
+*    list of conditions and the following disclaimer.
+* 2. Redistributions in binary form must reproduce the above copyright notice,
+*    this list of conditions and the following disclaimer in the
+*    documentation and/or other materials provided with the distribution.
+* 3. Neither the name of the copyright holder nor the names of its contributors
+*    may be used to endorse or promote products derived from this software without
+*    specific prior written permission.
+*
+* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+* ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+* WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+* DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+* FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+* DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+* SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+* CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+* OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+function getLineColFromPtr(string, ptr) {
+	let lines = string.slice(0, ptr).split(/\r?\n/);
+	return [lines.length, lines.pop().length + 1];
+}
+function makeCodeBlock(string, line, column) {
+	let lines = string.split(/\r?\n/);
+	let codeblock = "";
+	let numberLen = (Math.log10(line + 1) | 0) + 1;
+	for (let i = line - 1; i <= line + 1; i++) {
+		let l = lines[i - 1];
+		if (!l) continue;
+		codeblock += i.toString().padEnd(numberLen, " ");
+		codeblock += ":  ";
+		codeblock += l;
+		codeblock += "\n";
+		if (i === line) {
+			codeblock += " ".repeat(numberLen + column + 2);
+			codeblock += "^\n";
+		}
+	}
+	return codeblock;
+}
+var TomlError = class TomlError extends Error {
+	line;
+	column;
+	codeblock;
+	constructor(message, options) {
+		const [line, column] = getLineColFromPtr(options.toml, options.ptr);
+		const codeblock = makeCodeBlock(options.toml, line, column);
+		super(`Invalid TOML document: ${message}\n\n${codeblock}`, options);
+		this.line = line;
+		this.column = column;
+		this.codeblock = codeblock;
+	}
+	/** @internal */
+	static x(message, ctx, ptr) {
+		throw new TomlError(message, {
+			toml: ctx.s,
+			ptr: ptr ?? ctx.p
+		});
+	}
+};
+//#endregion
+//#region ../../../../../../10_Archive/dsh-local-build-2026-12-14/deepseek-harness/node_modules/.pnpm/smol-toml@1.9.0/node_modules/smol-toml/dist/primitive.js
+/*!
+* Copyright (c) Squirrel Chat et al., All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are met:
+*
+* 1. Redistributions of source code must retain the above copyright notice, this
+*    list of conditions and the following disclaimer.
+* 2. Redistributions in binary form must reproduce the above copyright notice,
+*    this list of conditions and the following disclaimer in the
+*    documentation and/or other materials provided with the distribution.
+* 3. Neither the name of the copyright holder nor the names of its contributors
+*    may be used to endorse or promote products derived from this software without
+*    specific prior written permission.
+*
+* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+* ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+* WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+* DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+* FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+* DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+* SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+* CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+* OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+/** @internal */
+function parseString(ctx) {
+	let startPtr = ctx.p;
+	let c = ctx.s.charCodeAt(ctx.p++);
+	let first = c;
+	let isLiteral = c === 39;
+	let isMultiline = c === ctx.s.charCodeAt(ctx.p) && c === ctx.s.charCodeAt(ctx.p + 1);
+	if (isMultiline) {
+		if ((c = ctx.s.charCodeAt(ctx.p += 2)) === 10) ctx.p++;
+		else if (c === 13 && ctx.s.charCodeAt(ctx.p + 1) === 10) ctx.p += 2;
+	}
+	let parsed = "";
+	let sliceStart = ctx.p;
+	let state = 0;
+	for (; ctx.p < ctx.s.length; ctx.p++) {
+		c = ctx.s.charCodeAt(ctx.p);
+		if (isMultiline && (c === 10 || c === 13 && ctx.s.charCodeAt(ctx.p + 1) === 10)) state = state && 3;
+		else if (c < 32 && c !== 9 || c === 127) TomlError.x("control characters are not allowed in strings", ctx);
+		else if ((!state || state === 3) && c === first && (!isMultiline || ctx.s.charCodeAt(ctx.p + 1) === first && ctx.s.charCodeAt(ctx.p + 2) === first)) {
+			if (isMultiline) {
+				if (ctx.s.charCodeAt(ctx.p + 3) === first) ctx.p++;
+				if (ctx.s.charCodeAt(ctx.p + 3) === first) ctx.p++;
+			}
+			if (!state) {
+				let s = ctx.s.slice(sliceStart, ctx.p);
+				parsed = parsed ? parsed + s : s;
+			}
+			ctx.p += isMultiline ? 3 : 1;
+			return parsed;
+		} else if (!state) {
+			if (!isLiteral && c === 92) {
+				parsed += ctx.s.slice(sliceStart, sliceStart = ctx.p);
+				state = 1;
+			}
+		} else if (state === 1) if (c === 120 || c === 117 || c === 85) {
+			let errPtr = ctx.p++ - 1;
+			let value = 0;
+			let len = c === 120 ? 2 : c === 117 ? 4 : 8;
+			for (let j = 0; j < len; j++, ctx.p++) {
+				let hex = ctx.s.charCodeAt(ctx.p);
+				let digit = hex >= 48 && hex <= 57 ? hex - 48 : hex >= 65 && hex <= 70 ? hex - 65 + 10 : hex >= 97 && hex <= 102 ? hex - 97 + 10 : -1;
+				if (digit < 0) TomlError.x("invalid non-hex character in unicode escape", ctx);
+				value = value << 4 | digit;
+			}
+			if (value < 0 || value > 1114111 || value >= 55296 && value <= 57343) TomlError.x("invalid unicode escape", ctx, errPtr);
+			parsed += String.fromCodePoint(value);
+			sliceStart = ctx.p--;
+			state = 0;
+		} else if (isMultiline && (c === 32 || c === 9)) state = 2;
+		else {
+			if (c === 98) parsed += "\b";
+			else if (c === 116) parsed += "	";
+			else if (c === 110) parsed += "\n";
+			else if (c === 102) parsed += "\f";
+			else if (c === 114) parsed += "\r";
+			else if (c === 101) parsed += "\x1B";
+			else if (c === 34) parsed += "\"";
+			else if (c === 92) parsed += "\\";
+			else TomlError.x("unrecognised escape sequence", ctx);
+			sliceStart = ctx.p + 1;
+			state = 0;
+		}
+		else if (c !== 32 && c !== 9) {
+			if (state === 2) TomlError.x("invalid escape: only line-ending whitespace may be escaped", ctx, sliceStart);
+			state = !isLiteral && c === 92 ? 1 : 0;
+			sliceStart = ctx.p;
+		}
+	}
+	TomlError.x("unfinished string", ctx, startPtr);
+}
+//#endregion
+//#region ../../../../../../10_Archive/dsh-local-build-2026-12-14/deepseek-harness/node_modules/.pnpm/smol-toml@1.9.0/node_modules/smol-toml/dist/date.js
+/*!
+* Copyright (c) Squirrel Chat et al., All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are met:
+*
+* 1. Redistributions of source code must retain the above copyright notice, this
+*    list of conditions and the following disclaimer.
+* 2. Redistributions in binary form must reproduce the above copyright notice,
+*    this list of conditions and the following disclaimer in the
+*    documentation and/or other materials provided with the distribution.
+* 3. Neither the name of the copyright holder nor the names of its contributors
+*    may be used to endorse or promote products derived from this software without
+*    specific prior written permission.
+*
+* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+* ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+* WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+* DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+* FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+* DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+* SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+* CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+* OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+let DATE_TIME_RE = /^(\d{4}-\d{2}-\d{2})?[Tt ]?(?:(\d{2}):\d{2}(?::\d{2}(?:\.\d+)?)?)?(Z|z|[-+]\d{2}:\d{2})?$/i;
+var TomlDate = class TomlDate extends Date {
+	#hasDate = false;
+	#hasTime = false;
+	#offset = null;
+	constructor(date, fasttype, unsafeDelim) {
+		let hasDate = true;
+		let hasTime = true;
+		let offset = "Z";
+		let c;
+		if (typeof date === "string") if (fasttype) prep: {
+			if (fasttype < 3) {
+				if (+date.slice(11, 13) > 23) {
+					date = "";
+					break prep;
+				}
+				if (fasttype === 2) {
+					offset = null;
+					date += "Z";
+				} else if ((c = date.charCodeAt(date.length - 1)) !== 90 && c !== 122) offset = date.slice(date.length - 6);
+				if (unsafeDelim) date = date.slice(0, 10) + "T" + date.slice(11);
+			} else if (fasttype === 4) date = +date.slice(0, 2) > 23 ? "" : `0000-01-01T${date}Z`;
+			hasDate = fasttype !== 4;
+			hasTime = fasttype !== 3;
+		}
+		else {
+			let match = date.match(DATE_TIME_RE);
+			if (match) {
+				if (!match[1]) {
+					hasDate = false;
+					date = `0000-01-01T${date}`;
+				}
+				hasTime = !!match[2];
+				hasTime && date[10] === " " && (date = date.replace(" ", "T"));
+				if (match[2] && +match[2] > 23) date = "";
+				else {
+					offset = match[3] || null;
+					if (!offset && hasTime) date += "Z";
+				}
+			} else date = "";
+		}
+		super(date);
+		if (!isNaN(this.getTime())) {
+			this.#hasDate = hasDate;
+			this.#hasTime = hasTime;
+			this.#offset = offset;
+		}
+	}
+	isDateTime() {
+		return this.#hasDate && this.#hasTime;
+	}
+	isLocal() {
+		return !this.#hasDate || !this.#hasTime || !this.#offset;
+	}
+	isDate() {
+		return this.#hasDate && !this.#hasTime;
+	}
+	isTime() {
+		return this.#hasTime && !this.#hasDate;
+	}
+	isValid() {
+		return this.#hasDate || this.#hasTime;
+	}
+	toISOString() {
+		let iso = super.toISOString();
+		if (this.isDate()) return iso.slice(0, 10);
+		if (this.isTime()) return iso.slice(11, 23);
+		if (this.#offset === null) return iso.slice(0, -1);
+		if (this.#offset === "Z" || this.#offset === "z") return iso;
+		let offset = +this.#offset.slice(1, 3) * 60 + +this.#offset.slice(4, 6);
+		offset = this.#offset[0] === "-" ? offset : -offset;
+		return (/* @__PURE__ */ new Date(this.getTime() - offset * 6e4)).toISOString().slice(0, -1) + this.#offset;
+	}
+	static wrapAsOffsetDateTime(jsDate, offset = "Z") {
+		let date = new TomlDate(jsDate);
+		date.#offset = offset;
+		return date;
+	}
+	static wrapAsLocalDateTime(jsDate) {
+		let date = new TomlDate(jsDate);
+		date.#offset = null;
+		return date;
+	}
+	static wrapAsLocalDate(jsDate) {
+		let date = new TomlDate(jsDate);
+		date.#hasTime = false;
+		date.#offset = null;
+		return date;
+	}
+	static wrapAsLocalTime(jsDate) {
+		let date = new TomlDate(jsDate);
+		date.#hasDate = false;
+		date.#offset = null;
+		return date;
+	}
+};
+//#endregion
+//#region ../../../../../../10_Archive/dsh-local-build-2026-12-14/deepseek-harness/node_modules/.pnpm/smol-toml@1.9.0/node_modules/smol-toml/dist/extract.js
+/*!
+* Copyright (c) Squirrel Chat et al., All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are met:
+*
+* 1. Redistributions of source code must retain the above copyright notice, this
+*    list of conditions and the following disclaimer.
+* 2. Redistributions in binary form must reproduce the above copyright notice,
+*    this list of conditions and the following disclaimer in the
+*    documentation and/or other materials provided with the distribution.
+* 3. Neither the name of the copyright holder nor the names of its contributors
+*    may be used to endorse or promote products derived from this software without
+*    specific prior written permission.
+*
+* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+* ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+* WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+* DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+* FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+* DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+* SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+* CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+* OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+function isDigit(char, base = 10) {
+	return base === 16 ? char > 47 && char < 58 || char > 64 && char < 71 || char > 96 && char < 103 : char > 47 && char < 48 + base;
+}
+function isEndOfValue(char, delim) {
+	return char === 32 || char === 9 || char === 10 || char === 13 || delim && (char === delim || char === 44) || char === 35;
+}
+/** @internal */
+function extractValue(ctx, end) {
+	let errPtr = ctx.p;
+	let c = ctx.s.charCodeAt(ctx.p);
+	if (c === 91 || c === 123) {
+		ctx.d-- || TomlError.x("document contains excessively nested structures. aborting.", ctx);
+		let value = c === 91 ? parseArray(ctx) : parseInlineTable(ctx);
+		ctx.d++;
+		return value;
+	}
+	if (c === 34 || c === 39) return parseString(ctx);
+	if (c === 116) {
+		if (ctx.s.charCodeAt(++ctx.p) !== 114 || ctx.s.charCodeAt(++ctx.p) !== 117 || ctx.s.charCodeAt(++ctx.p) !== 101) TomlError.x("invalid value", ctx, errPtr);
+		return ctx.p++, true;
+	}
+	if (c === 102) {
+		if (ctx.s.charCodeAt(++ctx.p) !== 97 || ctx.s.charCodeAt(++ctx.p) !== 108 || ctx.s.charCodeAt(++ctx.p) !== 115 || ctx.s.charCodeAt(++ctx.p) !== 101) TomlError.x("invalid value", ctx, errPtr);
+		return ctx.p++, false;
+	}
+	if (c === 43 || c === 45) return parseNumber(ctx, ctx.p, ctx.s.charCodeAt(++ctx.p), 44 - c, end);
+	if (ctx.s.charCodeAt(ctx.p + 4) === 45 && ctx.s.charCodeAt(ctx.p + 7) === 45) return parseDate(ctx, c, end);
+	if (ctx.s.charCodeAt(ctx.p + 2) === 58) return parseTime(ctx, c, end);
+	return parseNumber(ctx, ctx.p, c, 0, end);
+}
+function parseNumber(ctx, startPtr, startChr, sign, endChr) {
+	let c = startChr;
+	let state = 0;
+	let hasUnderscores = false;
+	if (c === 105) {
+		if (ctx.s.charCodeAt(++ctx.p) !== 110 || ctx.s.charCodeAt(++ctx.p) !== 102) TomlError.x("invalid value", ctx, startPtr);
+		return ctx.p++, (sign || 1) / 0;
+	}
+	if (c === 110) {
+		if (ctx.s.charCodeAt(++ctx.p) !== 97 || ctx.s.charCodeAt(++ctx.p) !== 110) TomlError.x("invalid value", ctx, startPtr);
+		return ctx.p++, NaN;
+	}
+	if (c === 48) {
+		if (++ctx.p >= ctx.s.length || isEndOfValue(c = ctx.s.charCodeAt(ctx.p), endChr)) return ctx.bi === true ? 0n : 0;
+		if (!sign) {
+			if (c === 120) return parseIntegerBaseN(ctx, startPtr, 16, endChr);
+			else if (c === 98) return parseIntegerBaseN(ctx, startPtr, 2, endChr);
+			else if (c === 111) return parseIntegerBaseN(ctx, startPtr, 8, endChr);
+		}
+		if (c === 46) state = 2;
+		else if (c === 101 || c === 69) state = 4;
+		else TomlError.x("illegal leading zero", ctx, startPtr);
+	} else if (!isDigit(c)) TomlError.x("invalid value", ctx, startPtr);
+	while (++ctx.p < ctx.s.length && (c = ctx.s.charCodeAt(ctx.p), !isEndOfValue(c, endChr))) {
+		if (!state) state = 1;
+		if (c === 95) {
+			if (!(state & 1)) TomlError.x("illegal underscore", ctx);
+			state += 11;
+			hasUnderscores = true;
+		} else if (state === 1 && c === 46) state = 2;
+		else if ((state === 1 || state === 3) && (c === 101 || c === 69)) state = 4;
+		else if (state === 4 && (c === 43 || c === 45)) {} else if (!isDigit(c)) TomlError.x(`illegal character in numeric literal`, ctx);
+		else if (state > 9) state -= 11;
+		else if (!(state & 1)) state++;
+	}
+	if (!state) {
+		let val = (startChr - 48) * (sign || 1);
+		return ctx.bi === true ? BigInt(val) : val;
+	}
+	if (!(state & 1)) TomlError.x("unfinished numeric value", ctx, startPtr);
+	let str = ctx.s.slice(startPtr, ctx.p);
+	if (hasUnderscores) str = str.replaceAll("_", "");
+	return state > 1 ? parseFloat(str) : parseInteger(ctx, str, 10, startPtr);
+}
+function parseIntegerBaseN(ctx, startPtr, base, endChr) {
+	let c, underscore = 1;
+	while (++ctx.p < ctx.s.length && (c = ctx.s.charCodeAt(ctx.p), !isEndOfValue(c, endChr))) if (c === 95) {
+		if (underscore & 1) TomlError.x("illegal underscore", ctx);
+		underscore = 3;
+	} else if (!isDigit(c, base)) TomlError.x(`illegal character in numeric literal`, ctx);
+	else if (underscore & 1) underscore--;
+	if (underscore & 1) TomlError.x("unfinished numeric value", ctx);
+	let str = ctx.s.slice(startPtr + 2, ctx.p);
+	if (underscore) str = str.replaceAll("_", "");
+	return parseInteger(ctx, str, base, startPtr);
+}
+function parseInteger(ctx, str, base, startPtr) {
+	if (ctx.bi !== true) int: {
+		let val = parseInt(str, base);
+		if (!Number.isSafeInteger(val)) {
+			if (ctx.bi) break int;
+			TomlError.x("integer value cannot be represented losslessly", ctx, startPtr);
+		}
+		return val;
+	}
+	return base === 10 ? BigInt(str) : BigInt((base === 2 ? "0b" : base === 8 ? "0o" : "0x") + str);
+}
+function parseDate(ctx, c, endChr) {
+	let startPtr = ctx.p++, unsafeSeparator;
+	if (!isDigit(c) || !isDigit(ctx.s.charCodeAt(ctx.p++)) || !isDigit(ctx.s.charCodeAt(ctx.p++)) || !isDigit(ctx.s.charCodeAt(ctx.p++))) return parseNumber(ctx, ctx.p = startPtr, c, 0, endChr);
+	ctx.p += 5;
+	if (!isDigit(ctx.s.charCodeAt(ctx.p++))) TomlError.x("invalid date-time: date part is malformed", ctx, startPtr);
+	if (ctx.p >= ctx.s.length || ((c = ctx.s.charCodeAt(ctx.p)) !== 32 || (unsafeSeparator = true, !isDigit(ctx.s.charCodeAt(ctx.p + 1)))) && c !== 84 && c !== 116) return readDate(ctx, ctx.s.slice(startPtr, ctx.p), 3, false, startPtr);
+	if (ctx.s.charCodeAt(ctx.p += 3) !== 58) TomlError.x("invalid date-time: time part is malformed", ctx, startPtr);
+	if (ctx.s.charCodeAt(ctx.p += 3) === 58) ctx.p += 3;
+	if (ctx.s.charCodeAt(ctx.p) === 46) while (isDigit(ctx.s.charCodeAt(++ctx.p)));
+	if (c = ctx.s.charCodeAt(ctx.p)) {
+		if (c === 90 || c === 122) return readDate(ctx, ctx.s.slice(startPtr, ++ctx.p), 1, unsafeSeparator, startPtr, "[+00:00]");
+		if (c === 43 || c === 45) return readDate(ctx, ctx.s.slice(startPtr, ctx.p += 6), 1, unsafeSeparator, startPtr, !ctx.ld && "[" + ctx.s.slice(ctx.p - 6, ctx.p) + "]");
+	}
+	return readDate(ctx, ctx.s.slice(startPtr, ctx.p), 2, unsafeSeparator, startPtr);
+}
+function parseTime(ctx, c, endChr) {
+	let start = ctx.p;
+	if (!isDigit(c) || !isDigit(ctx.s.charCodeAt(++ctx.p))) return parseNumber(ctx, --ctx.p, c, 0, endChr);
+	if (ctx.s.charCodeAt(ctx.p += 4) === 58) ctx.p += 3;
+	if (ctx.s.charCodeAt(ctx.p) === 46) while (isDigit(ctx.s.charCodeAt(++ctx.p)));
+	return readDate(ctx, ctx.s.slice(start, ctx.p), 4, false, start);
+}
+function readDate(ctx, str, type, unsafeDelim, errPtr, temporalSuffix) {
+	if (ctx.ld) {
+		let date = new TomlDate(str, type, unsafeDelim);
+		if (!date.isValid()) TomlError.x("invalid date", ctx, errPtr);
+		return date;
+	}
+	try {
+		if (temporalSuffix) str += temporalSuffix;
+		switch (type) {
+			case 1: return Temporal.ZonedDateTime.from(str);
+			case 2: return Temporal.PlainDateTime.from(str);
+			case 3: return Temporal.PlainDate.from(str);
+			case 4: return Temporal.PlainTime.from(str);
+		}
+	} catch (e) {
+		TomlError.x(e instanceof Error ? e.message : "" + e, ctx, errPtr);
+	}
+}
+//#endregion
+//#region ../../../../../../10_Archive/dsh-local-build-2026-12-14/deepseek-harness/node_modules/.pnpm/smol-toml@1.9.0/node_modules/smol-toml/dist/util.js
+/*!
+* Copyright (c) Squirrel Chat et al., All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are met:
+*
+* 1. Redistributions of source code must retain the above copyright notice, this
+*    list of conditions and the following disclaimer.
+* 2. Redistributions in binary form must reproduce the above copyright notice,
+*    this list of conditions and the following disclaimer in the
+*    documentation and/or other materials provided with the distribution.
+* 3. Neither the name of the copyright holder nor the names of its contributors
+*    may be used to endorse or promote products derived from this software without
+*    specific prior written permission.
+*
+* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+* ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+* WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+* DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+* FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+* DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+* SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+* CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+* OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+/** @internal */
+function skipComment(ctx) {
+	for (; ctx.p < ctx.s.length; ctx.p++) {
+		let c = ctx.s.charCodeAt(ctx.p);
+		if (c === 10) break;
+		if (c === 13 && ctx.s.charCodeAt(ctx.p + 1) === 10) {
+			ctx.p++;
+			break;
+		}
+		if (c < 32 && c !== 9 || c === 127) TomlError.x("control characters are not allowed in comments", ctx);
+	}
+}
+/** @internal */
+function skipVoid(ctx, banNewLines, banComments) {
+	let c;
+	while (ctx.p < ctx.s.length) {
+		while (ctx.p < ctx.s.length && ((c = ctx.s.charCodeAt(ctx.p)) === 32 || c === 9 || !banNewLines && (c === 10 || c === 13 && ctx.s.charCodeAt(ctx.p + 1) === 10))) ctx.p++;
+		if (banComments || c !== 35) break;
+		skipComment(ctx);
+	}
+}
+//#endregion
+//#region ../../../../../../10_Archive/dsh-local-build-2026-12-14/deepseek-harness/node_modules/.pnpm/smol-toml@1.9.0/node_modules/smol-toml/dist/struct.js
+/*!
+* Copyright (c) Squirrel Chat et al., All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are met:
+*
+* 1. Redistributions of source code must retain the above copyright notice, this
+*    list of conditions and the following disclaimer.
+* 2. Redistributions in binary form must reproduce the above copyright notice,
+*    this list of conditions and the following disclaimer in the
+*    documentation and/or other materials provided with the distribution.
+* 3. Neither the name of the copyright holder nor the names of its contributors
+*    may be used to endorse or promote products derived from this software without
+*    specific prior written permission.
+*
+* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+* ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+* WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+* DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+* FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+* DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+* SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+* CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+* OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+/** @internal */
+function parseKey(ctx, end = 61) {
+	let startPtr;
+	let state = 0;
+	let parsed = [];
+	let sliceStart;
+	let c = ctx.s.charCodeAt(startPtr = ctx.p);
+	do
+		if (c === end) {
+			if (!state) TomlError.x("unexpected end of key", ctx);
+			if (state === 1) parsed.push(ctx.s.slice(sliceStart, ctx.p));
+			return ctx.p++, parsed;
+		} else if (c === 46) {
+			if (!state) TomlError.x("illegal empty bare key", ctx);
+			if (state === 1) parsed.push(ctx.s.slice(sliceStart, ctx.p));
+			state = 0;
+		} else if (!state && (c === 34 || c === 39)) {
+			if (c === ctx.s.charCodeAt(ctx.p + 1) && c === ctx.s.charCodeAt(ctx.p + 2)) TomlError.x("illegal quoted key: multiline strings are not allowed", ctx);
+			parsed.push(parseString(ctx));
+			state = 2;
+			ctx.p--;
+		} else if (c === 32 || c === 9) {
+			if (state === 1) {
+				parsed.push(ctx.s.slice(sliceStart, ctx.p));
+				state = 2;
+			}
+		} else if (state === 2 || c < 48 && c !== 45 || c > 57 && c < 65 || c > 90 && c < 97 && c !== 95 || c > 122) TomlError.x("illegal character in key", ctx);
+		else if (!state) {
+			state = 1;
+			sliceStart = ctx.p;
+		}
+	while (c = ctx.s.charCodeAt(++ctx.p));
+	TomlError.x("incomplete key-value: cannot find end of key", ctx, startPtr);
+}
+/** @internal */
+function parseInlineTable(ctx) {
+	let startPtr = ctx.p++;
+	let res = Object.create(null);
+	let seen = /* @__PURE__ */ new Set();
+	let c;
+	while (ctx.p < ctx.s.length) {
+		skipVoid(ctx);
+		if ((c = ctx.s.charCodeAt(ctx.p)) === 125) {
+			ctx.p++;
+			return res;
+		}
+		let k;
+		let t = res;
+		let hasOwn = false;
+		let errPtr = ctx.p;
+		let key = parseKey(ctx);
+		for (let i = 0; i < key.length; i++) {
+			if (i) t = hasOwn ? t[k] : t[k] = Object.create(null);
+			k = key[i];
+			if ((hasOwn = Object.hasOwn(t, k)) && (typeof t[k] !== "object" || seen.has(t[k]))) TomlError.x("trying to redefine an already defined value", ctx, errPtr);
+			let unsafe = k === "__proto__";
+			if (ctx.uk && (unsafe || k === "constructor")) {
+				t = ctx.uk !== 1 && TomlError.x("document contains an unsafe property", ctx, errPtr);
+				break;
+			}
+			if (!hasOwn && unsafe) Object.defineProperty(t, k, {
+				enumerable: true,
+				configurable: true,
+				writable: true
+			});
+		}
+		if (hasOwn) TomlError.x("trying to redefine an already defined value", ctx, errPtr);
+		skipVoid(ctx, true, true);
+		let value = extractValue(ctx, 125);
+		if (t && typeof (t[k] = value) === "object") seen.add(value);
+		skipVoid(ctx);
+		if ((c = ctx.s.charCodeAt(ctx.p++)) === 125) return res;
+		if (c !== 44) TomlError.x("expected comma or end of structure", ctx, ctx.p - 1);
+	}
+	TomlError.x("unfinished table", ctx, startPtr);
+}
+/** @internal */
+function parseArray(ctx) {
+	let startPtr = ctx.p++;
+	let res = [];
+	let c;
+	while (ctx.p < ctx.s.length) {
+		skipVoid(ctx);
+		if ((c = ctx.s.charCodeAt(ctx.p)) === 93) {
+			ctx.p++;
+			return res;
+		}
+		res.push(extractValue(ctx, 93));
+		skipVoid(ctx);
+		if ((c = ctx.s.charCodeAt(ctx.p++)) === 93) return res;
+		if (c !== 44) TomlError.x("expected comma or end of structure", ctx, ctx.p - 1);
+	}
+	TomlError.x("unfinished array", ctx, startPtr);
+}
+//#endregion
+//#region ../../../../../../10_Archive/dsh-local-build-2026-12-14/deepseek-harness/node_modules/.pnpm/smol-toml@1.9.0/node_modules/smol-toml/dist/parse.js
+/*!
+* Copyright (c) Squirrel Chat et al., All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are met:
+*
+* 1. Redistributions of source code must retain the above copyright notice, this
+*    list of conditions and the following disclaimer.
+* 2. Redistributions in binary form must reproduce the above copyright notice,
+*    this list of conditions and the following disclaimer in the
+*    documentation and/or other materials provided with the distribution.
+* 3. Neither the name of the copyright holder nor the names of its contributors
+*    may be used to endorse or promote products derived from this software without
+*    specific prior written permission.
+*
+* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+* ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+* WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+* DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+* FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+* DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+* SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+* CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+* OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+function peekTable(ctx, key, table, meta, type) {
+	let t = table;
+	let m = meta;
+	let k;
+	let hasOwn = false;
+	let state;
+	for (let i = 0; i < key.length; i++) {
+		if (i) {
+			t = hasOwn ? t[k] : t[k] = Object.create(null);
+			m = (state = m[k]).c;
+			if (type === 0 && (state.t === 1 || state.t === 2)) return null;
+			if (state.t === 2) {
+				let l = t.length - 1;
+				t = t[l];
+				m = m[l].c;
+			}
+		}
+		k = key[i];
+		if ((hasOwn = Object.hasOwn(t, k)) && m[k]?.t === 0 && m[k]?.d) return null;
+		if (!hasOwn) {
+			let unsafe = k === "__proto__";
+			if (ctx.uk && (unsafe || k === "constructor")) return false;
+			if (unsafe) {
+				Object.defineProperty(t, k, {
+					enumerable: true,
+					configurable: true,
+					writable: true
+				});
+				Object.defineProperty(m, k, {
+					enumerable: true,
+					configurable: true,
+					writable: true
+				});
+			}
+			m[k] = {
+				t: i < key.length - 1 && type === 2 ? 3 : type,
+				d: false,
+				i: 0,
+				c: Object.create(null)
+			};
+		}
+	}
+	state = m[k];
+	if (state.t !== type && !(type === 1 && state.t === 3)) return null;
+	if (type === 2) {
+		if (!state.d) {
+			state.d = true;
+			t[k] = [];
+		}
+		t[k].push(t = Object.create(null));
+		state.c[state.i++] = state = {
+			t: 1,
+			d: false,
+			i: 0,
+			c: Object.create(null)
+		};
+	}
+	if (state.d) return null;
+	state.d = true;
+	if (type === 1) t = hasOwn ? t[k] : t[k] = Object.create(null);
+	else if (type === 0 && hasOwn) return null;
+	return [
+		k,
+		t,
+		state.c
+	];
+}
+function validateTablePeek(ctx, peek, ptr) {
+	if (peek === null || ctx.uk === 2) TomlError.x(peek === null ? "trying to redefine an already defined table or value" : "document contains an unsafe property", ctx, ptr);
+}
+function parse(toml, options = {}) {
+	let ctx = {
+		s: toml,
+		p: 0,
+		d: options.maxDepth ?? 1e3,
+		bi: options.integersAsBigInt ?? false,
+		ld: options.useLegacyDate ?? true,
+		uk: options.unsafeKeyBehaviour === "throw" ? 2 : options.unsafeKeyBehaviour === "drop" ? 1 : 0
+	};
+	let res = Object.create(null);
+	let meta = Object.create(null);
+	let tmp;
+	let skipping = false;
+	let tbl = res;
+	let m = meta;
+	if (toml.charCodeAt(0) === 65279) ctx.p++;
+	skipVoid(ctx);
+	while (ctx.p < toml.length) {
+		if (toml.charCodeAt(ctx.p) === 91) {
+			let isTableArray = toml.charCodeAt(++ctx.p) === 91;
+			tmp = ctx.p += +isTableArray;
+			skipping = false;
+			let k = parseKey(ctx, 93);
+			if (isTableArray) {
+				if (toml.charCodeAt(ctx.p) !== 93) TomlError.x("expected end of table array declaration", ctx);
+				ctx.p++;
+			}
+			let p = peekTable(ctx, k, res, meta, isTableArray ? 2 : 1);
+			if (!p) {
+				validateTablePeek(ctx, p, tmp);
+				skipping = true;
+			} else {
+				m = p[2];
+				tbl = p[1];
+			}
+		} else {
+			tmp = ctx.p;
+			let p = peekTable(ctx, parseKey(ctx), tbl, m, 0);
+			if (!p && !skipping) validateTablePeek(ctx, p, tmp);
+			skipVoid(ctx, true, true);
+			let v = extractValue(ctx, void 0);
+			if (p && !skipping) p[1][p[0]] = v;
+		}
+		skipVoid(ctx, true);
+		if (ctx.p < toml.length && (tmp = toml.charCodeAt(ctx.p)) !== 10 && (tmp !== 13 || toml.charCodeAt(ctx.p + 1) !== 10)) TomlError.x("each key-value declaration must be followed by an end-of-line", ctx);
+		skipVoid(ctx);
+	}
+	return res;
+}
+/*!
+* Copyright (c) Squirrel Chat et al., All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are met:
+*
+* 1. Redistributions of source code must retain the above copyright notice, this
+*    list of conditions and the following disclaimer.
+* 2. Redistributions in binary form must reproduce the above copyright notice,
+*    this list of conditions and the following disclaimer in the
+*    documentation and/or other materials provided with the distribution.
+* 3. Neither the name of the copyright holder nor the names of its contributors
+*    may be used to endorse or promote products derived from this software without
+*    specific prior written permission.
+*
+* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+* ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+* WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+* DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+* FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+* DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+* SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+* CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+* OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+"".isWellFormed;
+//#endregion
+//#region ../../../../../../10_Archive/dsh-local-build-2026-12-14/deepseek-harness/node_modules/.pnpm/smol-toml@1.9.0/node_modules/smol-toml/dist/index.js
+/*!
+* Copyright (c) Squirrel Chat et al., All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are met:
+*
+* 1. Redistributions of source code must retain the above copyright notice, this
+*    list of conditions and the following disclaimer.
+* 2. Redistributions in binary form must reproduce the above copyright notice,
+*    this list of conditions and the following disclaimer in the
+*    documentation and/or other materials provided with the distribution.
+* 3. Neither the name of the copyright holder nor the names of its contributors
+*    may be used to endorse or promote products derived from this software without
+*    specific prior written permission.
+*
+* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+* ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+* WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+* DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+* FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+* DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+* SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+* CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+* OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+//#endregion
+//#region lib/types/config-model.js
+/**
+* Read only model metadata from Codex settings and model catalogs. Never retain
+* the raw TOML (provider credentials) or catalog prompts in the file cache.
+* @module
+*/
+const configs = /* @__PURE__ */ new Map();
+const catalogs = /* @__PURE__ */ new Map();
+function invalidateCodexConfig(file) {
+	for (const cache of [configs, catalogs]) if (file === void 0) cache.clear();
+	else cache.delete(file);
+}
+function readCached(file, cache, decode) {
+	try {
+		const { mtimeMs, size } = statSync(file);
+		const cached = cache.get(file);
+		if (cached !== void 0 && cached.mtimeMs === mtimeMs && cached.size === size) return cached.value;
+		const value = decode(readFileSync(file, "utf8").replace(/^\uFEFF/u, ""));
+		if (cache.size >= 8) {
+			const oldest = cache.keys().next();
+			if (!oldest.done) cache.delete(oldest.value);
+		}
+		cache.set(file, {
+			mtimeMs,
+			size,
+			value
+		});
+		return value;
+	} catch {
+		cache.delete(file);
+		return;
+	}
+}
+function record$1(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function text(value) {
+	if (typeof value !== "string") return void 0;
+	return value.trim() || void 0;
+}
+function positiveNumber(value) {
+	const number = typeof value === "string" && /^[1-9](?:_?\d)*$/u.test(value) ? Number(value.replaceAll("_", "")) : value;
+	return typeof number === "number" && Number.isSafeInteger(number) && number > 0 ? number : void 0;
+}
+function configModel(settings) {
+	const id = text(settings.model);
+	if (id === void 0) return void 0;
+	const contextWindow = positiveNumber(settings.model_context_window);
+	const effort = text(settings.model_reasoning_effort);
+	return {
+		id,
+		...contextWindow === void 0 ? {} : { contextWindow },
+		...effort === void 0 ? {} : { effort }
+	};
+}
+function configModels(source) {
+	let settings;
+	try {
+		settings = parse(source);
+	} catch (error) {
+		const quoted = source.replace(/^([ \t]*model[ \t]*=[ \t]*)([a-zA-Z][\w./:-]*)(?=[ \t]*(?:#|$))/gmu, "$1\"$2\"");
+		if (source === quoted) throw error;
+		settings = parse(quoted);
+	}
+	const profiles = record$1(settings.profiles) ? settings.profiles : {};
+	const selected = text(settings.profile);
+	const active = selected === void 0 ? void 0 : profiles[selected];
+	const primary = configModel(record$1(active) ? {
+		...settings,
+		...active
+	} : settings);
+	const catalogFile = (record$1(active) ? text(active.model_catalog_json) : void 0) ?? text(settings.model_catalog_json);
+	const models = /* @__PURE__ */ new Map();
+	for (const candidate of [
+		primary,
+		configModel(settings),
+		...Object.values(profiles).filter(record$1).map(configModel)
+	]) if (candidate && !models.has(candidate.id)) models.set(candidate.id, candidate);
+	return {
+		models,
+		...primary && { primary },
+		...catalogFile && { catalogFile }
+	};
+}
+function readCodexModels(file) {
+	return readCached(file, configs, (source) => {
+		const found = configModels(source);
+		return found.catalogFile ? {
+			...found,
+			catalogFile: resolve(dirname(file), found.catalogFile)
+		} : found;
+	});
+}
+function catalogEntries(value) {
+	const models = record$1(value) ? value.models : value;
+	const entries = /* @__PURE__ */ new Map();
+	if (!Array.isArray(models)) return entries;
+	for (const row of models) {
+		if (!record$1(row)) continue;
+		const id = text(row.slug) ?? text(row.id);
+		if (id === void 0 || entries.has(id)) continue;
+		const name = text(row.display_name) ?? text(row.name);
+		const efforts = [];
+		if (Array.isArray(row.supported_reasoning_levels)) for (const level of row.supported_reasoning_levels) {
+			const effort = record$1(level) ? text(level.effort) : void 0;
+			if (effort && !efforts.includes(effort)) efforts.push(effort);
+		}
+		const preferred = text(row.default_reasoning_level);
+		const contextWindow = Math.max(positiveNumber(row.context_window) ?? 0, positiveNumber(row.max_context_window) ?? 0);
+		const inputModalities = Array.isArray(row.input_modalities) ? row.input_modalities.filter((input) => input === "text" || input === "image") : [];
+		entries.set(id, {
+			efforts,
+			hidden: row.visibility === "hide" || row.visibility === "hidden" || row.hidden === true,
+			...name && { name },
+			...preferred && efforts.includes(preferred) && { defaultEffort: preferred },
+			...contextWindow > 0 && { contextWindow },
+			...inputModalities.length > 0 && { inputModalities }
+		});
+	}
+	return entries;
+}
+function readCodexCatalog(file) {
+	return readCached(file, catalogs, (source) => catalogEntries(JSON.parse(source)));
+}
+//#endregion
+//#region lib/types/subagents.js
+const RECENT_LIMIT = 8;
+function record(value) {
+	if (typeof value === "object" && value !== null && !Array.isArray(value)) return value;
+}
+function label(value) {
+	const name = typeof value === "string" ? value.trim() : "";
+	return /^[\p{L}\p{N}_.: -]{1,64}$/u.test(name) ? name : void 0;
+}
+function pathName(value) {
+	return typeof value === "string" ? label(value.split("/").at(-1)) : void 0;
+}
+function collabStatus(status) {
+	switch (status) {
+		case "pendingInit": return "starting";
+		case "running": return "running";
+		case "completed": return "completed";
+		case "errored": return "failed";
+		case "interrupted":
+		case "notFound":
+		case "shutdown": return "stopped";
+		default: return;
+	}
+}
+function finished(status) {
+	return status === "completed" || status === "stopped" || status === "failed";
+}
+function threadStatus(value) {
+	const status = record(value);
+	switch (status?.type) {
+		case "active": {
+			const flags = status.activeFlags;
+			return Array.isArray(flags) && (flags.includes("waitingOnApproval") || flags.includes("waitingOnUserInput")) ? "waiting" : "running";
+		}
+		case "systemError": return "failed";
+		case "notLoaded": return "stopped";
+		case "idle": return "completed";
+		default: return;
+	}
+}
+/** Multiple tool calls and thread events can report the same child. Key by its thread, never by a tool id. */
+var CodexSubagents = class {
+	agents = /* @__PURE__ */ new Map();
+	snapshot() {
+		const active = [];
+		const recent = [];
+		for (const agent of this.agents.values()) if (finished(agent.status)) recent.push(agent);
+		else active.push(agent);
+		return [...active, ...recent];
+	}
+	update(id, status, name = this.agents.get(id)?.name) {
+		const previous = this.agents.get(id);
+		if (previous?.status === status && previous.name === name) return;
+		if (finished(status)) this.agents.delete(id);
+		this.agents.set(id, {
+			id,
+			status,
+			...name && { name }
+		});
+		if (finished(status) && this.agents.size > RECENT_LIMIT) {
+			const recent = [...this.agents.values()].filter((agent) => finished(agent.status));
+			if (recent.length > RECENT_LIMIT) this.agents.delete(recent[0].id);
+		}
+	}
+	/** The parent tool's status describes the request. Child outcomes are in agentsStates. */
+	item(parent, value, late = false) {
+		const item = record(value);
+		if (item?.type === "subAgentActivity") {
+			const id = item.agentThreadId;
+			if (typeof id !== "string" || !id || id === parent) return;
+			if (late && (!this.agents.has(id) || item.kind !== "completed" && item.kind !== "interrupted")) return;
+			const name = pathName(item.agentPath);
+			switch (item.kind) {
+				case "started":
+				case "interacted":
+					this.update(id, "running", name);
+					break;
+				case "completed":
+					this.update(id, "completed", name);
+					break;
+				case "interrupted":
+					this.update(id, "stopped", name);
+					break;
+			}
+			return;
+		}
+		if (late || item?.type !== "collabAgentToolCall" || item.senderThreadId !== parent) return;
+		const states = record(item.agentsStates) ?? {};
+		for (const [id, state] of Object.entries(states)) {
+			const status = collabStatus(record(state)?.status);
+			if (id && id !== parent && status !== void 0) this.update(id, status);
+		}
+		if (item.status !== "completed" || !Array.isArray(item.receiverThreadIds)) return;
+		for (const id of item.receiverThreadIds) {
+			if (typeof id !== "string" || !id || id === parent) continue;
+			if (item.tool === "closeAgent" || item.tool === "interruptAgent") this.update(id, "stopped");
+			else if (!Object.hasOwn(states, id) && (item.tool === "spawnAgent" || item.tool === "resumeAgent" || item.tool === "sendInput" || item.tool === "followupTask")) this.update(id, "running");
+		}
+	}
+	/** Child notifications have their own turn ids and can arrive while the parent is idle. */
+	thread(parent, method, params) {
+		if (method === "thread/started") {
+			const thread = record(params.thread);
+			const id = thread?.id;
+			if (!thread || typeof id !== "string" || !id || id === parent) return;
+			const spawn = record(record(record(thread.source)?.subAgent)?.thread_spawn);
+			if ((thread.parentThreadId ?? spawn?.parent_thread_id) !== parent) return;
+			const previous = this.agents.get(id);
+			const name = pathName(spawn?.agent_path) ?? previous?.name ?? label(thread.agentNickname) ?? label(spawn?.agent_nickname) ?? label(thread.agentRole) ?? label(spawn?.agent_role);
+			const initial = threadStatus(thread.status);
+			this.update(id, initial === "completed" || !initial ? previous?.status ?? "starting" : initial, name);
+			return;
+		}
+		const id = params.threadId;
+		if (typeof id !== "string") return;
+		const agent = this.agents.get(id);
+		if (!agent) return;
+		if (method === "turn/started") this.update(id, "running");
+		if (method === "turn/completed") {
+			const status = record(params.turn)?.status;
+			if (status === "completed") this.update(id, "completed");
+			if (status === "failed") this.update(id, "failed");
+			if (status === "interrupted") this.update(id, "stopped");
+		}
+		if (method === "thread/closed" && !finished(agent.status)) this.update(id, "stopped");
+		if (method !== "thread/status/changed") return;
+		const status = threadStatus(params.status);
+		if (status === void 0 || finished(agent.status) && (status === "completed" || status === "stopped")) return;
+		this.update(id, status);
+	}
+};
+//#endregion
+//#region lib/types/conversation.js
+/**
+* One Session's Codex conversation: a long-lived `codex app-server --stdio` process.
+* Each model step is one `turn/start` on a thread created with `thread/start` or reopened with `thread/resume`.
+* @module
+*/
+/** Failure raised by the Codex app-server process. */
+var CodexEngineError = class extends HarnessError {
+	/**
+	* @param message - names the failed stage and the safe next step.
+	* @param code - `HARNESS_*` failure code.
+	* @param options - standard `cause` chaining.
+	*/
+	constructor(message, code, options) {
+		super(message, code, options);
+		this.name = "CodexEngineError";
+	}
+};
+const THREAD_POLICY = {
+	approvalPolicy: "on-request",
+	approvalsReviewer: "user",
+	sandbox: "workspace-write"
+};
+function mcpOverrides(servers, env) {
+	const args = [];
+	for (const server of servers ?? []) {
+		const url = new URL(server.url);
+		const token = server.headers?.authorization?.match(/^Bearer (.+)$/iu)?.[1] ?? url.searchParams.get("token");
+		if (token) {
+			const key = "DSH_MCP_TOKEN_" + args.length;
+			env[key] = token;
+			url.searchParams.delete("token");
+			args.push("-c", `mcp_servers.${server.name}.bearer_token_env_var=${JSON.stringify(key)}`);
+		}
+		args.push("-c", `mcp_servers.${server.name}.url=${JSON.stringify(url.href)}`);
+	}
+	return args;
+}
+function providerOverrides(env) {
+	const value = env.DSH_CODEX_BASE_URL?.trim();
+	if (!value || !env.OPENAI_API_KEY?.trim()) return [];
+	let url;
+	try {
+		url = new URL(value);
+	} catch {
+		throw new Error("Codex 服务地址无效");
+	}
+	const local = [
+		"localhost",
+		"127.0.0.1",
+		"[::1]"
+	].includes(url.hostname);
+	if (url.protocol !== "https:" && !(local && url.protocol === "http:") || url.username || url.password || url.search || url.hash || value.includes(env.OPENAI_API_KEY)) throw new Error("Codex 服务地址无效");
+	const provider = {
+		name: "DSH Switch",
+		base_url: url.href.replace(/\/$/u, ""),
+		wire_api: "responses",
+		env_key: "OPENAI_API_KEY"
+	};
+	return [
+		"-c",
+		"model_provider=\"dsh_switch\"",
+		...Object.entries(provider).flatMap(([field, entry]) => ["-c", `model_providers.dsh_switch.${field}=${JSON.stringify(entry)}`])
+	];
+}
+function detailOf(error) {
+	const detail = typeof error === "object" && error !== null ? Reflect.get(error, "message") : void 0;
+	const message = typeof detail === "string" ? detail : String(error);
+	return message.length <= 500 ? message : `${message.slice(0, 499)}…`;
+}
+function count(value) {
+	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+async function askUser(ask, raw) {
+	if (!Array.isArray(raw) || raw.length === 0 || raw.length > 32) return;
+	const questions = raw.map((value) => {
+		const q = objectOf(value, "question");
+		if (q.isSecret === true) throw new Error("不支持输入密钥");
+		const options = Array.isArray(q.options) ? q.options.map((value) => textOf(objectOf(value, "option").label, "label")) : [];
+		return {
+			id: textOf(q.id, "id"),
+			question: textOf(q.question, "question"),
+			...options.length ? { options } : {}
+		};
+	});
+	if (new Set(questions.map((q) => q.id)).size !== questions.length) return;
+	const reply = await ask(questions);
+	return { answers: Object.fromEntries(questions.flatMap(({ id }) => Object.hasOwn(reply, id) && reply[id]?.length ? [[id, { answers: reply[id] }]] : [])) };
+}
+async function askForm(ask, raw) {
+	if (raw.mode !== void 0 && raw.mode !== "form") return;
+	const schema = objectOf(raw.requestedSchema, "elicitation schema");
+	if (schema.type !== void 0 && schema.type !== "object") return;
+	const properties = objectOf(schema.properties, "elicitation properties");
+	const required = new Set(Array.isArray(schema.required) ? schema.required.filter((id) => typeof id === "string") : []);
+	const fields = Object.entries(properties);
+	if (!fields.length || fields.length > 32 || [...required].some((id) => !Object.hasOwn(properties, id))) return;
+	const result = await ask(fields.map(([id, value]) => {
+		const field = objectOf(value, "elicitation field");
+		const kind = field.type;
+		if (kind !== "string" && kind !== "integer" && kind !== "number" && kind !== "boolean" || field.format || field.oneOf || field.pattern) throw new Error("不支持此表单字段");
+		const options = kind === "boolean" ? ["是", "否"] : Array.isArray(field.enum) ? field.enum.map((v) => textOf(v, "enum value")) : [];
+		return {
+			id,
+			question: [
+				raw.message,
+				field.title ?? id,
+				field.description
+			].filter((v) => typeof v === "string" && v.length).join(" · "),
+			...options.length ? { options } : {}
+		};
+	}));
+	const content = /* @__PURE__ */ new Map();
+	for (const [id, entry] of fields) {
+		const values = Object.hasOwn(result, id) ? result[id] : void 0;
+		if (!values?.length && !required.has(id)) continue;
+		if (!values || values.length !== 1 || typeof values[0] !== "string") return;
+		const value = values[0];
+		const field = objectOf(entry, "elicitation field");
+		if (field.type === "boolean") {
+			if (![
+				"是",
+				"否",
+				"true",
+				"false"
+			].includes(value)) return;
+			content.set(id, value === "是" || value === "true");
+		} else if (field.type === "integer" || field.type === "number") {
+			const number = Number(value);
+			if (!value.trim() || !Number.isFinite(number) || field.type === "integer" && !Number.isSafeInteger(number) || typeof field.minimum === "number" && number < field.minimum || typeof field.maximum === "number" && number > field.maximum) return;
+			content.set(id, number);
+		} else {
+			const length = [...value].length;
+			if (Array.isArray(field.enum) && !field.enum.includes(value) || count(field.minLength) && length < field.minLength || count(field.maxLength) && length > field.maxLength) return;
+			content.set(id, value);
+		}
+	}
+	if (!content.size) return;
+	return {
+		action: "accept",
+		content: Object.fromEntries(content),
+		_meta: null
+	};
+}
+/** The latest model call gives the prompt size. Thread totals include prior prompts. */
+function lastUsage(value) {
+	if (typeof value !== "object" || value === null || !("last" in value)) return void 0;
+	const last = value.last;
+	if (typeof last !== "object" || last === null) return void 0;
+	const { inputTokens, outputTokens, cachedInputTokens = 0, cacheWriteInputTokens = 0, reasoningOutputTokens } = last;
+	if (!count(inputTokens) || !count(outputTokens) || !count(cachedInputTokens) || !count(cacheWriteInputTokens) || cachedInputTokens + cacheWriteInputTokens > inputTokens || !count(inputTokens + outputTokens)) return void 0;
+	return {
+		inputTokens: inputTokens - cachedInputTokens - cacheWriteInputTokens,
+		outputTokens,
+		cacheReadTokens: cachedInputTokens,
+		cacheWriteTokens: cacheWriteInputTokens,
+		totalTokens: inputTokens + outputTokens,
+		...count(reasoningOutputTokens) && reasoningOutputTokens <= outputTokens ? { reasoningTokens: reasoningOutputTokens } : {}
+	};
+}
+/** File extension of one image media type. */
+function imageExtension(mediaType) {
+	switch (mediaType) {
+		case "image/png": return ".png";
+		case "image/jpeg": return ".jpg";
+		case "image/webp": return ".webp";
+		case "image/gif": return ".gif";
+		default: return ".img";
+	}
+}
+function objectOf(value, label) {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) throw new CodexEngineError(`Codex app-server returned invalid ${label}`, "HARNESS_ENGINE_START_FAILED");
+	return value;
+}
+function textOf(value, label) {
+	if (typeof value !== "string" || value.length === 0) throw new CodexEngineError(`Codex app-server returned invalid ${label}`, "HARNESS_ENGINE_START_FAILED");
+	return value;
+}
+function authFailure(spec, error) {
+	const detail = detailOf(error);
+	if (!/unauthorized|sign in|login|auth/i.test(detail)) return void 0;
+	return new CodexEngineError(`${spec.displayName} requires sign-in; sign in with its CLI, then send the message again.`, "HARNESS_ENGINE_AUTH_REQUIRED", { cause: error });
+}
+/**
+* Open a Codex app-server conversation. A failure releases the process before rejecting.
+* @param spec - engine process settings.
+* @param request - Session, model, directory, environment, recorded thread, and cancellation.
+* @returns the live conversation.
+*/
+async function openCodexConversation(spec, request) {
+	request.signal.throwIfAborted();
+	let child;
+	try {
+		const env = { ...request.env };
+		child = spec.spawn({
+			argv: [
+				spec.command,
+				...spec.args,
+				...providerOverrides(env),
+				...mcpOverrides(request.mcpServers, env)
+			],
+			cwd: request.cwd,
+			stdio: {
+				stdin: "pipe",
+				stdout: "pipe",
+				stderr: "inherit"
+			},
+			graceMs: spec.disposeGraceMs,
+			env
+		});
+	} catch (error) {
+		throw new CodexEngineError(`${spec.displayName} could not start: ${detailOf(error)}`, "HARNESS_ENGINE_START_FAILED", { cause: error });
+	}
+	if (child.stdin === void 0 || child.stdout === void 0) throw new CodexEngineError(`${spec.displayName} started without protocol streams`, "HARNESS_ENGINE_START_FAILED");
+	const session = new CodexSession(spec, child, child.stdin, child.stdout);
+	try {
+		return {
+			externalSessionId: await session.opened(request),
+			get childCount() {
+				return session.commands.size;
+			},
+			get subagents() {
+				return session.subagents.snapshot();
+			},
+			get contextUsed() {
+				return session.contextUsed;
+			},
+			get contextWindow() {
+				return session.contextWindow;
+			},
+			get plan() {
+				return session.plan;
+			},
+			steer: (text) => session.steer(text),
+			compact: () => session.compact(),
+			closed: session.closed,
+			close: () => session.close(),
+			turn: (turn) => session.turn(turn)
+		};
+	} catch (error) {
+		try {
+			await session.close();
+		} catch (closeError) {
+			spec.warn(`${spec.displayName} startup cleanup failed`, closeError);
+		}
+		throw error;
+	}
+}
+/** JSON-RPC session for one Codex app-server process. */
+var CodexSession = class {
+	spec;
+	child;
+	closed;
+	plan;
+	contextUsed;
+	contextWindow;
+	/** Only keep command ids. Completion may arrive while another turn is active. */
+	commands = /* @__PURE__ */ new Map();
+	subagents = new CodexSubagents();
+	transport;
+	threadId;
+	active;
+	outcome;
+	disposal;
+	constructor(spec, child, stdin, stdout) {
+		this.spec = spec;
+		this.child = child;
+		this.transport = new JsonRpcLineTransport(stdout, stdin);
+		this.transport.onRequest((method, params) => this.onRequest(method, params));
+		this.transport.onNotification((method, params) => {
+			try {
+				this.onNotification(method, params);
+			} catch (error) {
+				this.active?.done.resolve({
+					kind: "failed",
+					code: "HARNESS_ENGINE_TURN_FAILED",
+					message: `${this.spec.displayName} failed the turn: ${detailOf(error)}`
+				});
+			}
+		});
+		this.transport.start();
+		const exited = child.done.then((value) => {
+			this.outcome = value;
+		}, (error) => {
+			this.spec.warn(`${spec.displayName} process failed`, error);
+		});
+		this.closed = exited.then(() => {
+			this.transport.close();
+			const turn = this.active;
+			if (turn !== void 0) turn.done.resolve(this.closedOutcome(turn.request));
+		});
+		stdin.on("error", (error) => {
+			this.spec.warn(`${spec.displayName} stdin failed`, error);
+		});
+	}
+	/**
+	* Handshake, then start or resume the thread.
+	* @param request - opening request.
+	* @returns the Codex thread id.
+	*/
+	async opened(request) {
+		const bound = AbortSignal.any([request.signal, AbortSignal.timeout(this.spec.startTimeoutMs)]);
+		try {
+			await this.transport.request("initialize", {
+				clientInfo: {
+					name: "deepseek-harness",
+					title: "DeepSeek Harness",
+					version: "0.2.3"
+				},
+				capabilities: { experimentalApi: false }
+			}, bound);
+			this.transport.notify("initialized", {});
+			const params = {
+				cwd: request.cwd,
+				model: request.model,
+				...request.instructions === void 0 ? {} : { developerInstructions: request.instructions },
+				...THREAD_POLICY
+			};
+			const thread = objectOf(objectOf(request.resume === void 0 ? await this.transport.request("thread/start", {
+				...params,
+				ephemeral: false
+			}, bound) : await this.transport.request("thread/resume", {
+				threadId: request.resume.externalSessionId,
+				excludeTurns: true,
+				...params
+			}, bound), "thread response").thread, "thread");
+			this.threadId = textOf(thread.id, "thread id");
+			return this.threadId;
+		} catch (error) {
+			request.signal.throwIfAborted();
+			const auth = authFailure(this.spec, error);
+			if (auth !== void 0) throw auth;
+			if (request.resume !== void 0) throw new CodexEngineError(`${this.spec.displayName} could not resume this session's conversation: ${detailOf(error)}. Start a new session.`, "HARNESS_ENGINE_SESSION_LOST", { cause: error });
+			throw new CodexEngineError(`${this.spec.displayName} did not become ready: ${detailOf(error)}`, "HARNESS_ENGINE_START_FAILED", { cause: error });
+		}
+	}
+	async steer(text) {
+		const turn = this.active;
+		if (!turn?.turnId || turn.request.signal.aborted || !text.trim()) throw new Error("没有可追加指令的回合");
+		await this.transport.request("turn/steer", {
+			threadId: this.threadId,
+			expectedTurnId: turn.turnId,
+			input: [{
+				type: "text",
+				text,
+				text_elements: []
+			}]
+		}, AbortSignal.any([turn.request.signal, AbortSignal.timeout(this.spec.startTimeoutMs)]));
+	}
+	async compact() {
+		if (this.active || !this.threadId || this.disposal) throw new Error("当前无法压缩会话");
+		await this.transport.request("thread/compact/start", { threadId: this.threadId }, AbortSignal.timeout(this.spec.startTimeoutMs));
+	}
+	/**
+	* Run one turn on the open thread.
+	* @param request - input, cancellation, and reporting callbacks.
+	* @returns the turn's terminal outcome.
+	*/
+	async turn(request) {
+		const threadId = this.threadId;
+		if (this.disposal !== void 0 || threadId === void 0) return {
+			kind: "failed",
+			code: "HARNESS_ENGINE_TURN_FAILED",
+			message: `${this.spec.displayName} is not running.`
+		};
+		if (request.signal.aborted) return { kind: "cancelled" };
+		const done = Promise.withResolvers();
+		const active = {
+			request,
+			done,
+			started: Promise.withResolvers(),
+			turnId: void 0,
+			streamedItems: /* @__PURE__ */ new Set(),
+			streamedReasoning: /* @__PURE__ */ new Set(),
+			early: []
+		};
+		let timer;
+		const timedOut = Promise.withResolvers();
+		const interrupt = () => {
+			if (active.turnId === void 0) return;
+			this.transport.request("turn/interrupt", {
+				threadId,
+				turnId: active.turnId
+			}).catch((error) => {
+				this.spec.warn(`${this.spec.displayName} interrupt failed`, error);
+			});
+		};
+		const onAbort = () => {
+			timer = setTimeout(() => timedOut.resolve(), this.spec.cancelGraceMs);
+			interrupt();
+		};
+		const input = [];
+		const staged = [];
+		try {
+			for (const part of request.content ?? [...request.text, ...request.images]) {
+				request.signal.throwIfAborted();
+				if (typeof part === "string") {
+					input.push({
+						type: "text",
+						text: part,
+						text_elements: []
+					});
+					continue;
+				}
+				const image = part;
+				const path = image.path ?? await this.stage(image);
+				if (path === void 0) {
+					this.spec.warn(`${this.spec.displayName} could not stage ${image.name ?? "an image"} for the turn`, /* @__PURE__ */ new Error("no readable path"));
+					input.push({
+						type: "text",
+						text: `[image omitted because this engine could not read it: ${image.name ?? `${image.width}x${image.height} ${image.mediaType}`}]`
+					});
+					continue;
+				}
+				if (image.path === void 0) staged.push(path);
+				input.push({
+					type: "localImage",
+					path
+				});
+			}
+			request.signal.throwIfAborted();
+			this.active = active;
+			request.signal.addEventListener("abort", onAbort, { once: true });
+			const start = this.transport.request("turn/start", {
+				threadId,
+				input,
+				...request.reasoningEffort === void 0 ? {} : { effort: request.reasoningEffort }
+			});
+			const response = await Promise.race([start, timedOut.promise]);
+			if (response === void 0 && request.signal.aborted) {
+				await this.close();
+				return { kind: "cancelled" };
+			}
+			active.turnId = textOf(objectOf(objectOf(response, "turn/start response").turn, "turn").id, "turn id");
+			active.started.resolve();
+			request.delivered();
+			if (request.signal.aborted) interrupt();
+			for (const { method, params } of active.early) this.onNotification(method, params);
+			active.early.length = 0;
+			const outcome = await Promise.race([done.promise, timedOut.promise]);
+			if (outcome !== void 0) return outcome;
+			await this.close();
+			return { kind: "cancelled" };
+		} catch (error) {
+			if (request.signal.aborted) return { kind: "cancelled" };
+			const auth = authFailure(this.spec, error);
+			if (auth !== void 0) return {
+				kind: "failed",
+				code: auth.code,
+				message: auth.message
+			};
+			return {
+				kind: "failed",
+				code: "HARNESS_ENGINE_TURN_FAILED",
+				message: `${this.spec.displayName} failed the turn: ${detailOf(error)}`
+			};
+		} finally {
+			active.started.resolve();
+			if (request.signal.aborted) this.clearTurnCommands(active);
+			this.active = void 0;
+			if (timer !== void 0) clearTimeout(timer);
+			request.signal.removeEventListener("abort", onAbort);
+			for (const path of staged) await rm(path, { force: true }).catch((error) => {
+				this.spec.warn(`${this.spec.displayName} could not remove a staged image`, error);
+			});
+		}
+	}
+	/**
+	* Write one image the attachment store addresses by bytes to a readable path for the turn.
+	* @param image - image whose bytes are written.
+	* @returns the path, or undefined when the write failed.
+	*/
+	async stage(image) {
+		const path = join(tmpdir(), `dsh-harness-codex-${randomUUID()}${imageExtension(image.mediaType)}`);
+		try {
+			await writeFile(path, image.data, {
+				mode: 384,
+				flag: "wx"
+			});
+			return path;
+		} catch (error) {
+			this.spec.warn(`${this.spec.displayName} could not write a staged image`, error);
+			return;
+		}
+	}
+	/**
+	* Stop the process. Idempotent.
+	* @returns after the process range is released.
+	*/
+	close() {
+		return this.disposal ??= (async () => {
+			this.transport.close();
+			this.child.stdin?.end();
+			let quiescent = false;
+			try {
+				quiescent = await this.child.waitForExit(AbortSignal.timeout(this.spec.disposeEofGraceMs));
+			} catch (error) {
+				this.spec.warn(`${this.spec.displayName} exit observation failed`, error);
+			}
+			if (!quiescent) {
+				this.child.terminate();
+				await this.child.waitForExit();
+			}
+		})();
+	}
+	closedOutcome(request) {
+		if (request.signal.aborted) return { kind: "cancelled" };
+		const outcome = this.outcome;
+		const how = outcome === void 0 ? "ended its protocol stream" : outcome.signal === null ? `exited with code ${String(outcome.exitCode)}` : `was terminated by ${outcome.signal}`;
+		return {
+			kind: "failed",
+			code: "HARNESS_ENGINE_TURN_FAILED",
+			message: `${this.spec.displayName} ${how} during the turn.`
+		};
+	}
+	async onRequest(method, params) {
+		if (method === "item/commandExecution/requestApproval" || method === "item/fileChange/requestApproval") {
+			const turn = this.active;
+			const command = typeof params.command === "string" ? params.command : method;
+			if (turn === void 0 || turn.request.signal.aborted || params.threadId !== this.threadId || turn.turnId !== void 0 && params.turnId !== turn.turnId) return { decision: "decline" };
+			return { decision: await turn.request.decide({
+				toolName: method,
+				title: command
+			}) === "allow" && turn === this.active && !turn.request.signal.aborted ? "accept" : "decline" };
+		}
+		if (method === "item/permissions/requestApproval") return {
+			permissions: {},
+			scope: "turn"
+		};
+		const meta = typeof params._meta === "object" && params._meta !== null && !Array.isArray(params._meta) ? params._meta : void 0;
+		if (method === "mcpServer/elicitation/request" && params.mode === "form" && meta?.codex_approval_kind === "mcp_tool_call") {
+			const turn = this.active;
+			const decline = {
+				action: "decline",
+				content: null,
+				_meta: null
+			};
+			if (turn === void 0 || params.threadId !== this.threadId || turn.request.signal.aborted) return decline;
+			if (turn.turnId === void 0) await turn.started.promise;
+			if (this.active !== turn || !turn.turnId || turn.request.signal.aborted || params.turnId != null && params.turnId !== turn.turnId) return decline;
+			const server = typeof params.serverName === "string" && params.serverName ? params.serverName : "mcp";
+			const tool = typeof meta.tool_name === "string" && meta.tool_name || typeof meta.tool_title === "string" && meta.tool_title || "";
+			const title = typeof params.message === "string" && params.message ? params.message : `MCP tool ${server}${tool ? "/" + tool : ""}`;
+			return await turn.request.decide({
+				toolName: `mcp:${server}${tool ? "/" + tool : ""}`,
+				title
+			}) === "allow" && turn === this.active && !turn.request.signal.aborted ? {
+				action: "accept",
+				content: {},
+				_meta: null
+			} : decline;
+		}
+		if (method === "item/tool/requestUserInput" || method === "mcpServer/elicitation/request") {
+			const turn = this.active;
+			const form = method === "mcpServer/elicitation/request";
+			const decline = form ? {
+				action: "decline",
+				content: null,
+				_meta: null
+			} : { answers: {} };
+			if (!turn?.request.ask || params.threadId !== this.threadId || turn.request.signal.aborted) return decline;
+			if (turn.turnId === void 0) await turn.started.promise;
+			if (this.active !== turn || !turn.turnId || turn.request.signal.aborted || params.turnId !== turn.turnId && !(form && params.turnId == null)) return decline;
+			try {
+				const result = form ? await askForm(turn.request.ask, params) : await askUser(turn.request.ask, params.questions);
+				return turn === this.active && !turn.request.signal.aborted ? result ?? decline : decline;
+			} catch {
+				return decline;
+			}
+		}
+		throw new JsonRpcResponseError(-32601, `${this.spec.displayName} does not handle ${method}`);
+	}
+	clearTurnCommands(turn) {
+		for (const [id, owner] of this.commands) if (owner === turn.turnId) this.commands.delete(id);
+	}
+	onNotification(method, params) {
+		const turn = this.active;
+		if (this.threadId === void 0) return;
+		if (params.threadId !== this.threadId) {
+			if (method === "thread/started" || method === "thread/status/changed" || method === "thread/closed" || method === "turn/started" || method === "turn/completed") if (turn && turn.turnId === void 0) turn.early.push({
+				method,
+				params
+			});
+			else this.subagents.thread(this.threadId, method, params);
+			return;
+		}
+		if (method === "item/completed" && typeof params.item === "object" && params.item !== null && Reflect.get(params.item, "type") === "commandExecution") {
+			const id = Reflect.get(params.item, "id");
+			if (typeof id === "string" && (params.turnId === void 0 || this.commands.get(id) === params.turnId)) this.commands.delete(id);
+		}
+		if (turn === void 0) {
+			if (method === "item/completed") this.subagents.item(this.threadId, params.item, true);
+			if (method === "thread/tokenUsage/updated") this.readUsage(params.tokenUsage);
+			return;
+		}
+		if (turn.turnId === void 0) {
+			if (method === "item/agentMessage/delta" || method === "item/reasoning/summaryTextDelta" || method === "item/started" || method === "item/completed" || method === "turn/completed" || method === "thread/tokenUsage/updated" || method === "turn/plan/updated") turn.early.push({
+				method,
+				params
+			});
+			return;
+		}
+		if (params.turnId !== void 0 && params.turnId !== turn.turnId) return;
+		if (method === "turn/plan/updated" && Array.isArray(params.plan)) {
+			this.plan = params.plan.flatMap((step) => {
+				if (!step || typeof step !== "object" || !("step" in step) || typeof step.step !== "string") return [];
+				const status = "status" in step ? step.status : "";
+				return [(status === "completed" ? "已完成" : status === "inProgress" ? "进行中" : "待处理") + " · " + step.step];
+			});
+			return;
+		}
+		if (method === "item/started" || method === "item/completed") this.subagents.item(this.threadId, params.item);
+		if (method === "thread/tokenUsage/updated") {
+			if (params.turnId !== turn.turnId) return;
+			const usage = this.readUsage(params.tokenUsage);
+			if (usage !== void 0) {
+				const { inputTokens, outputTokens } = params.tokenUsage.total ?? {};
+				const lastInput = usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0);
+				let turnTotals;
+				if (count(inputTokens) && count(outputTokens) && inputTokens >= lastInput && outputTokens >= usage.outputTokens) {
+					turn.usageBase ??= {
+						input: inputTokens - lastInput,
+						output: outputTokens - usage.outputTokens
+					};
+					const input = inputTokens - turn.usageBase.input;
+					const output = outputTokens - turn.usageBase.output;
+					if (input >= lastInput && output >= usage.outputTokens) turnTotals = {
+						input,
+						output
+					};
+				}
+				turn.request.emit({
+					kind: "usage",
+					usage,
+					...turnTotals && { turnTotals }
+				});
+			}
+			return;
+		}
+		if (method === "item/started") {
+			const item = params.item;
+			if (typeof item === "object" && item !== null) this.onTool(turn, item, false);
+			if (typeof item === "object" && item !== null && Reflect.get(item, "type") === "commandExecution") {
+				const id = Reflect.get(item, "id");
+				if (typeof id === "string" && id !== "") this.commands.set(id, turn.turnId);
+			}
+			return;
+		}
+		if (method === "item/agentMessage/delta") {
+			const text = typeof params.delta === "string" ? params.delta : void 0;
+			if (text !== void 0 && text.length > 0) {
+				turn.streamedItems.add(typeof params.itemId === "string" ? params.itemId : "");
+				turn.request.emit({
+					kind: "text",
+					text
+				});
+			}
+			return;
+		}
+		if (method === "item/reasoning/summaryTextDelta") {
+			if (typeof params.delta === "string" && params.delta.length > 0) {
+				turn.streamedReasoning.add(typeof params.itemId === "string" ? params.itemId : "");
+				turn.request.emit({
+					kind: "reasoning",
+					text: params.delta
+				});
+			}
+			return;
+		}
+		if (method === "item/completed") {
+			const item = objectOf(params.item, "item");
+			this.onItem(turn, item);
+			return;
+		}
+		if (method !== "turn/completed") return;
+		const completed = objectOf(params.turn, "turn");
+		if (completed.id !== void 0 && completed.id !== turn.turnId) return;
+		const status = completed.status;
+		if (status !== "completed") this.clearTurnCommands(turn);
+		if (turn.request.signal.aborted || status === "interrupted") {
+			turn.done.resolve({ kind: "cancelled" });
+			return;
+		}
+		if (status === "completed") {
+			turn.done.resolve({ kind: "completed" });
+			return;
+		}
+		const detail = detailOf(completed.error ?? status);
+		if (/context window/i.test(detail)) {
+			turn.done.resolve({ kind: "max-tokens" });
+			return;
+		}
+		turn.done.resolve({
+			kind: "failed",
+			code: "HARNESS_ENGINE_TURN_FAILED",
+			message: `${this.spec.displayName} failed the turn: ${detail}`
+		});
+	}
+	readUsage(sample) {
+		const usage = lastUsage(sample);
+		if (!usage) return;
+		if (typeof sample === "object" && sample !== null && "modelContextWindow" in sample && count(sample.modelContextWindow) && sample.modelContextWindow > 0) this.contextWindow = sample.modelContextWindow;
+		this.contextUsed = usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0);
+		return usage;
+	}
+	onItem(turn, item) {
+		if (item.type === "reasoning") {
+			const id = typeof item.id === "string" ? item.id : "";
+			if (turn.streamedReasoning.delete(id) || turn.streamedReasoning.delete("")) return;
+			const summary = Array.isArray(item.summary) ? item.summary.filter((part) => typeof part === "string" && part.length > 0) : [];
+			const content = summary.length > 0 ? summary : Array.isArray(item.content) ? item.content.filter((part) => typeof part === "string" && part.length > 0) : [];
+			if (content.length > 0) turn.request.emit({
+				kind: "reasoning",
+				text: content.join("\n\n")
+			});
+			return;
+		}
+		if (item.type === "agentMessage") {
+			const id = typeof item.id === "string" ? item.id : "";
+			if (turn.streamedItems.delete(id) || turn.streamedItems.delete("") || item.phase === "commentary") return;
+			if (typeof item.text === "string" && item.text.length > 0) turn.request.emit({
+				kind: "text",
+				text: item.text
+			});
+			return;
+		}
+		this.onTool(turn, item, true);
+	}
+	onTool(turn, item, finished) {
+		if (item.type !== "commandExecution" && item.type !== "fileChange" && item.type !== "mcpToolCall") return;
+		const callId = typeof item.id === "string" ? item.id : randomUUID();
+		const title = item.type === "mcpToolCall" ? [item.server, item.tool].filter((s) => typeof s === "string").join(".") || "MCP" : item.type === "fileChange" ? "修改文件" : "执行命令";
+		const toolKind = item.type === "fileChange" ? "edit" : item.type === "mcpToolCall" ? "mcp" : "execute";
+		const status = !finished ? "in_progress" : item.status === "failed" || item.status === "declined" ? "failed" : "completed";
+		turn.request.emit({
+			kind: "tool",
+			callId,
+			title,
+			toolKind,
+			status
+		});
+	}
+};
+//#endregion
+//#region lib/types/index.js
+/**
+* Codex engine for the harness. Each Session bound to this engine keeps one `codex app-server --stdio`
+* process. Model steps are `turn/start` requests on a thread, resumed with `thread/resume` after the
+* process is released.
+* @module dsh-harness-engine-codex
+*/
+const name = "harness-engine-codex";
+const inject = ["harness", "subprocess"];
+const APP_SERVER_ARGS = ["app-server", "--stdio"];
+const permissionMode = z.union([
+	"allow",
+	"ask",
+	"reject"
+]);
+const Model = z.object({
+	id: z.string().min(1).required().description("Model id passed to the Codex thread."),
+	name: z.string().min(1).description("Name shown in model selectors; omission shows the id."),
+	default: z.boolean().default(false).description("Whether a blank session that switches to this engine records this model."),
+	contextWindow: z.natural().min(1).description("Combined request and response context in tokens."),
+	efforts: z.array(z.string().min(1)).default([]).description("Selectable reasoning efforts passed as turn effort."),
+	defaultEffort: z.string().min(1).description("Effort used when a session selects none."),
+	inputModalities: z.array(z.union(["text", "image"])).default(["text"]).description("Input modalities the model accepts.")
+});
+const Route = z.object({
+	displayName: z.string().min(1).required().description("Provider group name in model selectors."),
+	env: z.dict(z.string()).default({}).description("Literal environment entries for the Codex process."),
+	credentialEnv: z.dict(z.string()).default({}).description("Environment entries resolved from credential references, keyed by variable name."),
+	models: z.array(Model).required().description("Models of the route.")
+});
+const Config = z.object({
+	engine: z.string().min(1).required().description("Engine identity recorded in session bindings."),
+	displayName: z.string().min(1).required().description("Display name in lock and failure messages."),
+	preset: z.string().min(1).required().description("Agent preset whose sessions this engine serves."),
+	command: z.string().min(1).required().description("Codex executable."),
+	configFile: z.string().min(1).description("Codex config.toml. Its model, profiles and catalog supplement the route models."),
+	args: z.array(z.string()).default(APP_SERVER_ARGS).description("Arguments of the executable. Omission starts app-server --stdio."),
+	routes: z.dict(Route).required().description("Provider routes of the engine, keyed by route name."),
+	auxiliaryRoute: z.union([z.object({
+		provider: z.string().min(1).required(),
+		model: z.string().min(1).required()
+	}), z.const(void 0)]).description("Route answering auxiliary requests such as session titles."),
+	permission: z.object({
+		presets: z.dict(permissionMode).default({
+			"workspace-write": "ask",
+			"danger-full-access": "allow"
+		}),
+		fallback: permissionMode.default("reject")
+	}).default({}).description("Answers to permission requests by the session's permission preset."),
+	idleTimeoutMs: z.number().min(1).max(MAX_TIMER_DELAY_MS).default(30 * 6e4).description("Idle time after which a session's Codex process is released."),
+	approvalTimeoutMs: z.number().min(1).max(MAX_TIMER_DELAY_MS).description("Time after which an unanswered permission request is denied."),
+	startTimeoutMs: z.number().min(1).max(MAX_TIMER_DELAY_MS).default(6e4).description("Bound for startup."),
+	cancelGraceMs: z.number().min(1).max(MAX_TIMER_DELAY_MS).default(1e4).description("Wait for a cancelled turn before the process is released."),
+	disposeEofGraceMs: z.number().min(1).max(MAX_TIMER_DELAY_MS).default(6e3).description("Grace after stdin EOF before termination."),
+	disposeGraceMs: z.number().min(1).max(MAX_TIMER_DELAY_MS).default(3e3).description("Grace between termination tiers.")
+});
+function listedModels(models) {
+	return models.map((model) => ({
+		id: model.id,
+		name: model.name ?? model.id,
+		...model.contextWindow === void 0 ? {} : { contextWindow: model.contextWindow },
+		...model.efforts === void 0 || model.efforts.length === 0 ? {} : { efforts: model.efforts },
+		...model.defaultEffort === void 0 ? {} : { defaultEffort: model.defaultEffort },
+		inputModalities: model.inputModalities ?? ["text"]
+	}));
+}
+function policyModel(models) {
+	return models.find((model) => model.default === true) ?? models[0];
+}
+function included(efforts, preferred) {
+	return preferred !== void 0 && efforts.includes(preferred) ? preferred : void 0;
+}
+function catalogPath(file, configured) {
+	return configured ?? join(dirname(file), "models_cache.json");
+}
+function fromConfig(found, catalog, fallback) {
+	const policy = policyModel(fallback);
+	const configured = new Map(fallback.map((model) => [model.id, model]));
+	const ids = /* @__PURE__ */ new Set();
+	if (found.primary) ids.add(found.primary.id);
+	for (const id of configured.keys()) ids.add(id);
+	for (const id of found.models.keys()) ids.add(id);
+	for (const [id, row] of catalog ?? []) if (!row.hidden) ids.add(id);
+	return Array.from(ids, (id) => {
+		const known = configured.get(id);
+		const settings = found.models.get(id);
+		const row = catalog?.get(id);
+		const efforts = [...row?.efforts.length ? row.efforts : known?.efforts ?? policy?.efforts ?? []];
+		const defaultEffort = included(efforts, settings?.effort) ?? included(efforts, row?.defaultEffort) ?? included(efforts, (known ?? policy)?.defaultEffort);
+		const contextWindow = Math.max(settings?.contextWindow ?? 0, known?.contextWindow ?? 0, row?.contextWindow ?? 0);
+		return {
+			id,
+			name: known?.name ?? row?.name ?? id,
+			default: found.primary ? found.primary.id === id : known?.default === true,
+			...contextWindow > 0 && { contextWindow },
+			...efforts.length > 0 && { efforts },
+			...defaultEffort && { defaultEffort },
+			inputModalities: known?.inputModalities ?? row?.inputModalities ?? policy?.inputModalities ?? ["text"]
+		};
+	});
+}
+function harnessRoutes(routes, read) {
+	return Object.fromEntries(Object.entries(routes).map(([provider, route]) => [provider, {
+		displayName: route.displayName,
+		env: route.env ?? {},
+		credentialEnv: route.credentialEnv ?? {},
+		get models() {
+			return listedModels(read(route));
+		}
+	}]));
+}
+function selectionOf(engine, routes, read) {
+	for (const [provider, route] of Object.entries(routes)) {
+		const marked = read(route).find((model) => model.default === true);
+		if (marked !== void 0) return {
+			provider,
+			model: marked.id
+		};
+	}
+	for (const [provider, route] of Object.entries(routes)) {
+		const first = read(route)[0];
+		if (first !== void 0) return {
+			provider,
+			model: first.id
+		};
+	}
+	throw new Error(`harness-engine-codex "${engine}": routes must list at least one model`);
+}
+/**
+* Register the configured Codex engine on `ctx.harness` for this plugin's lifetime.
+* Catalog rows are read from `configFile` when it is set. The Codex process starts only when a Session opens a turn.
+* @param ctx - plugin context providing the harness and subprocess services.
+* @param config - validated engine settings.
+*/
+function apply(ctx, config) {
+	const resolved = config;
+	const permission = resolved.permission;
+	const configFile = resolved.configFile === void 0 ? void 0 : isAbsolute(resolved.configFile) ? resolved.configFile : resolve(resolved.configFile);
+	let reportedFallback = false;
+	const read = (route) => {
+		if (configFile === void 0) return route.models;
+		const derived = readCodexModels(configFile);
+		if (derived === void 0) {
+			if (!reportedFallback) {
+				reportedFallback = true;
+				ctx.logger.warn(`harness-engine-codex "${resolved.engine}": cannot read ${configFile}; using configured models`);
+			}
+			return route.models;
+		}
+		reportedFallback = false;
+		return fromConfig(derived, readCodexCatalog(catalogPath(configFile, derived.catalogFile)), route.models);
+	};
+	const routes = harnessRoutes(resolved.routes, read);
+	const spec = {
+		displayName: resolved.displayName,
+		command: resolved.command,
+		args: resolved.args,
+		startTimeoutMs: resolved.startTimeoutMs,
+		cancelGraceMs: resolved.cancelGraceMs,
+		disposeEofGraceMs: resolved.disposeEofGraceMs,
+		disposeGraceMs: resolved.disposeGraceMs,
+		spawn: (request) => ctx.subprocess.spawn(configFile && request.env?.CODEX_HOME === void 0 ? {
+			...request,
+			env: {
+				...request.env,
+				CODEX_HOME: dirname(configFile)
+			}
+		} : request),
+		warn: (message, error) => {
+			ctx.logger.warn(`harness-engine-codex "${resolved.engine}": ${message}: %o`, error);
+		}
+	};
+	ctx.harness.registerEngine({
+		id: resolved.engine,
+		launch: {
+			command: resolved.command,
+			args: resolved.args,
+			configFile
+		},
+		displayName: resolved.displayName,
+		preset: resolved.preset,
+		routes,
+		get defaultModel() {
+			return selectionOf(resolved.engine, resolved.routes, read);
+		},
+		...resolved.auxiliaryRoute === void 0 ? {} : { auxiliaryRoute: resolved.auxiliaryRoute },
+		permission: {
+			presets: permission.presets,
+			fallback: permission.fallback
+		},
+		idleTimeoutMs: resolved.idleTimeoutMs,
+		...resolved.approvalTimeoutMs === void 0 ? {} : { approvalTimeoutMs: resolved.approvalTimeoutMs },
+		open: (request) => openCodexConversation(spec, request)
+	});
+	if (configFile !== void 0) watchConfig(ctx, resolved.engine, configFile, routes);
+}
+/** Reload the composer catalog when CC Switch rewrites the shared Codex config. */
+function watchConfig(ctx, engine, file, routes) {
+	let previous = catalogKey(routes);
+	let timer;
+	const watchers = /* @__PURE__ */ new Map();
+	let catalog = catalogPath(file, readCodexModels(file)?.catalogFile);
+	function changed(dir, filename) {
+		const path = filename === null ? void 0 : join(dir, filename.toString());
+		if (path !== void 0 && path !== file && path !== catalog) return;
+		if (timer !== void 0) clearTimeout(timer);
+		timer = setTimeout(() => {
+			timer = void 0;
+			invalidateCodexConfig(file);
+			catalog = catalogPath(file, readCodexModels(file)?.catalogFile);
+			invalidateCodexConfig(catalog);
+			updateWatchers();
+			const next = catalogKey(routes);
+			if (next === previous) return;
+			previous = next;
+			for (const provider of Object.keys(routes)) ctx.emit("llm/models-updated", provider);
+		}, 200);
+	}
+	function updateWatchers() {
+		const dirs = new Set([dirname(file), dirname(catalog)]);
+		for (const [dir, watcher] of watchers) {
+			if (dirs.has(dir)) continue;
+			watcher.close();
+			watchers.delete(dir);
+		}
+		for (const dir of dirs) {
+			if (watchers.has(dir)) continue;
+			try {
+				const watcher = watch(dir, { persistent: false }, (_event, filename) => changed(dir, filename));
+				watchers.set(dir, watcher);
+				watcher.on("error", (error) => {
+					ctx.logger.warn(`harness-engine-codex "${engine}": stopped watching ${dir}: %o`, error);
+					if (watchers.get(dir) === watcher) watchers.delete(dir);
+					watcher.close();
+				});
+			} catch (error) {
+				ctx.logger.warn(`harness-engine-codex "${engine}": not watching ${dir}: %o`, error);
+			}
+		}
+	}
+	updateWatchers();
+	ctx.effect(() => () => {
+		if (timer !== void 0) clearTimeout(timer);
+		for (const watcher of watchers.values()) watcher.close();
+		watchers.clear();
+	}, `harness-engine-codex "${engine}": config watch`);
+}
+function catalogKey(routes) {
+	return Object.entries(routes).map(([provider, route]) => `${provider}\n${route.models.map((model) => `${model.id}\t${model.name}\t${model.contextWindow ?? ""}\t${model.defaultEffort ?? ""}\t${(model.efforts ?? []).join(",")}\t${(model.inputModalities ?? ["text"]).join(",")}`).join("\n")}`).join("\n");
+}
+//#endregion
+export { Config, apply, inject, name };
+
+//# sourceMappingURL=index.js.map
