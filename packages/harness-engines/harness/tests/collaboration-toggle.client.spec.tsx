@@ -23,49 +23,43 @@ function props(options: { enabled?: boolean; locked?: boolean; subagent?: boolea
   } as unknown as CollaborationToggleProps
 }
 
-it('shows only an icon switch while off and expands the state while enabled', async () => {
+it('renders one icon-only direct switch with no visible label in either state', async () => {
   const setTeamMode = vi.fn(async () => null as string | null)
   render(<CollaborationToggle {...props({ enabled: false, setTeamMode })} />)
   const off = screen.getByRole('switch', { name: '协作模式：关闭' }) as HTMLButtonElement
   expect(off.textContent).toBe('')
   expect(off.title).toBe(zh['team.turnOn'])
-  expect(screen.queryByText(zh['team.label'])).toBeNull()
+  expect(off.closest('[data-team-state]')?.getAttribute('data-team-state')).toBe('off')
+  expect(off.closest('[data-team-state]')?.textContent).toBe('')
   fireEvent.click(off)
   await waitFor(() => expect(setTeamMode).toHaveBeenCalledExactlyOnceWith('root', true))
   await waitFor(() => expect(off.disabled).toBe(false))
   cleanup()
   render(<CollaborationToggle {...props({ enabled: true, setTeamMode })} />)
   const on = screen.getByRole('switch', { name: '协作模式：开启' })
-  expect(on.textContent).toContain('协作模式')
-  expect(on.textContent).toContain('已开启')
+  expect(on.textContent).toBe('')
+  expect(on.className).toContain('on')
   expect(on.title).toBe(zh['team.turnOff'])
+  expect(screen.queryByText('协作模式')).toBeNull()
   fireEvent.click(on)
   await waitFor(() => expect(setTeamMode).toHaveBeenLastCalledWith('root', false))
 })
 
-it('replaces the switch with a readable locked badge whether teamwork is on or off', () => {
-  const on = props({ locked: true, enabled: true })
-  render(<CollaborationToggle {...on} />)
-  expect(screen.queryByRole('switch')).toBeNull()
-  const badge = screen.getByRole('status', { name: '协作模式：开启，已锁定' })
-  expect(badge.tagName).toBe('SPAN')
-  expect(badge.textContent).toContain('协作模式')
-  expect(badge.textContent).toContain('已开启')
-  expect(badge.title).toBe(zh['team.locked'])
-  expect(badge.querySelectorAll('svg')).toHaveLength(2)
-  const description = document.getElementById(badge.getAttribute('aria-describedby') ?? '')
-  expect(description?.textContent).toBe(zh['team.locked'])
-  expect(on.setTeamMode).not.toHaveBeenCalled()
-  cleanup()
-  const off = props({ locked: true, enabled: false })
-  render(<CollaborationToggle {...off} />)
-  expect(screen.queryByRole('switch')).toBeNull()
-  const offBadge = screen.getByRole('status', { name: '协作模式：关闭，已锁定' })
-  expect(offBadge.textContent).toContain('协作模式')
-  expect(offBadge.textContent).toContain('已关闭')
-  expect(offBadge.title).toBe(zh['team.locked'])
-  expect(offBadge.querySelectorAll('svg')).toHaveLength(2)
-  expect(off.setTeamMode).not.toHaveBeenCalled()
+it('disables the same icon switch without adding visible lock text after the Session is locked', () => {
+  for (const enabled of [true, false]) {
+    const view = props({ locked: true, enabled })
+    render(<CollaborationToggle {...view} />)
+    const button = screen.getByRole('switch', { name: enabled ? '协作模式：开启' : '协作模式：关闭' }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    expect(button.textContent).toBe('')
+    expect(button.title).toBe(zh['team.locked'])
+    expect(button.getAttribute('aria-checked')).toBe(String(enabled))
+    expect(button.closest('[data-team-state]')?.getAttribute('data-team-state')).toBe('locked')
+    expect(screen.queryByText('已锁定')).toBeNull()
+    fireEvent.click(button)
+    expect(view.setTeamMode).not.toHaveBeenCalled()
+    cleanup()
+  }
 })
 
 it('renders a stable placeholder while the teamwork projection is unavailable', () => {
@@ -84,10 +78,10 @@ it('keeps the last valid teamwork state when the projection temporarily disappea
   expect(on.disabled).toBe(false)
   view.rerender(<CollaborationToggle {...props({ hidden: true, setTeamMode })} />)
   const stale = screen.getByRole('switch', { name: '协作模式：开启' }) as HTMLButtonElement
-  expect(stale.textContent).toContain('已开启')
   expect(stale.disabled).toBe(true)
   expect(stale.title).toBe(zh['team.loading'])
   expect(stale.getAttribute('aria-busy')).toBe('true')
+  expect(stale.textContent).toBe('')
   fireEvent.click(stale)
   expect(setTeamMode).not.toHaveBeenCalled()
   view.rerender(<CollaborationToggle {...props({ enabled: false, setTeamMode })} />)

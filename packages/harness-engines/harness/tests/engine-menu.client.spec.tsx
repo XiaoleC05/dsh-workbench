@@ -38,7 +38,6 @@ function makeProps(options: ProjectionOptions = {}) {
     : options.next
   const selectEngine = vi.fn(async (_selection: RouteSelection) => null as string | null)
   const lockSelection = vi.fn(async (_selection: RouteSelection) => null as string | null)
-  const newSession = vi.fn(async () => null as string | null)
   const props = {
     sessionId: brandString<SessionId>('root'),
     locked: options.hostLocked === true,
@@ -54,17 +53,16 @@ function makeProps(options: ProjectionOptions = {}) {
     reportFailure: vi.fn(),
     selectEngine,
     lockSelection,
-    newSession,
     t: makeTranslate(zh),
   }
-  return { props, selectEngine, lockSelection, newSession }
+  return { props, selectEngine, lockSelection }
 }
 
 function rowProps(options: ProjectionOptions = {}): EngineRowProps {
   return makeProps(options).props as unknown as EngineRowProps
 }
 
-function paneProps(options: ProjectionOptions = {}): { props: EnginePaneProps; selectEngine: ReturnType<typeof vi.fn>; lockSelection: ReturnType<typeof vi.fn>; newSession: ReturnType<typeof vi.fn> } {
+function paneProps(options: ProjectionOptions = {}): { props: EnginePaneProps; selectEngine: ReturnType<typeof vi.fn>; lockSelection: ReturnType<typeof vi.fn> } {
   const made = makeProps(options)
   return { ...made, props: made.props as unknown as EnginePaneProps }
 }
@@ -132,7 +130,7 @@ it('shows the displayed engine, model, and effort and locks the selection explic
   })
 })
 
-it('keeps a locked Session read-only with its route, lock state, and a new-Session entry', async () => {
+it('lists every engine as locked and read-only after the Session is locked', () => {
   const lock = { selection: { provider: 'claude-code', model: 'MiniMax-M4[1m]', reasoningEffort: 'high' } }
   const row = rowProps({ lock })
   render(<EngineRow {...row} />)
@@ -144,31 +142,26 @@ it('keeps a locked Session read-only with its route, lock state, and a new-Sessi
   fireEvent.click(button)
   expect(row.openPane).toHaveBeenCalledOnce()
   cleanup()
-  const { props, selectEngine, lockSelection, newSession } = paneProps({ lock })
+  const { props, selectEngine, lockSelection } = paneProps({ lock })
   render(<EnginePane {...props} />)
   const pane = document.querySelector('[data-engine-state]') as HTMLElement
   expect(pane.getAttribute('data-engine-state')).toBe('locked')
-  expect(pane.querySelector('[data-engine-detail="engine"]')?.textContent).toBe('Claude Code')
-  expect(pane.querySelector('[data-engine-detail="model"]')?.textContent).toBe('MiniMax-M4')
-  expect(pane.querySelector('[data-engine-detail="effort"]')?.textContent).toBe('High')
-  expect(screen.getByText('已锁定')).toBeTruthy()
-  expect(screen.queryAllByRole('menuitemradio')).toHaveLength(0)
+  const options = screen.getAllByRole('menuitemradio') as HTMLButtonElement[]
+  expect(options).toHaveLength(2)
+  for (const option of options) {
+    expect(option.disabled).toBe(true)
+    expect(option.textContent).toContain('已锁定')
+    expect(option.querySelectorAll('svg')).toHaveLength(1)
+  }
+  expect(screen.getByRole('menuitemradio', { name: 'Claude Code已锁定' }).getAttribute('aria-checked')).toBe('true')
+  expect(screen.queryByText('当前选择')).toBeNull()
+  expect(screen.queryByText('新建会话')).toBeNull()
   expect(screen.queryByRole('button', { name: '锁定当前选择' })).toBeNull()
   expect(selectEngine).not.toHaveBeenCalled()
   expect(lockSelection).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: '新建会话' }))
-  await vi.waitFor(() => expect(newSession).toHaveBeenCalledOnce())
-  expect(props.reportFailure).not.toHaveBeenCalled()
 })
 
-it('reports a new-Session failure and never locks without a selection', async () => {
-  const lock = { selection: { provider: 'claude-code', model: 'MiniMax-M4[1m]', reasoningEffort: 'high' } }
-  const locked = paneProps({ lock })
-  locked.newSession.mockResolvedValueOnce('workspace unavailable')
-  render(<EnginePane {...locked.props} />)
-  fireEvent.click(screen.getByRole('button', { name: '新建会话' }))
-  await vi.waitFor(() => expect(locked.props.reportFailure).toHaveBeenCalledWith('无法新建会话：workspace unavailable'))
-  cleanup()
+it('never locks without a selection', async () => {
   const empty = paneProps({ next: null, catalog: { groups: [] } })
   render(<EngineRow {...rowProps({ next: null, catalog: { groups: [] } })} />)
   expect(screen.getByRole('menuitem', { name: '选择引擎，当前 DeepSeek Harness，未选择' }).textContent).toContain('未选择')

@@ -4,7 +4,7 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store';
 import type { RouteSelection, ModelCatalogSnapshot } from './route.ts';
 import type { NS } from './locales.ts';
-/** Catalog, selection, lock, and navigation callbacks supplied to the engine list. */
+/** Catalog, selection, and lock callbacks supplied to the engine list. */
 export interface EnginePaneInjected {
     hooks: {
         catalog: ObservableSnapshot<ModelCatalogSnapshot | null>;
@@ -13,8 +13,6 @@ export interface EnginePaneInjected {
     selectEngine: (selection: RouteSelection) => Promise<string | null>;
     /** Explicitly lock the displayed selection. Null means success; otherwise the string is the failure. */
     lockSelection: (selection: RouteSelection) => Promise<string | null>;
-    /** Open a fresh Session in the current workspace. Null means success; otherwise the string is the failure. */
-    newSession: () => Promise<string | null>;
 }
 /** Full props of the engine summary row. */
 export type EngineRowProps = PropsRuntime<'conversation.input.model.options'> & PropsLocale<typeof NS> & InjectFace<Pick<EnginePaneInjected, 'hooks'>>;
@@ -22,16 +20,16 @@ export type EngineRowProps = PropsRuntime<'conversation.input.model.options'> & 
 export type EnginePaneProps = PropsRuntime<'conversation.input.model.pane'> & PropsLocale<typeof NS> & InjectFace<EnginePaneInjected>;
 /**
  * Show the current engine and its selection state, then open its list.
- * A Session-locked row stays reachable so its read-only pane and new-Session entry remain available.
+ * A Session-locked row stays reachable so its read-only engine list remains available.
  * @param props - roster, pane navigation, and locale.
  * @returns the row when the host published an engine roster.
  */
 export declare function EngineRow({ useProjection, useCatalog, locked: hostLocked, openPane, t }: EngineRowProps): ReactNode;
 /**
  * List engines, record the chosen engine's model, and explicitly lock the displayed route.
- * Once the Session is locked, the same pane is a read-only route summary with a new-Session entry.
+ * Once the Session is locked, the same pane lists every engine as read-only.
  * @param props - roster, catalog, selection, lock action, and locale.
  * @returns the pane when the host published an engine roster or a locked selection.
  */
-export declare function EnginePane({ useProjection, useCatalog, locked: hostLocked, dismiss, reportFailure, selectEngine, lockSelection, newSession, t, }: EnginePaneProps): ReactNode;
+export declare function EnginePane({ useProjection, useCatalog, locked: hostLocked, dismiss, reportFailure, selectEngine, lockSelection, t, }: EnginePaneProps): ReactNode;
 //# sourceMappingURL=EngineMenu.d.ts.map

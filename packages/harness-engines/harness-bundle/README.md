@@ -40,7 +40,7 @@ The engine rows start `agy`, `grok`, `claude`, `codex`, and `pi` from `PATH`. A 
 
 Auxiliary model calls for Session titles, compaction, timeline reports, and plugins are not sent to those external CLIs. They prefer the engine row's `auxiliaryRoute: { provider, model }`; without it, the Harness chooses the host's current native default model. The bundle therefore stores no account, provider, or model ID for these calls.
 
-In a new Session, open the model selector and choose **Engine**, **Model**, or **Reasoning effort** before the first message. Choosing an engine records that engine's default model; choosing one of the engine's models selects that engine on the engine row. The engine pane shows the current engine, model, and reasoning effort (Selected or Not selected) and offers **Lock current selection**; once locked, the pane and the composer-dock summary show a read-only Locked state and keep a **New session** entry. The agent preset stays whatever mode you picked (for example Standard). After the first message the Session also keeps that harness and model.
+In a new Session, open the model selector and choose **Engine**, **Model**, or **Reasoning effort** before the first message. Choosing an engine records that engine's default model; choosing one of the engine's models selects that engine on the engine row. The engine pane shows the current engine, model, and reasoning effort (Selected or Not selected) and offers **Lock current selection**; once locked, every engine in the list stays visible read-only with a lock glyph and Locked. The agent preset stays whatever mode you picked (for example Standard). After the first message the Session also keeps that harness and model.
 
 -----
 
