@@ -197,7 +197,7 @@ describe('harness bundle routes', () => {
     const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
     const row = patch.split(/^ {4}- id: harness-engine-oh-my-pi\s*$/mu)[1]!.split(/^ {4}- id: /mu)[0]!
     expect(row).toMatch(/^ {6}name: 'dsh-harness-engine-acp'\s*$/mu)
-    for (const line of ['engine: oh-my-pi', 'displayName: Oh My Pi', 'preset: harness-oh-my-pi', 'command: omp', 'args: [--mode, acp]', 'resume: [load]']) {
+    for (const line of ['engine: oh-my-pi', 'displayName: Oh My Pi', 'preset: harness-oh-my-pi', 'command: omp', 'args: [--mode, acp, --approval-mode, always-ask]', 'resume: [load]']) {
       expect(row).toMatch(new RegExp(`^ {8}${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'mu'))
     }
     expect(row).toMatch(/^ {8}configOptions:\s*\r?\n {10}model: model\s*\r?\n {10}effort: thinking\s*$/mu)

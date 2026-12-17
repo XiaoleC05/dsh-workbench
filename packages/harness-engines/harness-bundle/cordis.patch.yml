@@ -283,7 +283,7 @@
         displayName: Oh My Pi
         preset: harness-oh-my-pi
         command: omp
-        args: [--mode, acp]
+        args: [--mode, acp, --approval-mode, always-ask]
         configOptions:
           model: model
           effort: thinking
