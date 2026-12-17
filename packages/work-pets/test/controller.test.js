@@ -22,11 +22,21 @@ function setup(preference = null) {
     toggleExpanded() { expanded = !expanded },
   }
   const controller = createController(sidebar, () => ({ getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) }))
-  return { controller, storage, tabs, calls, setMounted(value) { mounted = value } }
+  return { controller, storage, tabs, calls, setMounted(value) { mounted = value }, isExpanded: () => expanded }
 }
 
-test('automatic opening waits for a mounted wide session', () => {
+test('first use does not auto-open or steal focus without an open preference', () => {
   const app = setup()
+  app.tabs.push({ sessionId: 'root', tabId: 'office-saved', kind: TAB_KIND })
+  app.controller.autoOpen('root', true)
+  assert.equal(app.calls.opened, 0)
+  assert.deepEqual(app.calls.focused, [])
+  assert.equal(app.isExpanded(), false)
+  assert.equal(app.storage.has(PREF_KEY), false)
+})
+
+test('automatic opening restores only an explicit open preference on a mounted wide session', () => {
+  const app = setup('open')
   app.setMounted(undefined)
   app.controller.autoOpen('root', true)
   assert.equal(app.calls.opened, 0)
@@ -37,6 +47,17 @@ test('automatic opening waits for a mounted wide session', () => {
   app.controller.autoOpen('root', true)
   assert.equal(app.calls.opened, 1)
   assert.deepEqual(app.calls.focused, ['office-1'])
+  assert.equal(app.storage.get(PREF_KEY), 'open')
+})
+
+test('manual open records open so a later mounted session can restore', () => {
+  const app = setup()
+  app.controller.toggle('root')
+  assert.equal(app.calls.opened, 1)
+  assert.equal(app.storage.get(PREF_KEY), 'open')
+  app.setMounted('next')
+  app.controller.autoOpen('next', true)
+  assert.equal(app.calls.opened, 2)
   assert.equal(app.storage.get(PREF_KEY), 'open')
 })
 

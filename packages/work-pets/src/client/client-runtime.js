@@ -1,5 +1,7 @@
 import { departure, entrancePlan, nextTransition, spriteAction } from './motion.js'
 import { currentWorkspace, recentWorkspaceSessions } from './session-panel.js'
+import { childAddress } from './agent-tree.js'
+import { mergeCompletionNotices, pruneCompletionNotices, shouldOfferSessionJump, shouldShowCompletionNotice } from './office-store.js'
 
 export function createOfficeClient(React, MANIFEST, ASSET_IMAGES, zh, en) {
   const h = React.createElement
@@ -431,17 +433,24 @@ export function createOfficeClient(React, MANIFEST, ASSET_IMAGES, zh, en) {
           && previousOutcome.since === outcome.since) continue
         const agent = departed.current.get(id)
         if (!agent) continue
+        if (!shouldShowCompletionNotice(agent, outcome.ended)) {
+          departed.current.delete(id)
+          continue
+        }
         newNotices.push({
           key: id + '/' + (++noticeSequence.current),
           rootId: office.rootId,
           agent,
           ended: outcome.ended,
+          since: outcome.since,
         })
         departed.current.delete(id)
       }
-      if (newNotices.length) {
-        setCompletionNotices(current => [...newNotices, ...current].slice(0, 3))
-      }
+      setCompletionNotices(current => {
+        const pruned = pruneCompletionNotices(current, office)
+        const next = newNotices.length ? mergeCompletionNotices(pruned, newNotices) : pruned
+        return next === current ? current : next
+      })
     }, [office])
 
     const finish = React.useCallback((id, action) => {
@@ -549,10 +558,10 @@ export function createOfficeClient(React, MANIFEST, ASSET_IMAGES, zh, en) {
       h('span', {
         style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' },
       }, t('attentionAgent', { name: agentName(item.agent, t) })),
-      h('button', {
+      shouldOfferSessionJump(item.agent) ? h('button', {
         type: 'button', className: 'wp-session-button',
         onClick: () => openAgentSession(item.agent), style: notificationButtonStyle,
-      }, t('openSession')))),
+      }, t('openSession')) : null)),
       waiting.length > visibleWaiting.length
         ? h('div', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } },
           t('moreWaiting', { count: waiting.length - visibleWaiting.length }))
@@ -575,10 +584,10 @@ export function createOfficeClient(React, MANIFEST, ASSET_IMAGES, zh, en) {
         t('completionNotice', {
           name: agentName(notice.agent, t), status: t(statusKey),
         })),
-      h('button', {
+      shouldOfferSessionJump(notice.agent) ? h('button', {
         type: 'button', className: 'wp-session-button',
         onClick: () => openAgentSession(notice.agent), style: notificationButtonStyle,
-      }, t('openSession')),
+      }, t('openSession')) : null,
       h('button', {
         type: 'button', className: 'wp-session-button',
         onClick: () => setCompletionNotices(current =>

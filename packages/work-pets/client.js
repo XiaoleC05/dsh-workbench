@@ -474,7 +474,7 @@ function recentWorkspaceSessions(
   }
 
   function autoOpen(id, wide) {
-    if (!wide || !id || sidebar.mounted.getSnapshot() !== id || preference === 'closed') return
+    if (!wide || !id || sidebar.mounted.getSnapshot() !== id || preference !== 'open') return
     const existing = find(id)
     if (existing) {
       sidebar.focus(existing.tabId)
@@ -482,7 +482,6 @@ function recentWorkspaceSessions(
     } else {
       sidebar.openTab(TAB_KIND)
     }
-    save('open')
     notify()
   }
 
@@ -567,6 +566,45 @@ function describeOffice(sessionId, list, statuses, previous, failed) {
   const office = { rootId, busy, seats, overflow: plan.overflow, outcomes, loading, error }
   const signature = JSON.stringify([rootId, active, seats, [...outcomes], loading, error])
   return { office, pending, signature }
+}
+
+/** Root keeps only outcomes that need user action; subagents keep all results. */
+function shouldShowCompletionNotice(agent, ended) {
+  if (agent?.depth !== 0) return true
+  return ended === 'failed' || ended === 'blocked'
+}
+
+/** Only subagents have a separate session to open. */
+function shouldOfferSessionJump(agent) {
+  return childAddress(agent) !== undefined
+}
+
+/** Keep only the newest notice per agent, capped to a short stack. */
+function mergeCompletionNotices(current, incoming, limit = 3) {
+  if (incoming.length === 0) return current
+  const seen = new Set()
+  const next = []
+  for (const notice of [...incoming, ...current]) {
+    const id = notice.agent?.id
+    if (id !== undefined) {
+      if (seen.has(id)) continue
+      seen.add(id)
+    }
+    next.push(notice)
+    if (next.length >= limit) break
+  }
+  return next
+}
+
+/** Drop notices whose agent is busy again or whose outcome has moved on. */
+function pruneCompletionNotices(notices, office) {
+  const next = notices.filter(notice => {
+    const id = notice.agent?.id
+    if (office.busy.has(id)) return false
+    const outcome = office.outcomes.get(id)
+    return outcome !== undefined && outcome.ended === notice.ended && outcome.since === notice.since
+  })
+  return next.length === notices.length ? notices : next
 }
 
 function createOfficeStore(sessionId, sessions, statusSource) {
@@ -1376,17 +1414,24 @@ function framePlan(info, frameWidth, scale, reduced = false) {
           && previousOutcome.since === outcome.since) continue
         const agent = departed.current.get(id)
         if (!agent) continue
+        if (!shouldShowCompletionNotice(agent, outcome.ended)) {
+          departed.current.delete(id)
+          continue
+        }
         newNotices.push({
           key: id + '/' + (++noticeSequence.current),
           rootId: office.rootId,
           agent,
           ended: outcome.ended,
+          since: outcome.since,
         })
         departed.current.delete(id)
       }
-      if (newNotices.length) {
-        setCompletionNotices(current => [...newNotices, ...current].slice(0, 3))
-      }
+      setCompletionNotices(current => {
+        const pruned = pruneCompletionNotices(current, office)
+        const next = newNotices.length ? mergeCompletionNotices(pruned, newNotices) : pruned
+        return next === current ? current : next
+      })
     }, [office])
 
     const finish = React.useCallback((id, action) => {
@@ -1494,10 +1539,10 @@ function framePlan(info, frameWidth, scale, reduced = false) {
       h('span', {
         style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' },
       }, t('attentionAgent', { name: agentName(item.agent, t) })),
-      h('button', {
+      shouldOfferSessionJump(item.agent) ? h('button', {
         type: 'button', className: 'wp-session-button',
         onClick: () => openAgentSession(item.agent), style: notificationButtonStyle,
-      }, t('openSession')))),
+      }, t('openSession')) : null)),
       waiting.length > visibleWaiting.length
         ? h('div', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } },
           t('moreWaiting', { count: waiting.length - visibleWaiting.length }))
@@ -1520,10 +1565,10 @@ function framePlan(info, frameWidth, scale, reduced = false) {
         t('completionNotice', {
           name: agentName(notice.agent, t), status: t(statusKey),
         })),
-      h('button', {
+      shouldOfferSessionJump(notice.agent) ? h('button', {
         type: 'button', className: 'wp-session-button',
         onClick: () => openAgentSession(notice.agent), style: notificationButtonStyle,
-      }, t('openSession')),
+      }, t('openSession')) : null,
       h('button', {
         type: 'button', className: 'wp-session-button',
         onClick: () => setCompletionNotices(current =>
