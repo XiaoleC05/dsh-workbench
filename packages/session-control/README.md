@@ -44,6 +44,21 @@ Loader 行 id 为 `session-control`，name 为 `dsh-session-control`：
 - 工具 guard、只读工具白名单、忙碌禁切、父子会话继承和 fail-closed 行为随 `src/answer-mode` 原样迁入。
 - 旧 `dsh-assist-suite` 已从本仓库移除，不要重新启用旧包；当前只由本包注册 `grilling` / `grill-me` 技能。若历史 profile 仍有旧包或旧技能行，升级前先移除，避免同名技能按宿主 first-wins 规则互相遮蔽。
 
+## Host 服务
+
+`apply()` 通过 `ctx.provide('answerMode', service)` 可选提供只读服务；宿主没有 `ctx.provide` 或没有消费者时，路由、工具 guard、提示词与功能开关保持原有行为。
+
+```js
+const service = ctx.get('answerMode')
+if (service !== undefined) {
+  const mode = service.effectiveMode(agent) // 'agent' | 'debug' | 'chat' | 'plan'
+}
+```
+
+- `effectiveMode(agent)` 返回当前会话的 effective answer mode，包含父子会话继承与 `features.answerMode` 开关；开关关闭时返回 `agent`。
+- 状态损坏或继承关系不可读时抛出 `ModeStateError`（`MODE_STATE_UNAVAILABLE`），消费方必须 fail-closed。
+- 服务对象冻结且只暴露 `effectiveMode`，不提供切换或写入状态的能力。harness 在外部引擎打开前与权限回调中读取它：Chat/Plan 或读取失败时以 `HARNESS_ANSWER_MODE_RESTRICTED` 拒绝外部引擎请求并拒绝所有外部权限请求；无该服务时外部引擎保持原行为。
+
 ## 目录
 
 - `index.js` / `src/features.js` / `src/skills.js`：宿主入口、功能开关路由（`/session-control/features`）、技能注册。

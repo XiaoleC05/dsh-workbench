@@ -21,7 +21,7 @@ import Subagents from '@deepseek-ai/dsh-subagent'
 import { collaborate } from '../src/collaborate.ts'
 import HarnessService from '../src/index.ts'
 import type { Config } from '../src/index.ts'
-import type { HarnessEngine, HarnessEngineConversation, HarnessEngineImage, HarnessEngineOpenRequest } from '../src/types.ts'
+import type { HarnessEngine, HarnessEngineConversation, HarnessEngineImage, HarnessEngineOpenRequest, HarnessPermissionPolicy } from '../src/types.ts'
 
 declare module '@deepseek-ai/dsh-llm/types' {
   interface LlmRequestPurposeMap {
@@ -68,10 +68,13 @@ interface EngineLog {
   readonly images: HarnessEngineImage[][]
   readonly aborted: boolean[]
   readonly conversations: HarnessEngineConversation[]
+  readonly decisions?: string[]
+  closes?: number
+  probePermission?: { readonly toolName: string; readonly title: string; readonly before?: Promise<void> }
 }
 
 /** An engine whose conversations echo each turn's input and report one tool call. */
-function fakeEngine(log: EngineLog, options: { hang?: boolean; auxiliary?: boolean } = {}): HarnessEngine {
+function fakeEngine(log: EngineLog, options: { hang?: boolean; auxiliary?: boolean; permission?: HarnessPermissionPolicy } = {}): HarnessEngine {
   return {
     ...options.auxiliary === false ? {} : { auxiliaryRoute: { provider: 'alpha', model: 'a' } },
     id: 'fake',
@@ -90,7 +93,7 @@ function fakeEngine(log: EngineLog, options: { hang?: boolean; auxiliary?: boole
       },
     },
     defaultModel: { provider: 'fake', model: 'm1' },
-    permission: { presets: {}, fallback: 'reject' },
+    permission: options.permission ?? { presets: {}, fallback: 'reject' },
     idleTimeoutMs: 60_000,
     open: (request) => {
       log.opens.push(request)
@@ -100,38 +103,46 @@ function fakeEngine(log: EngineLog, options: { hang?: boolean; auxiliary?: boole
         externalSessionId: request.resume?.externalSessionId ?? `conversation-${log.opens.length}`,
         closed: ended.promise,
         close: () => {
+          log.closes = (log.closes ?? 0) + 1
           ended.resolve()
           return Promise.resolve()
         },
-        turn: (turn) => {
+        turn: async (turn) => {
           log.turns.push([...turn.text])
           log.images.push([...turn.images])
           turn.delivered()
-          if (log.invoke) {
-            return log.invoke(request.mcpServers![0]!.url).then(() => {
-              turn.emit({ kind: 'text', text: 'done' })
-              return { kind: 'completed' as const }
-            })
+          if (log.probePermission) {
+            if (log.probePermission.before !== undefined) await log.probePermission.before
+            const decision = await turn.decide({ toolName: log.probePermission.toolName, title: log.probePermission.title })
+            if (log.decisions === undefined) log.decisions = []
+            log.decisions.push(decision)
+            if (!turn.signal.aborted) turn.emit({ kind: 'text', text: `decision:${decision}` })
+            return { kind: 'completed' }
           }
-          if (log.failTurn) return Promise.resolve({ kind: 'failed', code: 'HARNESS_ENGINE_TURN_FAILED', message: 'failed' })
+          if (log.invoke) {
+            await log.invoke(request.mcpServers![0]!.url)
+            turn.emit({ kind: 'text', text: 'done' })
+            return { kind: 'completed' as const }
+          }
+          if (log.failTurn) return { kind: 'failed', code: 'HARNESS_ENGINE_TURN_FAILED', message: 'failed' }
           if (log.leaveToolOpen) {
             turn.emit({ kind: 'tool', callId: 'open-1', title: 'Long command', toolKind: 'execute', status: 'in_progress' })
             turn.emit({ kind: 'tool', callId: 'open-1', title: 'Long command', toolKind: 'execute', status: 'in_progress' })
-            return Promise.resolve({ kind: 'cancelled' })
+            return { kind: 'cancelled' }
           }
           turn.emit({ kind: 'tool', callId: 'call-1', title: 'Read file', toolKind: 'read', status: 'pending' })
           turn.emit({ kind: 'tool', callId: 'call-1', title: '', toolKind: 'read', status: 'completed' })
           turn.emit({ kind: 'text', text: `engine:${request.model}:${turn.text.join('|')}` })
           if (options.hang === true) {
             // A turn that only ends when the caller cancels it.
-            return new Promise((resolve) => {
+            return await new Promise((resolve) => {
               turn.signal.addEventListener('abort', () => {
                 log.aborted.push(true)
                 resolve({ kind: 'cancelled' })
               }, { once: true })
             })
           }
-          return Promise.resolve({ kind: 'completed' })
+          return { kind: 'completed' }
         },
       }
       log.conversations.push(conversation)
@@ -180,7 +191,7 @@ afterEach(async () => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
 
-async function harness(options: { config?: Config; presets?: readonly string[]; attachments?: boolean; hang?: boolean; children?: boolean; auxiliary?: boolean; native?: boolean } = {}): Promise<Harness> {
+async function harness(options: { config?: Config; presets?: readonly string[]; attachments?: boolean; hang?: boolean; children?: boolean; auxiliary?: boolean; native?: boolean; permission?: HarnessPermissionPolicy } = {}): Promise<Harness> {
   const ctx = new Context()
   contexts.push(ctx)
   ctx.baseUrl = new URL('./', import.meta.url).href
@@ -206,10 +217,12 @@ async function harness(options: { config?: Config; presets?: readonly string[]; 
   await ctx.plugin(HarnessService, options.config ?? {})
   const nativeAdapter = new EchoAdapter()
   if (options.native !== false) ctx.llm.registerAdapter(['alpha', 'beta'], nativeAdapter)
-  const log: EngineLog = { opens: [], turns: [], images: [], aborted: [], conversations: [] }
+  const log: EngineLog = { opens: [], turns: [], images: [], aborted: [], conversations: [], decisions: [], closes: 0 }
   const engine = ctx.plugin({
     inject: ['harness'],
-    apply: (child: Context) => { child.harness.registerEngine(fakeEngine(log, { hang: options.hang, auxiliary: options.auxiliary })) },
+    apply: (child: Context) => {
+      child.harness.registerEngine(fakeEngine(log, { hang: options.hang, auxiliary: options.auxiliary, permission: options.permission }))
+    },
   })
   await engine
   return { ctx, log, engine, nativeRequests: nativeAdapter.requests }
@@ -246,6 +259,31 @@ function assistantTexts(agent: Agent): string[] {
 
 async function events(agent: Agent, type: string): Promise<SessionEvent[]> {
   return (await agent.session.readEvents()).filter(event => event.type === type)
+}
+
+async function streamTurn(ctx: Context, agent: Agent, text: string): Promise<StreamChunk[]> {
+  const chunks: StreamChunk[] = []
+  for await (const chunk of ctx.llm.stream({
+    provider: 'fake', model: 'm1', sessionId: agent.id,
+    messages: [createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } })],
+  })) chunks.push(chunk)
+  return chunks
+}
+
+function streamText(chunks: readonly StreamChunk[]): string {
+  return chunks.flatMap(chunk => chunk.type === 'text-delta' ? [chunk.text] : []).join('')
+}
+
+function provideAnswerMode(ctx: Context, read: (agent: Agent) => unknown): void {
+  ctx.provide('answerMode' as never, { effectiveMode: read } as never)
+}
+
+async function waitFor(predicate: () => boolean): Promise<void> {
+  for (let index = 0; index < 200; index++) {
+    if (predicate()) return
+    await tick()
+  }
+  throw new Error('condition was not reached')
 }
 
 it('runs DSH spawn children through native and external adapters without rebinding the parent', async () => {
@@ -1081,5 +1119,138 @@ describe('harness mcp bridge', () => {
     await send(agent, 'hello')
     expect(log.opens[0]?.mcpServers).toBeUndefined()
     expect(log.opens[0]?.instructions).toContain('are not mounted in this engine')
+  })
+
+  it.each(['chat', 'plan', 'debug', 'agent'] as const)('gates external engine turns under %s answer mode', async mode => {
+    const { ctx, log } = await harness()
+    provideAnswerMode(ctx, () => mode)
+    const agent = await agentOn(ctx, `answer-gate-${mode}`, 'harness-fake', 'fake', 'm1')
+    const chunks = await streamTurn(ctx, agent, 'hello')
+    if (mode === 'chat' || mode === 'plan') {
+      expect(chunks.filter(chunk => chunk.type === 'text-delta')).toEqual([])
+      expect(chunks.at(-1)).toMatchObject({
+        type: 'finish', reason: { kind: 'error', failure: { code: 'HARNESS_ANSWER_MODE_RESTRICTED' } },
+      })
+      expect(log.opens).toHaveLength(0)
+      expect(log.turns).toHaveLength(0)
+      expect(log.conversations).toHaveLength(0)
+    } else {
+      expect(streamText(chunks)).toBe('engine:m1:hello')
+      expect(log.opens).toHaveLength(1)
+      expect(log.turns).toEqual([['hello']])
+    }
+  })
+
+  it('fails closed when the answer mode service is malformed or unreadable', async () => {
+    let index = 0
+    for (const service of [
+      { effectiveMode() { throw new Error('corrupt state') } },
+      { effectiveMode: () => 'unknown' },
+      {},
+    ]) {
+      const { ctx, log } = await harness()
+      ctx.provide('answerMode' as never, service as never)
+      const agent = await agentOn(ctx, `answer-broken-${index++}`, 'harness-fake', 'fake', 'm1')
+      const chunks = await streamTurn(ctx, agent, 'hello')
+      expect(chunks.at(-1)).toMatchObject({
+        type: 'finish', reason: { kind: 'error', failure: { code: 'HARNESS_ANSWER_MODE_RESTRICTED' } },
+      })
+      expect(log.opens).toHaveLength(0)
+      expect(log.turns).toHaveLength(0)
+    }
+  })
+
+  it.each([
+    ['chat', 'allow'],
+    ['chat', 'ask'],
+    ['plan', 'allow'],
+    ['plan', 'ask'],
+  ] as const)('denies an in-flight external permission request under %s when the preset is %s', async (mode, fallback) => {
+    const { ctx, log } = await harness({ permission: { presets: {}, fallback } })
+    let current: 'agent' | 'chat' | 'plan' = 'agent'
+    provideAnswerMode(ctx, () => current)
+    let approvals = 0
+    ctx.provide('approval' as never, {
+      async request() {
+        approvals += 1
+        return 'allowed-once' as const
+      },
+    } as never)
+    const gate = Promise.withResolvers<void>()
+    log.probePermission = { toolName: 'write', title: 'write file', before: gate.promise }
+    const agent = await agentOn(ctx, `permission-${mode}-${fallback}`, 'harness-fake', 'fake', 'm1')
+    const pending = streamTurn(ctx, agent, 'permission')
+    await waitFor(() => log.turns.length === 1)
+    current = mode
+    gate.resolve()
+    const chunks = await pending
+    expect(log.decisions).toEqual(['deny'])
+    expect(approvals).toBe(0)
+    expect(streamText(chunks)).toBe('decision:deny')
+  })
+
+  it.each(['agent', 'debug'] as const)('keeps the configured permission policy under %s answer mode', async mode => {
+    for (const [fallback, expected, approvalsExpected] of [
+      ['allow', 'allow', 0],
+      ['ask', 'allow', 1],
+      ['reject', 'deny', 0],
+    ] as const) {
+      const { ctx, log } = await harness({ permission: { presets: {}, fallback } })
+      provideAnswerMode(ctx, () => mode)
+      let approvals = 0
+      ctx.provide('approval' as never, {
+        async request() {
+          approvals += 1
+          return 'allowed-once' as const
+        },
+      } as never)
+      log.probePermission = { toolName: 'write', title: 'write file' }
+      const agent = await agentOn(ctx, `permission-${mode}-${fallback}`, 'harness-fake', 'fake', 'm1')
+      const chunks = await streamTurn(ctx, agent, 'permission')
+      expect(log.decisions).toEqual([expected])
+      expect(approvals).toBe(approvalsExpected)
+      expect(streamText(chunks)).toBe(`decision:${expected}`)
+    }
+  })
+
+  it.each(['chat', 'plan'] as const)('rejects the next turn after switching to %s and drops the old conversation', async mode => {
+    const { ctx, log } = await harness()
+    let current: 'agent' | 'chat' | 'plan' = 'agent'
+    provideAnswerMode(ctx, () => current)
+    const agent = await agentOn(ctx, `switch-${mode}`, 'harness-fake', 'fake', 'm1')
+    expect(streamText(await streamTurn(ctx, agent, 'first'))).toBe('engine:m1:first')
+    expect(log.opens).toHaveLength(1)
+    expect(log.turns).toEqual([['first']])
+    const old = log.conversations[0]!
+    current = mode
+    const blocked = await streamTurn(ctx, agent, 'second')
+    expect(blocked.at(-1)).toMatchObject({
+      type: 'finish', reason: { kind: 'error', failure: { code: 'HARNESS_ANSWER_MODE_RESTRICTED' } },
+    })
+    expect(log.opens).toHaveLength(1)
+    expect(log.turns).toEqual([['first']])
+    expect(log.decisions ?? []).toEqual([])
+    expect(log.closes).toBe(1)
+    await expect(old.closed).resolves.toBeUndefined()
+    expect(ctx.harness.processStatus(agent.id)).toBeNull()
+
+    current = 'agent'
+    expect(streamText(await streamTurn(ctx, agent, 'third'))).toBe('engine:m1:third')
+    expect(log.opens).toHaveLength(2)
+    expect(log.opens[1]?.resume).toEqual({ externalSessionId: 'conversation-1' })
+    expect(log.turns).toEqual([['first'], ['third']])
+  })
+
+  it('reports HARNESS_ANSWER_MODE_RESTRICTED for a restricted external model step without opening the engine', async () => {
+    const { ctx, log } = await harness()
+    provideAnswerMode(ctx, () => 'plan')
+    const agent = await agentOn(ctx, 'restricted-step', 'harness-fake', 'fake', 'm1')
+    await send(agent, 'hello')
+    const ended = (await events(agent, 'turn/end')).at(-1)
+    expect(ended?.data).toMatchObject({
+      reason: { kind: 'error', error: { code: 'HARNESS_ANSWER_MODE_RESTRICTED' } },
+    })
+    expect(log.opens).toHaveLength(0)
+    expect(log.turns).toHaveLength(0)
   })
 })

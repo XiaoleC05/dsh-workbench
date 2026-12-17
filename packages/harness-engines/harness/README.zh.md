@@ -79,7 +79,8 @@ kind: "package-reference"
 - 上下文占用取最近一次模型请求的输入侧（未缓存输入 + 缓存读取 + 缓存写入），不含尚未进入下一次请求的输出；单轮累计计费另计。若引擎只给出多调用轮次的累计值，该值只记入计费，不冒充最近一次占用，由宿主按会话估算补位。容量优先取引擎上报的有效窗口，否则取路由配置。
 - 引擎路由从不重试失败的请求，因为重试会重新发送引擎可能已经执行过的输入。
 - 辅助请求（如会话标题、压缩、时间线或插件的 `pro-prompt`）与没有存活会话的一次性模型调用不启动引擎对话。显式 `auxiliaryRoute` 优先；否则依次使用 `enginePreferences` 中 `deepseek-harness` 的已保存原生 `preferred` 模型、`nativeDefault`、宿主 `agentDefaultModel` 当前默认模型、目录中第一个不属于外部引擎的原生模型，并核对候选的提供方与模型仍在目录中。请求保留系统提示、消息、采样参数、工具、取消信号、`sessionId` 与 `purpose`，只移除外部引擎的 `reasoningEffort`。没有任何可用原生路由时以 `HARNESS_AUXILIARY_UNAVAILABLE` 失败。显式辅助路由不得指向自己或经其他引擎成环。
-- 权限请求使用为会话当前权限预设配置的模式：`allow`、`reject` 或 `ask`；`ask` 通过 `ctx.approval` 询问用户，没有组合应答方时拒绝。
+- 已绑定会话的外部引擎轮次开始前，路由读取 Host 可选的只读回答模式服务（`ctx.get('answerMode').effectiveMode(agent)`）。服务报告 `chat` 或 `plan`，或状态缺失/不可读时，该步骤以 `HARNESS_ANSWER_MODE_RESTRICTED` 失败关闭：不启动新进程、不运行已缓存对话，并丢弃该会话已有的对话，后续轮次无法复用旧权限。没有该服务时保持原行为；`agent` 与 `debug` 保持现有权限预设与引擎行为。
+- 权限请求先检查回答模式服务：受限或状态不可读时，所有外部权限请求直接拒绝，不查询权限预设也不询问 `ctx.approval`。这同样覆盖引擎轮次已在运行时切换回答模式的情况。否则使用为会话当前权限预设配置的模式：`allow`、`reject` 或 `ask`；`ask` 通过 `ctx.approval` 询问用户，没有组合应答方时拒绝。
 
 ### 引擎会话里的插件工具
 
@@ -89,7 +90,7 @@ kind: "package-reference"
 
 ### 失败与恢复
 
-每个失败都携带 [`src/error.ts`](src/error.ts) 中 `HARNESS_ERROR_CODES` 的一个代码，该文件逐条说明各个条件。启动与登录失败以 `HARNESS_ENGINE_START_FAILED` 或 `HARNESS_ENGINE_AUTH_REQUIRED` 结束该轮；无法恢复已记录对话的引擎以 `HARNESS_ENGINE_SESSION_LOST` 结束该轮，而不会悄悄开启新对话。
+每个失败都携带 [`src/error.ts`](src/error.ts) 中 `HARNESS_ERROR_CODES` 的一个代码，该文件逐条说明各个条件。启动与登录失败以 `HARNESS_ENGINE_START_FAILED` 或 `HARNESS_ENGINE_AUTH_REQUIRED` 结束该轮；无法恢复已记录对话的引擎以 `HARNESS_ENGINE_SESSION_LOST` 结束该轮，而不会悄悄开启新对话；回答模式为 Chat/Plan 或状态不可读时，外部引擎以 `HARNESS_ANSWER_MODE_RESTRICTED` 拒绝新一轮且不启动或复用旧对话。
 
 -----
 
@@ -159,7 +160,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-引擎模型按顺序原样收到会话新用户消息的文本，以及文件句柄和受支持的图片。打开对话时，Harness 还会发送会话渲染后的系统提示——原生循环组装的各段内容，外加一段说明：宿主提供端点时写明已挂载的插件工具，否则写明本引擎无法访问的工具——使引擎遵循会话模式。接受系统提示的引擎将其追加在自身提示之后；不接受系统提示的引擎在首轮之前收到这段文本。工具 schema 与运行时上下文仍由引擎对话自己持有；已挂载的工具改由端点提供。
+引擎模型按顺序原样收到会话新用户消息的文本，以及文件句柄和受支持的图片。打开对话时，Harness 还会发送会话渲染后的系统提示——原生循环组装的各段内容，外加一段说明：宿主提供端点时写明已挂载的插件工具，否则写明本引擎无法访问的工具。接受系统提示的引擎将其追加在自身提示之后；不接受系统提示的引擎在首轮之前收到这段文本。Chat/Plan 不会打开外部引擎对话，因此这些模式不靠软提示约束外部引擎；只有 Agent/Debug（或没有提供回答模式服务的旧组合）会走该提示路径。工具 schema 与运行时上下文仍由引擎对话自己持有；已挂载的工具改由端点提供。
 
 #### Token 影响
 

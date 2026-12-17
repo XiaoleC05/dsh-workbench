@@ -5,6 +5,8 @@ import { safeGet, createModuleLogger } from '../kit.js'
 import { guard, guardMessage, readJsonBody, sendError, sendJson } from '../web.js'
 
 export const MODE_PATH = '/assist-suite/answer-mode'
+/** Cordis service name exposing the read-only effective answer mode to Host consumers. */
+export const ANSWER_MODE_SERVICE = 'answerMode'
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
 const restricted = mode => mode === 'chat' || mode === 'plan'
 /** How long a read waits for the Agent of a Session the page just opened. */
@@ -267,6 +269,19 @@ export function createModeController(ctx, { store = createModeStore(), gate = ()
 
 export function apply(ctx, options) {
   const controller = createModeController(ctx, options)
+  // 可选 Host 服务：无消费者时不影响既有流程。
+  if (typeof ctx.provide === 'function') {
+    try {
+      const service = Object.freeze({
+        effectiveMode(agent) { return controller.effectiveMode(agent) },
+      })
+      const register = () => ctx.provide(ANSWER_MODE_SERVICE, service)
+      if (typeof ctx.effect === 'function') ctx.effect(register, 'assist-mode: host service')
+      else register()
+    } catch {
+      // 名称冲突时保留路由、guard 与提示词。
+    }
+  }
   const webServer = safeGet(ctx, 'webServer')
   if (typeof webServer?.register !== 'function') return controller
 

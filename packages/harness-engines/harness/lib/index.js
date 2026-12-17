@@ -886,6 +886,53 @@ const NO_RETRY = resolveRetryPolicy({
 	mode: "normal",
 	maxRetries: 0
 }, "harness engine route retryPolicy");
+/** Read-only Cordis service published by session-control for Host consumers. */
+const ANSWER_MODE_SERVICE = "answerMode";
+/** Resolve the Session's effective answer mode without writing anything. */
+function answerModePolicy(ctx, agent) {
+	let service;
+	try {
+		service = ctx.get(ANSWER_MODE_SERVICE);
+	} catch {
+		return {
+			restricted: true,
+			mode: null
+		};
+	}
+	if (service === void 0 || service === null) return {
+		restricted: false,
+		mode: "agent"
+	};
+	const read = typeof service === "object" || typeof service === "function" ? Reflect.get(service, "effectiveMode") : void 0;
+	if (typeof read !== "function") return {
+		restricted: true,
+		mode: null
+	};
+	let mode;
+	try {
+		mode = read.call(service, agent);
+	} catch {
+		return {
+			restricted: true,
+			mode: null
+		};
+	}
+	if (mode === "chat" || mode === "plan") return {
+		restricted: true,
+		mode
+	};
+	if (mode === "agent" || mode === "debug") return {
+		restricted: false,
+		mode
+	};
+	return {
+		restricted: true,
+		mode: null
+	};
+}
+function restrictedMessage(displayName, mode) {
+	return mode === null ? `当前回答模式状态不可用，外部引擎 ${displayName} 已暂停；请重新选择回答模式后再继续。` : `当前回答模式为 ${mode}，外部引擎 ${displayName} 在只读限制下不可用；请切换到 Agent 或 Debug 后再继续。`;
+}
 /**
 * Trailing note of the rendered Session prompt: an engine runs its own toolset, so the note names
 * either the mounted plugin tools or the ones this engine cannot reach.
@@ -1114,6 +1161,9 @@ var EngineRoute = class {
 		this.auxiliaryFallback = auxiliaryFallback;
 		this.adapter = new EngineRouteAdapter(this);
 	}
+	answerMode(agent) {
+		return answerModePolicy(this.ctx, agent);
+	}
 	/** Observe only the live engine for this Session. This never opens or wakes a conversation. */
 	processStatus(sessionId) {
 		const entry = this.entries.get(brandString(sessionId));
@@ -1152,6 +1202,8 @@ var EngineRoute = class {
 			return;
 		}
 		if (!entry || entry.agent !== agent) throw new Error("no-process");
+		const policy = this.answerMode(agent);
+		if (policy.restricted) throw new HarnessEngineError(restrictedMessage(this.engine.displayName, policy.mode), "HARNESS_ANSWER_MODE_RESTRICTED");
 		const api = entry.conversation;
 		if (action === "steer" && api.steer && this.active.has(agent) && value.trim()) return api.steer(value);
 		if (action === "compact" && api.compact && !this.active.has(agent)) {
@@ -1218,6 +1270,16 @@ var EngineRoute = class {
 	}
 	async runTurn(agent, options, queue, signal) {
 		const name = this.engine.displayName;
+		const policy = this.answerMode(agent);
+		if (policy.restricted) {
+			const entry = this.entries.get(agent.id);
+			if (entry !== void 0 && entry.agent === agent) try {
+				await this.drop(entry);
+			} catch (error) {
+				this.ctx.logger.warn(`harness ${this.engine.id}: restricted-mode release failed: %o`, error);
+			}
+			throw stepFailure("HARNESS_ANSWER_MODE_RESTRICTED", restrictedMessage(name, policy.mode));
+		}
 		const binding = this.records.bindingOf(agent.session);
 		if (binding !== null && (binding.engine !== this.engine.id || binding.provider !== options.provider || binding.model !== options.model || binding.reasoningEffort !== void 0 && binding.reasoningEffort !== options.reasoningEffort)) throw stepFailure("HARNESS_MODEL_LOCKED", `This session is bound to ${binding.provider}/${binding.model}; start a new session to use ${name}.`);
 		const recorded = this.records.conversationOf(agent.session, this.engine.id);
@@ -1641,6 +1703,7 @@ var EngineRoute = class {
 		return Object.fromEntries(answers.map((a) => [a.id, a.custom ? [...a.selected, a.custom] : a.selected]));
 	}
 	async decide(agent, request, signal) {
+		if (this.answerMode(agent).restricted) return "deny";
 		const preset = this.ctx.get("permissionPresets")?.current(agent.session);
 		const mode = (preset === void 0 ? void 0 : this.engine.permission.presets[preset]) ?? this.engine.permission.fallback;
 		if (mode === "allow") return "allow";

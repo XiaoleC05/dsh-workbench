@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { apply, Config, inject, name } from '../index.js'
+import { ANSWER_MODE_SERVICE, apply, Config, inject, name } from '../index.js'
 import { FEATURES, FEATURES_PATH, createFeatureGate } from '../src/features.js'
 import { createModeController, MODE_PATH } from '../src/answer-mode/index.js'
 import { GRILLING_SKILL, GRILL_ME_SKILL } from '../src/skills.js'
@@ -15,6 +15,7 @@ function hostHarness(options = {}) {
   const agents = new Map()
   const disposers = []
   const registeredSkills = new Map()
+  const provided = {}
   const skills = options.skills === undefined
     ? {
         register(definition) {
@@ -43,6 +44,12 @@ function hostHarness(options = {}) {
   if (options.configEditor !== undefined) base.configEditor = options.configEditor
   const ctx = {
     get: n => base[n],
+    ...(options.withoutProvide === true ? {} : {
+      provide(name, value) {
+        provided[name] = value
+        return () => { if (provided[name] === value) delete provided[name] }
+      },
+    }),
     effect(fn) { const d = fn(); if (typeof d === 'function') disposers.push(d); return d },
     on(event, fn) { events.set(event, fn); return () => {} },
     logger: { info() {}, warn() {}, error() {} },
@@ -50,7 +57,7 @@ function hostHarness(options = {}) {
   }
   if (options.withInject !== false) ctx.inject = (_deps, callback) => callback(ctx)
   apply(ctx, options.config ?? {})
-  return { base, ctx, routes, guards, sections, events, agents, disposers, registeredSkills }
+  return { base, ctx, routes, guards, sections, events, agents, disposers, registeredSkills, provided }
 }
 
 function makeResponse() {
@@ -74,6 +81,7 @@ async function call(route, method, body, peer = ADMITTED, url = route.path) {
 
 test('manifest exports: loader name, inject and a config accepting old features plus answerMode', () => {
   assert.equal(name, 'session-control')
+  assert.equal(ANSWER_MODE_SERVICE, 'answerMode')
   assert.deepEqual(inject, ['webServer', 'systemPrompt'])
   assert.deepEqual(Config({}), {})
   const out = Config({ features: { answerMode: false, grilling: false, voice: true }, answerMode: { note: 1 } })
@@ -88,6 +96,8 @@ test('apply mounts the preserved mode route, the new feature route, guard, promp
   assert.equal(h.routes.has(MODE_PATH), true)
   assert.equal(h.guards.length, 1)
   assert.equal(h.sections.length, 1)
+  assert.equal(typeof h.provided.answerMode?.effectiveMode, 'function')
+  assert.equal(Object.isFrozen(h.provided.answerMode), true)
   assert.deepEqual([...h.registeredSkills.keys()], ['grilling', 'grill-me'])
   assert.equal(h.registeredSkills.get('grilling').content, GRILLING_SKILL)
   assert.equal(h.registeredSkills.get('grill-me').content, GRILL_ME_SKILL)
@@ -148,6 +158,13 @@ test('the host applies with no skills service and without ctx.inject, and still 
   assert.equal(h.registeredSkills.size, 0)
   assert.ok(h.routes.get('/assist-suite/answer-mode'))
   // withInject:false falls back to safeGet(ctx, "skills"); the harness lost it only because services overrides it.
+})
+
+test('the host applies without ctx.provide and still mounts the mode route and guard', () => {
+  const h = hostHarness({ withoutProvide: true })
+  assert.ok(h.routes.get('/assist-suite/answer-mode'))
+  assert.equal(h.guards.length, 1)
+  assert.equal(h.provided.answerMode, undefined)
 })
 
 test('feature route rejects bad method, invalid body and unauthenticated peers', async () => {
