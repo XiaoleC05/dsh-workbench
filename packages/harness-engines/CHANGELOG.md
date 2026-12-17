@@ -2,6 +2,13 @@
 
 六个发布包（`dsh-harness-bundle`、`dsh-harness` 与四个 `dsh-harness-engine-*`）保持同一版本。发布入口为 `harness-bundle`，其 [专用 CHANGELOG](harness-bundle/CHANGELOG.md) 与发布工具读取的版本标题同步。
 
+## 0.3.0-alpha.10 — 2026-12-18
+
+- 六个发布包统一到 `0.3.0-alpha.10`（版本与发布资产同步；兼容声明与许可保持）。
+- 新增 `harness-engine-opencode` 运行行：`engine: opencode`、`displayName: OpenCode`、`preset: harness-opencode`、`command: opencode`、`args: [acp]`、`configOptions: { model: model }`（不映射 effort）、`resume: [load]`。
+- `routes.opencode` 按 OpenCode 2.6.1 ACP 实测广告列出 11 个模型，默认 `opencode/big-pickle`，输入模态 `[text, image]`，未知的 `contextWindow` 省略且不声明 `efforts`/`defaultEffort`。
+- 引擎中心 OpenCode 改为 integrated 并启用配置、检测、实测入口，安装命令为 `npm install -g @opencode/cli`、`opencode --version`，文案提示用 `opencode auth login` 登录并说明未验证登录后的模型可用性；Oh My Pi、Kimi Code CLI、MiniMax Code、ZCode 仍为 catalog 并保持禁用。
+
 ## 0.3.0-alpha.9 — 2026-12-18
 
 - 六个发布包统一到 `0.3.0-alpha.9`（版本与发布资产同步；兼容声明与许可保持）。
