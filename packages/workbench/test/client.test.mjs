@@ -44,6 +44,18 @@ test('workbench subscribes to official plugin changes and presents partial or re
   assert.match(client, /void Promise\.all\(\[refreshState\(\)\.catch\(\(\) => \{\}\), loadOverview\(\)\]\)/)
 })
 
+test('the input-studio entry is presented as quick prompts only', () => {
+  const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const catalog = readFileSync(new URL('../lib/catalog.js', import.meta.url), 'utf8')
+  assert.match(client, /fInput: '快捷提问', fInputD: '[^']*每条已完成的正式回答[^']*快捷提问/)
+  assert.match(client, /fInput: 'Quick prompts', fInputD: '[^']*completed formal answer/)
+  assert.match(catalog, /"title": "快捷提问"/)
+  assert.match(catalog, /"description": "每条已完成的正式回答下方的快捷提问/)
+  assert.doesNotMatch(catalog, /输入增强|提示词优化|离线语音/)
+  assert.equal(client.includes("fInput: '输入增强'"), false)
+  assert.equal(client.includes("fInput: 'Input studio'"), false)
+})
+
 test('plugin management opens conversation-only plugins with the shared action', () => {
   const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   const catalog = readFileSync(new URL('../lib/catalog.js', import.meta.url), 'utf8')

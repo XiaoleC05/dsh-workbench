@@ -1,23 +1,21 @@
 /**
- * dsh-input-studio — 输入增强独立插件的宿主入口（行 id: input-studio）。
+ * dsh-input-studio — 快捷提问插件宿主入口（行 id: input-studio，包名暂留）。
  *
- * 包装 pro-prompt：提示词优化与快捷提问。离线语音已下线，但保留其源码、
- * proPrompt 配置段与 storages/assist-suite/local-asr 模型缓存。
- * 独立拥有 /input-studio/features 两个开关，并负责 pro-prompt 的卸载清理。
+ * 只保留快捷提问：读取旧 proPrompt.quickPrompts 段并提供只读目录路由。
+ * 旧 proPrompt 的 optimize/voice 字段与 features.optimize/voice 被忽略，不写入 profile。
  */
 import z from '@deepseek-ai/schemastery'
-import * as proPrompt from './src/pro-prompt/index.js'
 import { createFeatureGate, lockedFeatures, mountFeatureRoutes } from './src/features.js'
 import { createModuleLogger } from './src/kit.js'
-import { createCallCounters } from './src/summary.js'
+import { registerQuickPromptRoute, resolveQuickPrompts } from './src/quick-prompts.js'
 
 export const VERSION = '0.2.1'
 export const name = 'input-studio'
 
-/** The route surface needs the web server; llm/agents/sessions are read optionally. */
+/** The route surface needs the web server; llm/agents/sessions are no longer read. */
 export const inject = ['webServer']
 
-/** proPrompt keeps the old section shape; features only recognises its two active ids. */
+/** Old config sections stay accepted for compatibility; only quickPrompts and enabled are read. */
 export const Config = z.object({
   proPrompt: z.any(),
   features: z.any(),
@@ -63,59 +61,32 @@ export function apply(ctx, rawConfig) {
   const promptConfig = section(raw.proPrompt)
   const gate = createFeatureGate(raw.features, { locked: lockedFeatures({ proPrompt: promptConfig }) })
   const log = createModuleLogger(ctx, 'input-studio')
-  const counters = createCallCounters()
-  const observe = (event) => { counters.record(event) }
-  let handle
-  const mount = () => proPrompt.apply(ctx, promptConfig, { gate, observe })
-  if (typeof ctx.effect === 'function') {
-    // pro-prompt.apply never wires its own dispose; own it here so a future
-    // service teardown stays tied to the plugin effect.
-    ctx.effect(() => {
-      handle = mount()
-      return () => {
-        const current = handle
-        handle = undefined
-        try { current?.dispose?.() } catch { /* teardown must not throw */ }
-      }
-    }, 'input-studio:pro-prompt')
+  const warnings = []
+  const quickPrompts = resolveQuickPrompts(promptConfig.quickPrompts, warnings)
+  for (const warning of warnings) log('warn', 'input-studio.config-warning', { warning })
+
+  // proPrompt.enabled=false keeps the old kill switch: no quick-prompt route,
+  // while the feature route still reports quickPrompts as locked off.
+  if (promptConfig.enabled === false) {
+    log('info', 'input-studio.quick-prompts-disabled')
   } else {
-    handle = mount()
+    registerQuickPromptRoute(ctx, { quickPrompts, version: VERSION, log })
   }
+  mountFeatureRoutes(ctx, gate)
 
-  // The feature route stays even when proPrompt.enabled=false so the page can
-  // report both switches as locked-off instead of silently missing.
-  mountFeatureRoutes(ctx, gate, { observe })
-
-  const getSummary = () => {
-    const optimize = gate('optimize')
-    const quickPrompts = gate('quickPrompts')
-    const calls = counters.snapshot()
-    const defaultMode = typeof handle?.config?.defaultMode === 'string' ? handle.config.defaultMode : ''
-    const quickPromptCount = Array.isArray(handle?.config?.quickPrompts) ? handle.config.quickPrompts.length : 0
+  registerWorkbenchSummary(ctx, () => {
+    const quickPromptsOn = gate('quickPrompts')
     return {
       id: 'input-studio',
-      title: '输入增强',
+      title: '快捷提问',
       version: VERSION,
-      headline: '优化' + (optimize ? '开' : '关')
-        + ' · 快捷提问' + (quickPrompts ? '开' : '关'),
-      optimize,
-      quickPrompts,
-      defaultMode,
-      optimizeCalls: calls.optimize,
-      lastCallAt: calls.lastAt === null ? '' : new Date(calls.lastAt).toISOString(),
-      quickPromptCount,
-      features: { optimize, quickPrompts },
-      recentCalls: {
-        optimize: calls.optimize,
-        total: calls.total,
-        lastKind: calls.lastKind,
-        lastAt: calls.lastAt,
-      },
-      text: '优化调用 ' + calls.optimize + ' 次'
-        + ' · 默认模式 ' + (defaultMode || '未设置'),
+      headline: '快捷提问' + (quickPromptsOn ? '开' : '关') + ' · ' + quickPrompts.length + ' 条',
+      quickPrompts: quickPromptsOn,
+      quickPromptCount: quickPrompts.length,
+      features: { quickPrompts: quickPromptsOn },
+      text: '每条已完成回答下方显示 ' + quickPrompts.length + ' 条快捷提问',
     }
-  }
-  registerWorkbenchSummary(ctx, getSummary, log)
+  }, log)
 
   // The plugin effect owns teardown; never return an object from apply (Cordis
   // treats an apply return value as an effect disposer).

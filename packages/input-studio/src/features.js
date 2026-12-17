@@ -1,9 +1,9 @@
-// Feature switches for the input-studio bundle: optimize and quick prompts.
+// Feature switch for the input-studio bundle: quick prompts only.
 //
 // The gate is the single truth every module reads. Unknown keys (including the
-// retired `voice` id) are ignored and gate to false. A feature the profile config
-// already turned off (proPrompt.enabled === false) stays off and is reported as
-// locked until the config is changed.
+// retired `optimize` and `voice` ids) are ignored and gate to false. A feature the
+// profile config already turned off (proPrompt.enabled === false) stays off and
+// is reported as locked until the config is changed.
 
 import { createModuleLogger, safeGet } from './kit.js'
 import { guard, guardMessage, readJsonBody, sendError, sendJson } from './web.js'
@@ -12,14 +12,8 @@ export const FEATURES_PATH = '/input-studio/features'
 
 const MAX_BODY_BYTES = 4 * 1024
 
-/** The two switches this bundle owns, in page order. */
+/** The single switch this bundle owns. */
 export const FEATURES = Object.freeze([
-  {
-    id: 'optimize', group: 'input',
-    zh: '提示词优化', en: 'Prompt optimization',
-    zhDesc: '输入框右侧 ✦ 按钮：用当前对话的模型直接优化并替换当前输入。',
-    enDesc: 'Composer ✦ button: rewrite or structure the draft with the current conversation model.',
-  },
   {
     id: 'quickPrompts', group: 'input',
     zh: '快捷提问', en: 'Quick prompts',
@@ -41,7 +35,7 @@ function asBoolean(value, fallback) {
 }
 
 /**
- * Build the gate from the `features` section: `{ optimize, quickPrompts }`.
+ * Build the gate from the `features` section: `{ quickPrompts }`.
  * @param {unknown} [raw] - the row's `features` section
  * @param {{locked?: Record<string, boolean>}} [options] - ids the profile config already turned off
  * @returns {((id: string) => boolean) & {ids: readonly string[], has: Function, isLocked: Function, set: Function, values: Function, snapshot: Function, subscribe: Function}}
@@ -93,7 +87,7 @@ export function createFeatureGate(raw, options = {}) {
 
 /**
  * Which features the profile config already turned off. `proPrompt.enabled === false`
- * locks both remaining switches and leaves retired ids gate-false.
+ * locks quickPrompts and leaves retired ids gate-false.
  * @param {{proPrompt?: unknown, enabled?: unknown}} [raw] - the row's config, or the proPrompt section itself
  * @returns {Record<string, boolean>}
  */
@@ -101,7 +95,7 @@ export function lockedFeatures(raw) {
   const config = raw !== null && typeof raw === 'object' ? raw : {}
   const prompt = config.proPrompt !== null && typeof config.proPrompt === 'object' && !Array.isArray(config.proPrompt) ? config.proPrompt : {}
   const off = prompt.enabled === false || config.enabled === false
-  return { optimize: off, quickPrompts: off }
+  return { quickPrompts: off }
 }
 
 /** Write the current switch values into this row's config, when it can be edited. */
