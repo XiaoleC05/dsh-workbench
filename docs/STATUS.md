@@ -10,7 +10,8 @@
 - 引擎中心 OMP 与 MiniMax 仍为 catalog-only（未取得模型证据），但 install 从 catalog 改为 command，显示真实官方安装/验证/登录命令：OMP `irm https://omp.sh/install.ps1 | iex`、`omp --version`、`omp login`；MiniMax `npm install -g @minimax-ai/code`、`mcode --version`、`mcode login`。ZCode 仍 catalog-only 无安装说明。
 - 引擎套件发布 `engines-v0.3.0-alpha.11`（非 draft，6 个资产，tag 指向 `6b702e8323980fd09bb62ef7adb7eb0def0b870e`）；已安装并重载 `dsh-harness-bundle@0.3.0-alpha.11`。全量 **1302 通过 / 6 跳过**；插件 286 行 / 256 active / 0 diagnostic；`check-all` 通过。
 - OpenCode 取消补充：通过 ACP `session/prompt` 启动长列表生成，800ms 后发送 `session/cancel` 通知；prompt 返回 `stopReason=cancelled`，updateCount 1，无 agent 文本（`cancelRequested=true`）。这是直接 ACP 探针，不是 DSH UI。
-- 未验证：Kimi 登录后的 session/new、根级 `-m` 预选实际效果、模型调用/额度；OMP 与 MiniMax 没有运行行、没有模型目录；OpenCode 其他模型/工具权限/DSH UI 路径仍未验证。
+- OpenCode 工具路径实测：读工具读取探针文件返回 `OK`；写工具创建 `probe-write.txt` 内容 `DENIED` 成功；两次调用均未发出任何 `session/request_permission` 反向请求（`reverseRequests` 为空），即使原始客户端对反向请求都回 `-32601`。说明 OpenCode 默认 build 模式直接执行内建工具，DSH 的 ACP permission presets 只能约束会请求审批的 agent，当前无法约束 OpenCode 工具；这是未解决的权限风险，需在 OpenCode 配置或集成层补实际权限策略。探针文件已清理；工具调用是直接 ACP 探针，不是 DSH UI。
+- 未验证：Kimi 登录后的 session/new、根级 `-m` 预选实际效果、模型调用/额度；OMP 与 MiniMax 没有运行行、没有模型目录；OpenCode 其他模型、权限拒绝路径与 DSH UI 路径仍未验证。
 
 ## 修订版第八轮开发记录（2026-12-18，已发布）
 
