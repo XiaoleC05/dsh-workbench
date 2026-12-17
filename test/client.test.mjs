@@ -111,16 +111,15 @@ test('workbench distinguishes activation phases, read-only reasons and optional 
   assert.match(client, /item\.activationPhase === 'failed' \? \{ tone: 'error', key: 'activationFailed' \}/)
 })
 
-test('the input-studio entry is presented as quick prompts only', () => {
+test('the retired quick-prompt plugin is gone from the catalog and home', () => {
   const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   const catalog = readFileSync(new URL('../lib/catalog.js', import.meta.url), 'utf8')
-  assert.match(client, /fInput: '快捷提问', fInputD: '[^']*每条已完成的正式回答[^']*快捷提问/)
-  assert.match(client, /fInput: 'Quick prompts', fInputD: '[^']*completed formal answer/)
-  assert.match(catalog, /"title": "快捷提问"/)
-  assert.match(catalog, /"description": "每条已完成的正式回答下方的快捷提问/)
-  assert.doesNotMatch(catalog, /输入增强|提示词优化|离线语音/)
-  assert.equal(client.includes("fInput: '输入增强'"), false)
-  assert.equal(client.includes("fInput: 'Input studio'"), false)
+  assert.equal(catalog.includes('"id": "input-studio"'), false)
+  assert.equal(catalog.includes('"repository": "XiaoleC05/dsh-input-studio"'), false)
+  assert.equal(catalog.includes('"title": "快捷提问"'), false)
+  for (const text of ['input-studio', 'fInput', 'inputStudioNavigation', '快捷提问', 'Quick prompts']) {
+    assert.equal(client.includes(text), false, text + ' should be removed')
+  }
 })
 
 test('answer mode copy names the current discuss/execute modes', () => {

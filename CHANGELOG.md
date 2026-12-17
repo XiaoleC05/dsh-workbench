@@ -1,5 +1,10 @@
 # 变更日志
 
+## 0.4.0 — 2026-12-18
+
+- 移除快捷提问功能：从受管插件目录、首页入口、导航映射、图标和中英文文案中删除 input-studio；受管插件由 8 个变成 7 个。
+- dsh-input-studio 已停用并从 profile 卸载；该插件仓库转为私有，本地仓库删除。
+
 ## 0.3.0 — 2026-12-18
 
 - 仓库恢复为独立的 Workbench 插件；受管插件分别从自己的 GitHub 仓库（dsh-input-studio、dsh-personalization、dsh-session-control、dsh-rd-suite、dsh-github-workflow、dsh-game-sim、dsh-work-pets、dsh-harness-engines）读取 Releases。

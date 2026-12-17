@@ -1,12 +1,12 @@
 # dsh-workbench
 
-自研 DSH 插件的统一入口和管理器：一个管理器和八个功能插件从这里打开、安装、启停和更新。
+自研 DSH 插件的统一入口和管理器：一个管理器和七个功能插件从这里打开、安装、启停和更新。快捷提问插件已退役，不再属于受管目录。
 
-> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.3.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.4.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 安装与升级
 
-Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是本仓库的 GitHub Releases：tag `workbench-v0.3.0`，资产 `dsh-workbench-0.3.0.tgz`；在 DSH「插件 → 添加插件」选择资产，或开发时选择本目录。已有 0.1.x / 0.2.x 安装可直接升级到 0.3.0；不保留旧版本，也不提供回退。
+Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是本仓库的 GitHub Releases：tag `workbench-v0.4.0`，资产 `dsh-workbench-0.4.0.tgz`；在 DSH「插件 → 添加插件」选择资产，或开发时选择本目录。已有 0.1.x / 0.2.x / 0.3.0 安装可直接升级到 0.4.0；不保留旧版本，也不提供回退。
 
 ## 功能
 
@@ -49,7 +49,6 @@ Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是�
 
 | 模块 | GitHub 仓库 |
 |---|---|
-| 快捷提问 | `XiaoleC05/dsh-input-studio` |
 | 个性化 | `XiaoleC05/dsh-personalization` |
 | 会话控制 | `XiaoleC05/dsh-session-control` |
 | 研发模式 | `XiaoleC05/dsh-rd-suite` |
@@ -83,13 +82,10 @@ Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是�
 
 ## 开发与验证
 
-在仓库根目录运行 `pnpm install` 后：
+在仓库根目录运行：
 
 ```powershell
-cd packages/workbench
 node --test test/*.test.mjs
-cd ../..
-node scripts/check-all.mjs
 ```
 
 本地源码仅用于开发，不会自动变为已安装版本；未发布的新插件没有 Release 时，Workbench 会显示未找到发布版。

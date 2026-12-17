@@ -28,7 +28,6 @@ window.__ModuleLoader__.load({
         viewInPluginManager: '在插件管理中查看',
         navAria: '工作台页面', homeTab: '首页', overviewTab: '运行概览', pluginsTab: '插件管理', appTab: '应用管理', diagnosticsTab: '运行诊断',
         groupCommon: '常用功能', groupCollab: '多模型协作', groupMore: '更多功能', groupOptional: '可选扩展',
-        fInput: '快捷提问', fInputD: '在每条已完成的正式回答下方显示快捷提问，点击引用该回答后再发送。',
         fPersonal: '个性化', fPersonalD: '画像、规则卡、风格预设与最终生效规则。',
         fAnswer: '回答模式', fAnswerD: '讨论（只读）与执行（全工具）。',
         fRd: '研发模式', fRdD: '分级流水线、领域技能、验证与独立验收。',
@@ -81,7 +80,6 @@ window.__ModuleLoader__.load({
         viewInPluginManager: 'View in Plugin Manager',
         navAria: 'Workbench views', homeTab: 'Home', overviewTab: 'Overview', pluginsTab: 'Plugins', appTab: 'Application', diagnosticsTab: 'Diagnostics',
         groupCommon: 'Frequently used', groupCollab: 'Multi-model collaboration', groupMore: 'More features', groupOptional: 'Optional extension',
-        fInput: 'Quick prompts', fInputD: 'Quick-prompt chips under every completed formal answer; a click quotes that answer before sending.',
         fPersonal: 'Personalization', fPersonalD: 'Profile, rule cards, style presets and the effective rule preview.',
         fAnswer: 'Answer mode', fAnswerD: 'Discuss (read-only) and Execute (all tools).',
         fRd: 'Development mode', fRdD: 'Tiered workflow, domain skills, verification and independent review.',
@@ -185,7 +183,6 @@ window.__ModuleLoader__.load({
 
     const GROUPS = [
       { key: 'groupCommon', layout: 'primary', items: [
-        { key: 'fInput', desc: 'fInputD', pluginId: 'input-studio', panelId: 'input-studio', view: 'overview', nav: 'inputStudioNavigation' },
         { key: 'fAnswer', desc: 'fAnswerD', pluginId: 'session-control', panelId: 'session-control', view: 'answer-mode', nav: 'sessionControlNavigation' },
         { key: 'fEngines', desc: 'fEnginesD', pluginId: 'engines', panelId: 'harness-engines' },
       ] },
@@ -209,7 +206,6 @@ window.__ModuleLoader__.load({
     ];
 
     const ICONS = {
-      fInput: ['M12 3l1.9 4.6 4.6 1.9-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3Z', 'M19 14l1 2.3 2.3 1-2.3 1L19 21l-1-2.7-2.3-1 2.3-1L19 14Z', 'M5 15l.7 1.6 1.6.7-1.6.7L5 20l-.7-1.6-1.6-.7 1.6-.7L5 15Z'],
       fAnswer: ['M4 5h16v11H9l-5 4V5Z', 'M8 9h8', 'M8 12h5'],
       fEngines: ['M8 8h8v8H8z', 'M12 2v3', 'M12 19v3', 'M2 12h3', 'M19 12h3', 'M5 6l2 2', 'M17 16l2 2', 'M19 6l-2 2', 'M7 16l-2 2'],
       fPersonal: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M4 21a8 8 0 0 1 16 0'],
@@ -243,7 +239,7 @@ window.__ModuleLoader__.load({
     ].join('\n');
 
     const PROVIDER_LABELS = {
-      'input-studio': 'fInput', 'personalization': 'fPersonal', 'session-control': 'fAnswer', 'github-workflow': 'fGithub',
+      'personalization': 'fPersonal', 'session-control': 'fAnswer', 'github-workflow': 'fGithub',
       'collaboration': 'fCascade', 'game-sim': 'fCascade', 'rd-suite': 'fRd', 'harness': 'fEngines', 'engines': 'fEngines', 'work-pets': 'fPets',
     };
 
