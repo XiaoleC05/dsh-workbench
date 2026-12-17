@@ -1,12 +1,16 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 07:07（Asia/Shanghai）。
+时间：2026-12-17 08:02（Asia/Shanghai）。
 
-## 第四轮发布准备（2026-12-17，尚未发布）
+## 第四轮发布记录（2026-12-17，已发布）
 
-- 本轮准备版本：workbench 0.2.0、input-studio 0.2.0、github-workflow 0.2.0、game-sim 0.11.0、rd-suite 2.1.0、session-control 0.1.1、harness 六包 0.3.0-alpha.3（六包同版）；personalization、work-pets、mcp-config 保持 0.1.0。本轮只补文档、CHANGELOG、包元数据与版本同步；没有执行 release、没有创建 tag、没有更换 profile。发布参数、打包与两项验收见 [RELEASE.md](RELEASE.md)。
+- 本轮已由 `github_workflow release` 发布并回读校验 7 个非 draft Release，tag 均指向 `3d2405b4774264a91c5e83faf6668a5884f8b09e`：`workbench-v0.2.0`、`input-studio-v0.2.0`、`session-control-v0.1.1`、`rd-v2.1.0`、`github-workflow-v0.2.0`、`game-sim-v0.11.0`、`engines-v0.3.0-alpha.3`（6 个资产）。URL 均为 `https://github.com/XiaoleC05/dsh-workbench/releases/tag/<tag>`，资产 size/digest 均由工具回读确认。personalization、work-pets、mcp-config 保持 0.1.0，没有重发。
+- 发版前全量 `node scripts/test-all.mjs`：10 组，1246 通过 / 6 跳过；`node scripts/check-all.mjs` 通过。已用新版打包与安装流程换入 engines 0.3.0-alpha.3，`desktop.mjs --check` 7 项哈希通过；当前 `main` 为 `3d2405b`。
+- 真实读取 GitHub API 后，Workbench `fetchReleases`/`selectLatestRelease`/`selectReleaseAsset` 对 8 个受管模块均选到预期最新版本、精确资产名、size 与非空 sha256；engines 的五个成员资产全部匹配。本轮未在本机把 linked 源码插件替换成 Release 安装包，因此“从新 Release 实际下载并安装更新”仍待干净 profile 或后续验收执行。
+- 发布过程遇到本机代理偶发 TLS EOF：凭工具重试成功；直连 HTTP/2 更长上传会触发 20 秒超时，已恢复原 Git 配置。
+- agy ACP 直接调用证据已记录；其中 `gemini-4-argon` 在提供方返回 400 deprecated，四族不能视为全部有效。当前 harness 目录仍由生效配置推导四族，未据一次失败自动下架；后续应加可用性/弃用提示或配置排除。
 - agy ACP 直接调用证据（2026-12-17，不是 DSH 端回归）：使用 `D:\02_AI_Tools\agy\cli\agy.exe acp` 直接执行 `initialize`、`session/new`、`set_config_option(model, thought_level=low)` 与 `session/prompt("只回复 OK")`，不经过 DSH、不启用工具、不带附件。`gemini-4-hydrogen`、`gemini-4-neon`、`gemini-4-carbon` 均返回 `stopReason=end_turn` 并回复 `OK`；usage 分别为 hydrogen `6920/30`（total `6950`）、neon/carbon `11273/1`（total `11274`）。`gemini-4-argon` 返回 `400 model_deprecated`（`The requested model has been deprecated and is no longer available`），无 usage。agy ACP 日志显示每次 prompt 对 hydrogen/neon/carbon 都会同时发出两个 Gateway 请求：一个固定为默认 `gemini-4-hydrogen`，另一个为所选 family；argon 同样先发 hydrogen，再发 argon 并以 400 失败。
-- 已知限制：四个 Gemini family 并非全部有效（argon 不可用），且 ACP 内部还有一次固定默认模型请求。以上仅为 agy ACP 的直接调用证据，**不是 DSH 端完整真实调用回归**（DSH UI 未点测），也不代表上游模型身份已独立验证。harness 变更日志同步记录，尚未发布。
+- 已知限制：四个 Gemini family 并非全部有效（argon 不可用），且 ACP 内部还有一次固定默认模型请求。以上仅为 agy ACP 的直接调用证据，**不是 DSH 端完整真实调用回归**（DSH UI 未点测），也不代表上游模型身份已独立验证。harness 变更日志同步记录。
 
 ## 第三轮全插件自检与修复
 
