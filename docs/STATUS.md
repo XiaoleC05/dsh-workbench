@@ -1,6 +1,14 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 22:35（Asia/Shanghai）。
+时间：2026-12-17 22:45（Asia/Shanghai）。
+
+## 修订版第四轮开发记录（2026-12-17，已发布）
+
+- 引擎中心“检测环境”接入（PR #151）：通过 slot inject 使用现有 Harness `check` 诊断，仅在用户显式点击后调用并传 AbortSignal；只为已注册六引擎提供（DeepSeek Harness、Claude Code、Codex、Pi、Antigravity、Grok Build），显示 installed/auth/network/models 与检测时间，支持加载、取消、错误重试和诊断缺行提示；打开/进入详情不自动检测，不调用 probeModel、不发送 prompt、不写设置或绑定。未接入的 OpenCode、Oh My Pi、Kimi Code CLI、MiniMax Code、ZCode 保持禁用并说明仅介绍；配置引擎与实测模型仍禁用。
+- 快捷提问 Tooltip（PR #150）：input-studio build-client 内联自有 shared/ui/tooltip；快捷提问胶囊使用 Tooltip 显示完整提示词（hover/focus），保留可见 label、aria-label 与确认/提交逻辑，移除该点原生 title；重建 client.js。
+- 两个 Release 已由 `github_workflow release` 发布并回读校验（非 draft）：`input-studio-v0.3.1`（资产 dsh-input-studio-0.3.1.tgz 51220 bytes）与 `engines-v0.3.0-alpha.7`（6 个资产），tag 均指向 `4ae87a35a02f927474f1516aaade5a67f5118ddb`。已安装并重载 `dsh-harness-bundle@0.3.0-alpha.7`、`dsh-input-studio@0.3.1`。
+- 全量 `node scripts/test-all.mjs`：11 组，**1273 通过 / 6 跳过**（workbench 33、input-studio 41、session 97、rd 337、harness 277/5 等）；`check-all` 通过；`plugin_manager` 284 行 / 254 active / 0 diagnostic。
+- 未验证：alpha.7 的“检测环境”仅由 React/集成测试 mock 覆盖，未在实机点击真实 check RPC；可能触发已注册 CLI 的登录/模型列表探测和网络 HEAD，只在显式点击后发生；未发 prompt、不改配置。引擎中心配置引擎/实测模型、真实会话选择仍待实现；四新 CLI 仍未安装/接入。
 
 ## 修订版第三轮开发记录（2026-12-17，已发布）
 
