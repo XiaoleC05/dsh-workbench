@@ -83,7 +83,6 @@ function loadDictionaries(file) {
   return dictionaries
 }
 
-// cards.js 是宿主侧总览卡，apply 依赖真实客户端状态，不在本检查范围内。
 // 代码修正与记忆库的界面已移除，这两个模块不再有字典。
 const MODULES = ['hub-rd.js']
 

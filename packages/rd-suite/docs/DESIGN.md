@@ -46,7 +46,7 @@ dsh-rd-suite bundle
                    委派：subagent / subagent_fork / review_agent（同一 rd 预设）
   skills/          rd-spec · rd-code-standards · rd-testing · rd-web
                    rd-data · rd-ai · rd-ecosystem · rd-selftest（按需加载）
-  client-sources/  工作台入口页 · 模式卡片 · code-pipeline 占位
+  client-sources/  工作台入口页 · code-pipeline 占位
 dsh-github-workflow bundle（独立 Host-only）
   github_workflow 工具 + github:issue-first-workflow 提示词 section（order 700）
 dsh-mcp-config bundle（独立配置型）
@@ -55,6 +55,8 @@ dsh-mcp-config bundle（独立配置型）
 
 运行时数据流：用户任务 → 分级 → 规格卡 → 计划 → 实现 → 验证 → （独立验收）→ 交付报告。
 模式自身的改动走变更流程（§9）：用户批准 → 改 bundle → 校验 → 新会话生效；不做自动复盘进化。
+
+Agent 预设设置项只由宿主官方插件注册；研发包不再 vendored 或 shadow 该设置页。研发模式的说明与用法在随包的 `docs/GUIDE.zh.md` / `docs/GUIDE.md`，由 `locale/*.json` 的 `meta.detail` 指向插件详情页；`preset-rd` 仍是官方预设列表中的可选项。
 
 ## 3 分级与流水线
 

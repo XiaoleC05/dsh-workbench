@@ -25,7 +25,7 @@ Workbench 启用时从 Workbench 首页「研发模式」打开研发工作台�
 
 ## 维护
 
-源码全部在本仓库：入口 `index.js`，状态数据在 `code-pipeline/`，界面在 `client-sources/`（入口页 `hub-rd.js`，卡片源由 `scripts/vendor-cards.mjs` 生成），技能在 `skills/`，测试在 `test/`。GitHub 交付源码在独立包 `packages/github-workflow/`，MCP 配置源码在独立包 `packages/mcp-config/`。改完界面运行 `node scripts/build-client.mjs`；`npm test` 跑全部用例。
+源码全部在本仓库：入口 `index.js`，状态数据在 `code-pipeline/`，界面在 `client-sources/`（入口页 `hub-rd.js`、`code-pipeline.js` 占位），技能在 `skills/`，测试在 `test/`。研发模式说明与用法在随包的 `docs/GUIDE.zh.md` / `docs/GUIDE.md`，由 `locale/*.json` 的 `meta.detail` 指向插件详情页。GitHub 交付源码在独立包 `packages/github-workflow/`，MCP 配置源码在独立包 `packages/mcp-config/`。改完界面运行 `node scripts/build-client.mjs`；`npm test` 跑全部用例。
 
 ## 已知限制
 

@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "R&D suite",
-    "description": "Choose R&D mode to plan changes, verify results, and deliver with an issue-first workflow. Open the R&D workbench to view status and tool timings. Install the separate GitHub delivery plugin to add the github_workflow tool."
+    "description": "Choose R&D mode to plan changes, verify results, and deliver with an issue-first workflow. Open the R&D workbench to view status and tool timings. Install the separate GitHub delivery plugin to add the github_workflow tool.",
+    "detail": "docs/GUIDE.md"
   }
 }
