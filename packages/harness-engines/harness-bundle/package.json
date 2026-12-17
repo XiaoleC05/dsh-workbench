@@ -1,6 +1,6 @@
 {
   "name": "dsh-harness-bundle",
-  "description": "Per-Session harness selection: lock each Session's harness and model, and run Antigravity, Grok Build, and OpenCode as Session harnesses over ACP",
+  "description": "Per-Session harness selection: lock each Session's harness and model, and run Antigravity, Grok Build, OpenCode, and Kimi Code as Session harnesses over ACP",
   "version": "0.3.0-alpha.10",
   "repository": {
     "type": "git",

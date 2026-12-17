@@ -216,3 +216,33 @@
               - id: opencode/tidepool-alpha-free
                 name: Tidepool Alpha Free
                 inputModalities: [text, image]
+    - id: harness-engine-kimi-code
+      name: 'dsh-harness-engine-acp'
+      config:
+        engine: kimi-code
+        displayName: Kimi Code
+        preset: harness-kimi-code
+        command: kimi
+        args: [acp]
+        # Root -m preselects the model before the acp command; configOptions/efforts stay unset.
+        modelArgs:
+          insertAt: 0
+          model: ['-m', '{model}']
+        resume: [load]
+        routes:
+          kimi-code:
+            displayName: Kimi Code
+            models:
+              - id: kimi-code/k3
+                name: K3
+                default: true
+                contextWindow: 1048576
+                inputModalities: [text, image]
+              - id: kimi-code/kimi-for-coding
+                name: K2.7 Coding
+                contextWindow: 1048576
+                inputModalities: [text, image]
+              - id: kimi-code/kimi-for-coding-highspeed
+                name: K2.7 Coding Highspeed
+                contextWindow: 1048576
+                inputModalities: [text, image]

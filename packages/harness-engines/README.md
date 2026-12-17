@@ -1,6 +1,6 @@
 # dsh-harness-engines
 
-在 DeepSeek Harness 里为每个会话选择 DeepSeek、Claude Code、Codex、Pi、Antigravity（ACP）、Grok Build（ACP）或 OpenCode（ACP），并在首轮后锁定引擎和模型。
+在 DeepSeek Harness 里为每个会话选择 DeepSeek、Claude Code、Codex、Pi、Antigravity（ACP）、Grok Build（ACP）、OpenCode（ACP）或 Kimi Code（ACP），并在首轮后锁定引擎和模型。
 
 > 兼容 DSH 0.3.0-rc.3 · 发布版本 0.3.0-alpha.10（六包同版） · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/harness-engines`） · [变更日志](CHANGELOG.md) · [发布入口 CHANGELOG](harness-bundle/CHANGELOG.md)
 
@@ -56,6 +56,8 @@ node scripts/desktop.mjs --profile "$env:DSH_PROFILE_DIR" --check
       name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-acp\lib\index.js'
     - id: harness-engine-opencode
       name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-acp\lib\index.js'
+    - id: harness-engine-kimi-code
+      name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-acp\lib\index.js'
     - id: harness-engine-claude-code
       name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-claude\lib\index.js'
     - id: harness-engine-codex
@@ -75,6 +77,10 @@ Claude Code 从 `settingsFile` 指向的 `settings.json` 读取当前供应商�
 Antigravity 通过 `PATH` 中的 `agy` 启动器加载 CC Switch 网关配置。Pi 原生登录与 CC Switch `models.json` 接入见 [Pi 引擎说明](harness-engine-pi/README.md)。
 
 OpenCode 通过 `opencode acp` 接入，模型目录来自 ACP 会话的 `model` 配置项；首次使用先运行 `opencode auth login`，登录状态由 OpenCode CLI 自己管理，本套件不保存其凭据。
+
+Kimi Code 通过 `kimi acp` 接入，用根级 `modelArgs` 的 `-m` 预选模型（`resume: [load]`，不声明 configOptions/efforts/authenticate）；当前按本地 `provider list --json` 预列 K3、K2.7 Coding、K2.7 Coding Highspeed 三个模型。未登录时 ACP `session/new` 会返回 Authentication required，先运行 `kimi login` 或 `kimi acp --login`；ACP 是否接受根级 `-m` 预选与登录后的模型可用性尚未验证。
+
+引擎中心也为尚未接入运行行的 Oh My Pi 与 MiniMax Code 显示官方安装、验证与登录命令（`irm https://omp.sh/install.ps1 | iex` / `omp --version` / `omp login`；`npm install -g @minimax-ai/code` / `mcode --version` / `mcode login`），但两者仍为 catalog-only，不能配置、检测或实测；ZCode 仍仅有目录介绍，不提供安装引导。
 
 ## 引擎控制台与对话界面
 

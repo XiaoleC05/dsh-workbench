@@ -40,7 +40,8 @@ export function probeEngineOptions(catalog) {
     const byId = new Map(choices.map(choice => [choice.id, choice]));
     const externalProviders = new Set(choices.filter(choice => choice.id !== NATIVE_ENGINE_ID).flatMap(providersOf));
     return ENGINE_CENTER_ENTRIES.filter(isEngineCenterRegistered).map((entry) => {
-        const choice = byId.get(entry.id);
+        // Engine ids and engine-center entry ids differ for Kimi Code (kimi-code vs kimi-code-cli).
+        const choice = byId.get(entry.id === 'kimi-code-cli' ? 'kimi-code' : entry.id);
         const providers = new Set(choice === undefined ? [] : providersOf(choice));
         if (entry.id === NATIVE_ENGINE_ID && providers.size === 0) {
             for (const group of groups)

@@ -35,12 +35,14 @@ const CATALOG: ModelCatalogSnapshot = {
     { id: 'claude-code', name: 'Claude Code', provider: 'claude', model: 'claude-fable-5-2', providers: ['claude'] },
     { id: 'codex', name: 'Codex', provider: 'openai', model: 'gpt-5-codex' },
     { id: 'opencode', name: 'OpenCode', provider: 'opencode', model: 'opencode/big-pickle', providers: ['opencode'] },
+    { id: 'kimi-code', name: 'Kimi Code', provider: 'kimi-code', model: 'kimi-code/k3', providers: ['kimi-code'] },
   ],
   groups: [
     { id: 'deepseek', models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }] },
     { id: 'claude', models: [{ id: 'claude-fable-5-2', name: 'Claude Fable' }, { id: 'claude-sonnet-4-5', name: 'Claude Sonnet' }] },
     { id: 'openai', models: [{ id: 'gpt-5-codex', name: 'GPT-5 Codex' }] },
     { id: 'opencode', models: [{ id: 'opencode/big-pickle', name: 'Big Pickle' }, { id: 'opencode/deepseek-v4.1-flash-free', name: 'DeepSeek V4.1 Flash 1214 Free' }] },
+    { id: 'kimi-code', models: [{ id: 'kimi-code/k3', name: 'K3' }, { id: 'kimi-code/kimi-for-coding', name: 'K2.7 Coding' }, { id: 'kimi-code/kimi-for-coding-highspeed', name: 'K2.7 Coding Highspeed' }] },
   ],
 }
 
@@ -91,7 +93,7 @@ describe('engine center', () => {
       'OpenCode', 'Oh My Pi', 'Kimi Code CLI', 'MiniMax Code', 'ZCode',
     ])
     expect(ENGINE_CENTER_ENTRIES.filter(isEngineCenterDetectable).map(entry => entry.name)).toEqual([
-      'DeepSeek Harness', 'Claude Code', 'Codex', 'Pi', 'Antigravity', 'Grok Build', 'OpenCode',
+      'DeepSeek Harness', 'Claude Code', 'Codex', 'Pi', 'Antigravity', 'Grok Build', 'OpenCode', 'Kimi Code CLI',
     ])
     const cards = screen.getAllByRole('button', { name: /^查看 .+ 介绍$/u })
     expect(cards).toHaveLength(11)
@@ -370,8 +372,8 @@ describe('engine center', () => {
     expect(container.textContent).toContain('opencode')
   })
 
-  it('keeps the remaining four catalog-only engines disabled after OpenCode integration', () => {
-    for (const id of ['oh-my-pi', 'kimi-code-cli', 'minimax-code', 'zcode'] as const) {
+  it('keeps the remaining three catalog-only engines disabled after Kimi Code integration', () => {
+    for (const id of ['oh-my-pi', 'minimax-code', 'zcode'] as const) {
       const { value, request, openConfig, closePage } = makeProps(id)
       const { container } = render(<EngineCenter {...value} />)
       for (const name of [zh['center.action.configure'], zh['center.action.detect'], zh['center.action.test']]) {
@@ -385,6 +387,74 @@ describe('engine center', () => {
       expect(closePage).not.toHaveBeenCalled()
       cleanup()
     }
+  })
+
+  it('enables Kimi Code configuration, environment detection, install guidance, and explicit model testing', async () => {
+    const request = vi.fn(async (method: string) => {
+      if (method === 'check') return [{ name: 'Kimi Code', installed: '已安装', auth: '需由引擎确认', network: '未配置服务地址', models: '已配置 kimi-code/k3' }]
+      if (method === 'probe-receipt') return { accepted: false, completed: false, upstreamConfirmed: false, message: '认证失败，请重新登录或检查供应商配置。' }
+      return null
+    })
+    const { value, request: requestSpy, openConfig, closePage } = makeProps('kimi-code-cli', { request })
+    const { container } = render(<EngineCenter {...value} />)
+    expect(requestSpy).not.toHaveBeenCalled()
+    const configure = screen.getByRole('button', { name: zh['center.action.configure'] }) as HTMLButtonElement
+    const detect = screen.getByRole('button', { name: zh['center.action.detect'] }) as HTMLButtonElement
+    expect(configure.disabled).toBe(false)
+    expect(detect.disabled).toBe(false)
+    expect((screen.getByLabelText(zh['center.probe.engine']) as HTMLSelectElement).value).toBe('kimi-code-cli')
+    expect((screen.getByLabelText(zh['center.probe.target']) as HTMLSelectElement).value).toBe(JSON.stringify(['kimi-code', 'kimi-code/k3']))
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.installOpen'] }))
+    expect(screen.getByText('irm https://code.kimi.com/kimi-code/install.ps1 | iex')).toBeTruthy()
+    expect(screen.getByText('kimi --version')).toBeTruthy()
+    expect(screen.getByText('kimi login')).toBeTruthy()
+    fireEvent.click(configure)
+    expect(closePage).toHaveBeenCalledOnce()
+    expect(openConfig).toHaveBeenCalledOnce()
+    expect(requestSpy).not.toHaveBeenCalled()
+    fireEvent.click(detect)
+    await waitFor(() => expect(container.querySelector('[data-check-row="installed"]')?.textContent).toContain('已安装'))
+    expect(container.querySelector('[data-status="checked"]')).not.toBeNull()
+    fireEvent.change(screen.getByLabelText(zh['center.probe.session']), { target: { value: 'session-alpha' } })
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.test'] }))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('认证失败'))
+    expect(requestSpy.mock.calls.map(call => call[0])).toEqual(['check', 'probe-receipt'])
+    expect(requestSpy.mock.calls[1]![1]).toEqual({ sessionId: 'session-alpha', provider: 'kimi-code', model: 'kimi-code/k3' })
+    expect(container.querySelector('[data-probe-result="attempt"]')).not.toBeNull()
+  })
+
+  it('shows official install commands for OMP and MiniMax while keeping them catalog-only and ZCode install-less', () => {
+    for (const [id, commands] of [
+      ['oh-my-pi', ['irm https://omp.sh/install.ps1 | iex', 'omp --version', 'omp login']],
+      ['minimax-code', ['npm install -g @minimax-ai/code', 'mcode --version', 'mcode login']],
+    ] as const) {
+      const { value, request, openConfig, closePage } = makeProps(id)
+      render(<EngineCenter {...value} />)
+      for (const name of [zh['center.action.configure'], zh['center.action.detect'], zh['center.action.test']]) {
+        expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true)
+      }
+      fireEvent.click(screen.getByRole('button', { name: zh['center.action.installOpen'] }))
+      for (const command of commands) expect(screen.getByText(command)).toBeTruthy()
+      expect(screen.getByText(zh['center.action.installSafety'])).toBeTruthy()
+      expect(request).not.toHaveBeenCalled()
+      expect(openConfig).not.toHaveBeenCalled()
+      expect(closePage).not.toHaveBeenCalled()
+      cleanup()
+    }
+    const { value } = makeProps('zcode')
+    render(<EngineCenter {...value} />)
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.installOpen'] }))
+    expect(screen.getByText(zh['center.action.installUnavailable'])).toBeTruthy()
+    expect(screen.queryByText(/irm https:\/\/omp\.sh|npm install -g @minimax-ai\/code/u)).toBeNull()
+  })
+
+  it('describes Kimi Code as integrated and points unauthenticated users at kimi login', () => {
+    for (const dictionary of [zh, en]) {
+      expect(dictionary['center.engine.kimi-code-cli.intro']).toContain('kimi login')
+      expect(dictionary['center.engine.kimi-code-cli.limit.1']).toContain('kimi login')
+    }
+    expect(zh['center.engine.kimi-code-cli.intro']).not.toMatch(/尚未提供.*运行行|没有.*运行行/u)
+    expect(en['center.engine.kimi-code-cli.intro']).not.toMatch(/no .*runtime row|does not yet provide/iu)
   })
 
   it('describes OpenCode as integrated and points unauthenticated users at opencode auth login', () => {
@@ -494,7 +564,7 @@ describe('engine center', () => {
   })
 
   it('disables detection, configuration and model testing for catalog-only engines and explains that they are not integrated', () => {
-    const { value, install, request, openConfig, closePage } = makeProps('kimi-code-cli')
+    const { value, install, request, openConfig, closePage } = makeProps('zcode')
     render(<EngineCenter {...value} />)
     const detect = screen.getByRole('button', { name: zh['center.action.detect'] }) as HTMLButtonElement
     expect(detect.disabled).toBe(true)
@@ -509,7 +579,7 @@ describe('engine center', () => {
     expect(screen.getByText(zh['center.action.configureCatalog'])).toBeTruthy()
     expect(screen.getByText(zh['center.action.configureCatalog']).textContent).toContain('尚未接入')
     expect(screen.getByText(zh['center.detect.catalog'])).toBeTruthy()
-    expect(screen.getByText(zh['center.detect.catalog']).textContent).toContain('仅介绍，尚未接入')
+    expect(screen.getByText(zh['center.detect.catalog']).textContent).toContain('尚未接入')
     expect(screen.queryByText(zh['center.detect.notRun'])).toBeNull()
     expect(screen.getByText(zh['center.badge.catalog'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: zh['center.action.installOpen'] }))
