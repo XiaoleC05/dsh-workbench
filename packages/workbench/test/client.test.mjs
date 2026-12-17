@@ -36,6 +36,33 @@ test('workbench separates home, runtime overview, plugin management, app and dia
   assert.match(client, /name: 'shell\.overlay', id: 'dsh-workbench\.return'/)
   assert.match(client, /backToWorkbench/)
 })
+
+test('workbench copy separates missing and disabled plugins and drops repeated stats and dead keys', () => {
+  const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(client, /enabledCount \+ '\/' \+ items\.length/, 'the home enabled ratio uses all managed plugins as denominator')
+  assert.match(client, /function unavailableKey\(item\) \{\s+return item !== null && item !== undefined && item\.installed === true \? 'openDisabled' : 'openMissing';/)
+  assert.equal(client.includes("t('openUnavailable')"), false)
+  assert.match(client, /openMissing: '插件尚未安装，请到插件管理安装。'/)
+  assert.match(client, /openDisabled: '插件已停用，请到插件管理启用。'/)
+  assert.match(client, /openMissing: 'This plugin is not installed\. Install it in plugin management first\.'/)
+  assert.match(client, /openDisabled: 'This plugin is disabled\. Enable it in plugin management first\.'/)
+  assert.match(client, /t\(item\?\.installed \? 'disabled' : 'notInstalled'\)/)
+  for (const key of ['homeHint', 'fDiagnostics', 'fDiagnosticsD', 'availableTag', 'unavailableTag', 'providerMissing', 'detailsLabel', 'openUnavailable']) {
+    assert.equal(client.includes(key + ':'), false, 'dead locale key remains: ' + key)
+  }
+  assert.equal(client.includes("'DSH ' + data.runtimeVersion"), false, 'runtime version is no longer duplicated outside app management')
+  assert.equal(client.includes("'Workbench ' + (data?.workbenchVersion"), false, 'workbench version is no longer duplicated outside app management')
+  assert.equal((client.match(/data\?\.runtimeVersion \|\| '—'/g) || []).length, 1)
+  assert.equal((client.match(/data\?\.workbenchVersion \? 'v'/g) || []).length, 1)
+  assert.equal((client.match(/t\('diagnosticsHint'\)/g) || []).length, 1, 'diagnostics hint renders once')
+  assert.equal((client.match(/t\('noPluginErrors'\)/g) || []).length, 1, 'the plugin-error note is not reused for providers')
+  assert.equal(client.includes('providerErrors'), false)
+  assert.equal(client.includes("h('span', { style: S.badge(provider.ok ? 'info' : 'error') }"), false, 'healthy provider cards carry no badge')
+  assert.match(client, /!provider\.ok \? h\('span', \{ style: S\.badge\('error'\) \}, t\('healthError'\)\) : null/)
+  assert.match(client, /restartMissing: '当前桌面版本未提供重启入口，可从托盘菜单选择“重启应用与 Host”，或退出后重新打开。'/)
+  assert.match(client, /restartMissing: 'This desktop version has no restart entry\. Choose “Restart App and Host” from the tray menu, or quit and reopen the app\.'/)
+})
+
 test('client-side summary providers are exposed to plugins and merged into the overview', () => {
   const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(client, /const clientSummaryRegistry = \{/)
@@ -104,7 +131,7 @@ test('the workbench return state only follows an opened feature panel and clears
       useSyncExternalStore(_subscribe, snapshot) { return snapshot() },
     }
     const plugin = registration.factory(name => { assert.equal(name, 'react'); return React })
-    const { returnStore, activationInfo, canOpenItem, summaryRows, rightbarTargetActive } = plugin.__test
+    const { returnStore, activationInfo, canOpenItem, unavailableKey, summaryRows, rightbarTargetActive, STRINGS } = plugin.__test
     const t = key => key
     assert.equal(activationInfo({ installed: true, enabled: true, pendingRestart: false, partial: false }, t).label, 'enabled')
     assert.equal(activationInfo({ installed: true, enabled: true, partial: true, enabledRowCount: 2, rowCount: 5 }, t).label, 'partialEnabled (2/5)')
@@ -115,6 +142,16 @@ test('the workbench return state only follows an opened feature panel and clears
     assert.equal(canOpenItem({ installed: true, enabled: true, panelId: null, rightbar: false, action: 'conversation' }), true)
     assert.equal(canOpenItem({ installed: true, enabled: false, panelId: null, rightbar: false, action: 'conversation' }), false)
     assert.equal(canOpenItem({ installed: true, enabled: true, panelId: null, rightbar: false, action: null }), false)
+    assert.equal(unavailableKey({ installed: false, enabled: false }), 'openMissing')
+    assert.equal(unavailableKey({ installed: true, enabled: false }), 'openDisabled')
+    assert.equal(unavailableKey(null), 'openMissing')
+    for (const locale of ['zh', 'en']) {
+      assert.equal(typeof STRINGS[locale].openMissing, 'string')
+      assert.equal(typeof STRINGS[locale].openDisabled, 'string')
+      for (const key of ['homeHint', 'fDiagnostics', 'fDiagnosticsD', 'availableTag', 'unavailableTag', 'providerMissing', 'detailsLabel', 'openUnavailable']) {
+        assert.equal(key in STRINGS[locale], false, 'dead locale key remains: ' + locale + '.' + key)
+      }
+    }
     const summary = summaryRows({ id: 'input-studio', title: '输入增强', version: '0.1.0', headline: '语音已就绪', voiceReady: true, optimize: true, quickPrompts: true, voice: false, defaultMode: 'structure', optimizeCalls: 3, voiceCalls: 1, extra: 'dropped' }, t)
     assert.equal(summary[0][1], '语音已就绪')
     assert.equal(summary.some(row => ['id', 'title', 'version'].includes(row[0])), false)
