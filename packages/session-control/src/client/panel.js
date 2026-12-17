@@ -53,6 +53,7 @@ window.__ModuleLoader__.load({
         teamSingleDesc: '当前会话独立完成本轮任务。',
         teamTeamDesc: '根会话与子代理可以共享任务板并分工。',
         teamUnknown: '当前会话没有团队协作状态（宿主未启用 Agent Teams，或会话尚未同步）。',
+        teamLockUnknown: '正在等待当前会话的引擎与模型锁定状态，确认前无法切换协作方式。',
         teamChild: '当前会话是子代理，协作方式由所属根会话决定。',
         teamNoApi: '当前宿主未提供 remote.agentTeams 接口，这里只读；输入框下方的协作开关保持不变。',
         teamSaved: '协作方式已更新。',
@@ -61,7 +62,7 @@ window.__ModuleLoader__.load({
         teamNote: '输入框下方的现有协作开关保持不变，两处修改的是同一份会话状态。',
         teamLocked: '当前会话已锁定引擎与模型，无法切换协作方式。请新建会话。',
         defaultsTitle: '新会话默认',
-        defaultsIntro: '来自 Harness 的 /harness-settings（load / save-session-defaults）。用于新建会话；当前未绑定的空白会话也会立即应用。',
+        defaultsIntro: '来自 Harness 的 /harness-settings（load / save-session-defaults）。仅应用到之后新建的空白根会话一次；已有的、复用的、恢复的与已绑定的会话均不改动。',
         defaultsLoading: '正在读取新会话默认设置…',
         defaultsUnavailable: '无法读取 Harness 的新会话默认设置：{message}。此处只读。',
         defaultsReadOnly: '默认设置只读：当前 profile 的配置不可写，或宿主没有返回可用的 revision。',
@@ -120,6 +121,7 @@ window.__ModuleLoader__.load({
         teamSingleDesc: 'This session finishes the turn on its own.',
         teamTeamDesc: 'The root session and subagents can share a task board and split the work.',
         teamUnknown: 'No team state for this session (Agent Teams is not enabled, or the session has not synced yet).',
+        teamLockUnknown: 'Waiting for the engine and model lock state of this session; collaboration cannot be changed until it is confirmed.',
         teamChild: 'This session is a subagent; its root session decides collaboration.',
         teamNoApi: 'This host does not expose remote.agentTeams; this section is read-only and the composer switch is unchanged.',
         teamSaved: 'Collaboration updated.',
@@ -128,7 +130,7 @@ window.__ModuleLoader__.load({
         teamNote: 'The existing composer switch is unchanged; both edit the same session state.',
         teamLocked: 'This session is locked to an engine and model; collaboration cannot be changed. Create a new session.',
         defaultsTitle: 'New-session defaults',
-        defaultsIntro: 'Read and saved through Harness /harness-settings (load / save-session-defaults). Applies to new sessions; live unbound blank sessions update immediately too.',
+        defaultsIntro: 'Read and saved through Harness /harness-settings (load / save-session-defaults). Applied once only to newly created blank root sessions; existing, reused, resumed and bound sessions are left unchanged.',
         defaultsLoading: 'Loading new-session defaults…',
         defaultsUnavailable: 'Could not read Harness new-session defaults: {message}. This section is read-only.',
         defaultsReadOnly: 'Defaults are read-only: this profile is not writable, or the host returned no usable revision.',
@@ -263,8 +265,13 @@ window.__ModuleLoader__.load({
 
     function teamLockedOf(list, sessionId) {
       if (!sessionId) return false
-      const lock = list?.projectionsBySession?.[sessionId]?.values?.modelSelectionLock
-      return Boolean(lock && typeof lock === 'object' && lock.selection !== null && lock.selection !== undefined)
+      const values = list?.projectionsBySession?.[sessionId]?.values
+      if (!values || typeof values !== 'object' || !Object.hasOwn(values, 'modelSelectionLock')) return null
+      const lock = values.modelSelectionLock
+      if (lock === null) return false
+      if (lock === undefined) return null
+      if (typeof lock !== 'object' || Array.isArray(lock)) return null
+      return lock.selection !== null && lock.selection !== undefined
     }
 
     function resumeStateOf(list, sessionId) {
@@ -546,7 +553,7 @@ window.__ModuleLoader__.load({
       }, [nav.view, nav.nonce])
 
       async function chooseTeam(enabled) {
-        if (teamPending || !sessionId) return
+        if (teamPending || !sessionId || teamLocked !== false) return
         setTeamPending(true)
         setTeamError('')
         setTeamNotice('')
@@ -597,11 +604,12 @@ window.__ModuleLoader__.load({
       else modeReason = modeState.error || modeState.reason || (selectedMode ? selectedMode.description : '')
       const modeTitleText = selectedMode && modeState.status === 'ready' ? t('modeCurrent', { mode: selectedMode.label }) : (modeState.status === 'error' ? t('modeUnavailable') : t('modeLoading'))
 
-      const teamActionable = Boolean(sessionId) && !childSession && !teamLocked && typeof teamEnabled === 'boolean' && teamService && typeof teamService.setEnabled === 'function'
+      const teamActionable = Boolean(sessionId) && !childSession && teamLocked === false && typeof teamEnabled === 'boolean' && teamService && typeof teamService.setEnabled === 'function'
       let teamReason = ''
       if (!sessionId) teamReason = t('noSession')
       else if (childSession) teamReason = t('teamChild')
-      else if (teamLocked) teamReason = t('teamLocked')
+      else if (teamLocked === true) teamReason = t('teamLocked')
+      else if (teamLocked === null) teamReason = t('teamLockUnknown')
       else if (typeof teamEnabled !== 'boolean') teamReason = t('teamUnknown')
       else if (!teamService || typeof teamService.setEnabled !== 'function') teamReason = t('teamNoApi')
       else if (teamPending) teamReason = t('teamBusy')
