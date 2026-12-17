@@ -70,6 +70,7 @@ function fixture() {
   let modeState = { status: 'ready', mode: 'agent', modes: MODES, canSwitch: true, reason: '', error: null, saving: false }
   const selected = []
   const loadCalls = []
+  const setModeState = patch => { modeState = { ...modeState, ...patch } }
   const session = {
     getSnapshot: () => modeState,
     subscribe: () => () => {},
@@ -101,7 +102,7 @@ function fixture() {
   } } }
   const defaults = createDefaultsStore(connection)
   const navigation = createNavigationStore()
-  return { list, selected, loadCalls, store, teamCalls, teamBridge, presetBridge, panelCalls, api, rpcCalls, defaults, navigation }
+  return { list, selected, loadCalls, store, teamCalls, teamBridge, presetBridge, panelCalls, api, rpcCalls, defaults, navigation, setModeState }
 }
 
 test('the main panel shows the three blocks, current session, preset, mode and team states from live snapshots', async () => {
@@ -180,6 +181,53 @@ test('mode choices disable while the session runs, and a child or missing team A
   assert.match(textOf(tree), /remote\.agentTeams/)
 })
 
+test('disabled mode radios use default cursor while enabled radios stay clickable', async () => {
+  const f = fixture()
+  await f.defaults.ensureLoaded()
+  const featureState = {
+    status: 'ready', error: '', pending: {},
+    features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [],
+  }
+  globalThis.window.__SESSION_CONTROL_FEATURES__ = {
+    getSnapshot: () => featureState, subscribe: () => () => {}, isEnabled: () => true, isLocked: () => false,
+    toggle: async () => ({ ok: true }), ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),
+  }
+  const props = { api: f.api, store: f.store, navigation: f.navigation, defaults: f.defaults, fallbackT: t, t, useSessions: select => select(f.list) }
+  const modeLabels = ['Chat', 'Plan', 'Debug', 'Agent']
+  const modeRadios = tree => findAll(tree, node => node.props?.role === 'radio'
+    && modeLabels.some(label => textOf(node).includes(label)))
+  const assertCursors = (tree, disabled) => {
+    const radios = modeRadios(tree)
+    assert.equal(radios.length, 4)
+    assert.ok(radios.every(node => node.props.disabled === disabled))
+    if (disabled) {
+      assert.ok(radios.every(node => node.props.style?.cursor === 'default'))
+      assert.ok(radios.every(node => node.props.style?.cursor !== 'not-allowed'))
+    } else {
+      assert.ok(radios.every(node => node.props.style?.cursor === 'pointer'))
+    }
+  }
+
+  assertCursors(render(props, true), false)
+
+  f.list.byId.s1.running = true
+  assertCursors(render(props, true), true)
+
+  f.list.byId.s1.running = false
+  f.setModeState({ canSwitch: false, reason: '请等待本轮及子任务完成或停止回答后再切换模式。' })
+  const blocked = render(props, true)
+  assertCursors(blocked, true)
+  assert.match(textOf(blocked), /请等待本轮及子任务完成或停止回答后再切换模式/)
+
+  const css = plugin.__test.CSS
+  const optionRule = css.match(/\.sc-option:disabled\{[^}]*\}/)
+  assert.ok(optionRule)
+  assert.match(optionRule[0], /cursor:default/)
+  assert.equal(optionRule[0].includes('not-allowed'), false)
+  const otherRule = css.match(/\.sc-btn:disabled,\.sc-switch:disabled\{[^}]*\}/)
+  assert.ok(otherRule)
+  assert.match(otherRule[0], /cursor:not-allowed/)
+})
 test('team, panel opening, defaults saving and feature switches call the real client APIs', async () => {
   const f = fixture()
   await f.defaults.ensureLoaded()

@@ -890,7 +890,8 @@ window.__ModuleLoader__.load({
       '.sc-btn:hover:not(:disabled){filter:brightness(0.97)}',
       '.sc-option:hover:not(:disabled){border-color:var(--dsw-alias-border-l3)}',
       '.sc-btn:focus-visible,.sc-option:focus-visible,.sc-switch:focus-visible,.sc-link:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}',
-      '.sc-option:disabled,.sc-btn:disabled,.sc-switch:disabled{opacity:0.55;cursor:not-allowed}',
+      '.sc-option:disabled{opacity:0.55;cursor:default}',
+      '.sc-btn:disabled,.sc-switch:disabled{opacity:0.55;cursor:not-allowed}',
       '.sc-section:focus{outline:none}',
       '@media (prefers-reduced-motion:reduce){.sc-section{scroll-behavior:auto}}',
     ].join('\n')
@@ -900,7 +901,7 @@ window.__ModuleLoader__.load({
     function radioOption(key, selected, disabled, label, description, onClick) {
       return h('button', {
         key, type: 'button', role: 'radio', className: 'sc-option', 'aria-checked': selected, disabled,
-        style: { ...S.option, ...(selected ? S.optionSelected : {}), ...(disabled ? { cursor: 'not-allowed' } : {}) },
+        style: { ...S.option, cursor: disabled ? 'default' : 'pointer', ...(selected ? S.optionSelected : {}) },
         onClick,
       },
       h('span', { style: S.optionBody },
