@@ -45,7 +45,10 @@ export const ENGINE_CENTER_ENTRIES = [
         id: 'minimax-code', name: 'MiniMax Code', integration: 'catalog',
         install: { kind: 'command', commands: ['npm install -g @minimax-ai/code', 'mcode --version', 'mcode login'] },
     },
-    { id: 'zcode', name: 'ZCode', integration: 'catalog', install: { kind: 'catalog' } },
+    {
+        id: 'zcode', name: 'ZCode', integration: 'integrated',
+        install: { kind: 'command', commands: ['npm install -g acp-extension-zcode', 'zcode --version', 'zcode login'] }, checkName: 'ZCode',
+    },
 ];
 /** Build the locale key for one entry field; every field is present in both dictionaries. */
 export function engineCenterCopyKey(id, field) {

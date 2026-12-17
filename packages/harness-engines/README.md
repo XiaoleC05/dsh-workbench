@@ -1,6 +1,6 @@
 # dsh-harness-engines
 
-在 DeepSeek Harness 里为每个会话选择 DeepSeek、Claude Code、Codex、Pi、Antigravity（ACP）、Grok Build（ACP）、OpenCode（ACP）或 Kimi Code（ACP），并在首轮后锁定引擎和模型。
+在 DeepSeek Harness 里为每个会话选择 DeepSeek、Claude Code、Codex、Pi、Antigravity（ACP）、Grok Build（ACP）、OpenCode（ACP）、Kimi Code（ACP）或 ZCode（ACP 适配器），并在首轮后锁定引擎和模型。
 
 > 兼容 DSH 0.3.0-rc.3 · 发布版本 0.3.0-alpha.12（六包同版） · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/harness-engines`） · [变更日志](CHANGELOG.md) · [发布入口 CHANGELOG](harness-bundle/CHANGELOG.md)
 
@@ -58,6 +58,8 @@ node scripts/desktop.mjs --profile "$env:DSH_PROFILE_DIR" --check
       name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-acp\lib\index.js'
     - id: harness-engine-kimi-code
       name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-acp\lib\index.js'
+    - id: harness-engine-zcode
+      name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-acp\lib\index.js'
     - id: harness-engine-claude-code
       name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-claude\lib\index.js'
     - id: harness-engine-codex
@@ -80,7 +82,9 @@ OpenCode 通过 `opencode acp` 接入，模型目录来自 ACP 会话的 `model`
 
 Kimi Code 通过 `kimi acp` 接入，用根级 `modelArgs` 的 `-m` 预选模型（`resume: [load]`，不声明 configOptions/efforts/authenticate）；当前按本地 `provider list --json` 预列 K3、K2.7 Coding、K2.7 Coding Highspeed 三个模型。未登录时 ACP `session/new` 会返回 Authentication required，先运行 `kimi login` 或 `kimi acp --login`；ACP 是否接受根级 `-m` 预选与登录后的模型可用性尚未验证。
 
-引擎中心也为尚未接入运行行的 Oh My Pi 与 MiniMax Code 显示官方安装、验证与登录命令（`irm https://omp.sh/install.ps1 | iex` / `omp --version` / `omp login`；`npm install -g @minimax-ai/code` / `mcode --version` / `mcode login`），但两者仍为 catalog-only，不能配置、检测或实测；ZCode 仍仅有目录介绍，不提供安装引导。
+引擎中心也为尚未接入运行行的 Oh My Pi 与 MiniMax Code 显示官方安装、验证与登录命令（`irm https://omp.sh/install.ps1 | iex` / `omp --version` / `omp login`；`npm install -g @minimax-ai/code` / `mcode --version` / `mcode login`），但两者仍为 catalog-only，不能配置、检测或实测。
+
+ZCode 用 Node 直接运行第三方 Apache-2.0 ACP 适配器 `acp-extension-zcode` 0.91.0（不是 ZCode 官方 ACP），由适配器驱动 ZCode Desktop 4.0.0 的 headless `resources/glm/zcode.cjs`；不启动桌面或 TUI。bundle 的 `harness-engine-zcode` 行将 `model` 和 `thought` 映射为 ACP 配置项（默认模型 `account:bigmodel-individual-coding-plan\GLM-5.3`，effort 为 low/high/max，默认 max），route env 提供 `ZCODE_BIN`、`ZCODE_NODE`、`ZCODE_BUILTIN_PROVIDER_CONFIG_FILE`。需另行安装 `npm install -g acp-extension-zcode` 并用 `zcode login` 登录（会话已有 credentials 时可自动复用）；登录后的 prompt、权限与模型可用性尚未验证。
 
 ## 引擎控制台与对话界面
 

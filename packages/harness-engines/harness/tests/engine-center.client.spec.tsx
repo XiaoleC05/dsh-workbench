@@ -36,6 +36,7 @@ const CATALOG: ModelCatalogSnapshot = {
     { id: 'codex', name: 'Codex', provider: 'openai', model: 'gpt-5-codex' },
     { id: 'opencode', name: 'OpenCode', provider: 'opencode', model: 'opencode/big-pickle', providers: ['opencode'] },
     { id: 'kimi-code', name: 'Kimi Code', provider: 'kimi-code', model: 'kimi-code/k3', providers: ['kimi-code'] },
+    { id: 'zcode', name: 'ZCode', provider: 'zcode', model: 'account:bigmodel-individual-coding-plan\\GLM-5.3', providers: ['zcode'] },
   ],
   groups: [
     { id: 'deepseek', models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }] },
@@ -43,6 +44,7 @@ const CATALOG: ModelCatalogSnapshot = {
     { id: 'openai', models: [{ id: 'gpt-5-codex', name: 'GPT-5 Codex' }] },
     { id: 'opencode', models: [{ id: 'opencode/big-pickle', name: 'Big Pickle' }, { id: 'opencode/deepseek-v4.1-flash-free', name: 'DeepSeek V4.1 Flash 1214 Free' }] },
     { id: 'kimi-code', models: [{ id: 'kimi-code/k3', name: 'K3' }, { id: 'kimi-code/kimi-for-coding', name: 'K2.7 Coding' }, { id: 'kimi-code/kimi-for-coding-highspeed', name: 'K2.7 Coding Highspeed' }] },
+    { id: 'zcode', models: [{ id: 'account:bigmodel-individual-coding-plan\\GLM-5.3', name: 'GLM-5.3' }] },
   ],
 }
 
@@ -93,7 +95,7 @@ describe('engine center', () => {
       'OpenCode', 'Oh My Pi', 'Kimi Code CLI', 'MiniMax Code', 'ZCode',
     ])
     expect(ENGINE_CENTER_ENTRIES.filter(isEngineCenterDetectable).map(entry => entry.name)).toEqual([
-      'DeepSeek Harness', 'Claude Code', 'Codex', 'Pi', 'Antigravity', 'Grok Build', 'OpenCode', 'Kimi Code CLI',
+      'DeepSeek Harness', 'Claude Code', 'Codex', 'Pi', 'Antigravity', 'Grok Build', 'OpenCode', 'Kimi Code CLI', 'ZCode',
     ])
     const cards = screen.getAllByRole('button', { name: /^查看 .+ 介绍$/u })
     expect(cards).toHaveLength(11)
@@ -372,8 +374,8 @@ describe('engine center', () => {
     expect(container.textContent).toContain('opencode')
   })
 
-  it('keeps the remaining three catalog-only engines disabled after Kimi Code integration', () => {
-    for (const id of ['oh-my-pi', 'minimax-code', 'zcode'] as const) {
+  it('keeps the remaining two catalog-only engines disabled after ZCode integration', () => {
+    for (const id of ['oh-my-pi', 'minimax-code'] as const) {
       const { value, request, openConfig, closePage } = makeProps(id)
       const { container } = render(<EngineCenter {...value} />)
       for (const name of [zh['center.action.configure'], zh['center.action.detect'], zh['center.action.test']]) {
@@ -423,7 +425,7 @@ describe('engine center', () => {
     expect(container.querySelector('[data-probe-result="attempt"]')).not.toBeNull()
   })
 
-  it('shows official install commands for OMP and MiniMax while keeping them catalog-only and ZCode install-less', () => {
+  it('shows official install commands for OMP and MiniMax while keeping them catalog-only', () => {
     for (const [id, commands] of [
       ['oh-my-pi', ['irm https://omp.sh/install.ps1 | iex', 'omp --version', 'omp login']],
       ['minimax-code', ['npm install -g @minimax-ai/code', 'mcode --version', 'mcode login']],
@@ -441,11 +443,6 @@ describe('engine center', () => {
       expect(closePage).not.toHaveBeenCalled()
       cleanup()
     }
-    const { value } = makeProps('zcode')
-    render(<EngineCenter {...value} />)
-    fireEvent.click(screen.getByRole('button', { name: zh['center.action.installOpen'] }))
-    expect(screen.getByText(zh['center.action.installUnavailable'])).toBeTruthy()
-    expect(screen.queryByText(/irm https:\/\/omp\.sh|npm install -g @minimax-ai\/code/u)).toBeNull()
   })
 
   it('describes Kimi Code as integrated and points unauthenticated users at kimi login', () => {
@@ -455,6 +452,54 @@ describe('engine center', () => {
     }
     expect(zh['center.engine.kimi-code-cli.intro']).not.toMatch(/尚未提供.*运行行|没有.*运行行/u)
     expect(en['center.engine.kimi-code-cli.intro']).not.toMatch(/no .*runtime row|does not yet provide/iu)
+  })
+
+  it('enables ZCode configuration, detection, install guidance, and explicit model testing with the backslash model id', async () => {
+    const modelId = 'account:bigmodel-individual-coding-plan\\GLM-5.3'
+    const request = vi.fn(async (method: string) => {
+      if (method === 'check') return [{ name: 'ZCode', installed: '已安装', auth: '需由引擎确认', network: '未配置服务地址', models: '已配置 ' + modelId }]
+      if (method === 'probe-receipt') return { accepted: true, completed: true, upstreamConfirmed: false, message: '模型已回复，用时 10 ms。' }
+      return null
+    })
+    const { value, request: requestSpy, openConfig, closePage } = makeProps('zcode', { request })
+    const { container } = render(<EngineCenter {...value} />)
+    expect(requestSpy).not.toHaveBeenCalled()
+    const configure = screen.getByRole('button', { name: zh['center.action.configure'] }) as HTMLButtonElement
+    const detect = screen.getByRole('button', { name: zh['center.action.detect'] }) as HTMLButtonElement
+    expect(configure.disabled).toBe(false)
+    expect(detect.disabled).toBe(false)
+    expect((screen.getByLabelText(zh['center.probe.engine']) as HTMLSelectElement).value).toBe('zcode')
+    expect((screen.getByLabelText(zh['center.probe.target']) as HTMLSelectElement).value).toBe(JSON.stringify(['zcode', modelId]))
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.installOpen'] }))
+    for (const command of ['npm install -g acp-extension-zcode', 'zcode --version', 'zcode login']) {
+      expect(screen.getByText(command)).toBeTruthy()
+    }
+    fireEvent.click(configure)
+    expect(closePage).toHaveBeenCalledOnce()
+    expect(openConfig).toHaveBeenCalledOnce()
+    expect(requestSpy).not.toHaveBeenCalled()
+    fireEvent.click(detect)
+    await waitFor(() => expect(container.querySelector('[data-check-row="installed"]')?.textContent).toContain('已安装'))
+    expect(container.querySelector('[data-status="checked"]')).not.toBeNull()
+    fireEvent.change(screen.getByLabelText(zh['center.probe.session']), { target: { value: 'session-alpha' } })
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.test'] }))
+    await waitFor(() => expect(container.querySelector('[data-probe-result="last"]')).not.toBeNull())
+    expect(requestSpy.mock.calls.map(call => call[0])).toEqual(['check', 'probe-receipt'])
+    expect(requestSpy.mock.calls[1]![1]).toEqual({ sessionId: 'session-alpha', provider: 'zcode', model: modelId })
+    expect(container.querySelector('[data-probe-result="last"]')?.textContent).toContain('GLM-5.3')
+    expect(container.querySelector('[data-probe-stage="upstream"] dd')?.textContent).toBe(zh['center.probe.upstreamUnconfirmed'])
+  })
+
+  it('describes ZCode as a third-party adapter integration with desktop, adapter, and login requirements', () => {
+    for (const dictionary of [zh, en]) {
+      expect(dictionary['center.engine.zcode.intro']).toContain('acp-extension-zcode')
+      expect(dictionary['center.engine.zcode.intro']).toContain('zcode login')
+      expect(dictionary['center.engine.zcode.intro']).toContain('4.0.0')
+      expect(dictionary['center.engine.zcode.feature.3']).toContain('Apache-2.0')
+      expect(dictionary['center.engine.zcode.limit.1']).toContain('0.91.0')
+    }
+    expect(zh['center.engine.zcode.intro']).not.toMatch(/尚未接入|仅介绍/u)
+    expect(en['center.engine.zcode.intro']).not.toMatch(/not integrated yet|only provides an introduction|no .*runtime row/iu)
   })
 
   it('describes OpenCode as integrated and points unauthenticated users at opencode auth login', () => {
@@ -564,7 +609,7 @@ describe('engine center', () => {
   })
 
   it('disables detection, configuration and model testing for catalog-only engines and explains that they are not integrated', () => {
-    const { value, install, request, openConfig, closePage } = makeProps('zcode')
+    const { value, install, request, openConfig, closePage } = makeProps('oh-my-pi')
     render(<EngineCenter {...value} />)
     const detect = screen.getByRole('button', { name: zh['center.action.detect'] }) as HTMLButtonElement
     expect(detect.disabled).toBe(true)
@@ -583,8 +628,8 @@ describe('engine center', () => {
     expect(screen.queryByText(zh['center.detect.notRun'])).toBeNull()
     expect(screen.getByText(zh['center.badge.catalog'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: zh['center.action.installOpen'] }))
-    expect(screen.getByText(zh['center.action.installUnavailable'])).toBeTruthy()
-    expect(screen.queryByText(/npm install|curl /u)).toBeNull()
+    expect(screen.getByText('omp login')).toBeTruthy()
+    expect(screen.queryByText('npm install -g acp-extension-zcode')).toBeNull()
     expect(install).not.toHaveBeenCalled()
     expect(request).not.toHaveBeenCalled()
     expect(openConfig).not.toHaveBeenCalled()

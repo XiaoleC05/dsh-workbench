@@ -42,15 +42,15 @@ kind: "package-reference"
 
 ### 选择 Harness 与模型
 
-新会话的模式仍由 preset 选择器决定。本包的客户端插件在 composer 模型菜单的选项区加入引擎行，并在会话标题旁显示「引擎 · 模型 · 推理强度」。该行列出 DeepSeek Harness 以及 Antigravity、Grok Build、OpenCode、Kimi Code、Claude Code、Codex 等已注册引擎。选择引擎时，若该引擎列出了当前模型则保持该模型，否则记录该引擎的默认模型。随后 composer 模型列表和 /model 菜单只显示该引擎的提供方分组；DeepSeek Harness 显示不属于任何引擎的分组。每个列出的模型只提供它声明的推理强度。模式保持为会话的 preset。引擎行标出「已选择」或「未选择」；打开后的引擎面板展示当前引擎、模型与推理档位，并提供「锁定当前选择」。锁定前可继续切换；锁定后引擎列表的每一项保持可见且只读，尾部显示锁图标和「已锁定」。
+新会话的模式仍由 preset 选择器决定。本包的客户端插件在 composer 模型菜单的选项区加入引擎行，并在会话标题旁显示「引擎 · 模型 · 推理强度」。该行列出 DeepSeek Harness 以及 Antigravity、Grok Build、OpenCode、Kimi Code、ZCode、Claude Code、Codex 等已注册引擎。选择引擎时，若该引擎列出了当前模型则保持该模型，否则记录该引擎的默认模型。随后 composer 模型列表和 /model 菜单只显示该引擎的提供方分组；DeepSeek Harness 显示不属于任何引擎的分组。每个列出的模型只提供它声明的推理强度。模式保持为会话的 preset。引擎行标出「已选择」或「未选择」；打开后的引擎面板展示当前引擎、模型与推理档位，并提供「锁定当前选择」。锁定前可继续切换；锁定后引擎列表的每一项保持可见且只读，尾部显示锁图标和「已锁定」。
 
 ### 引擎中心
 
 **引擎中心**通过公开的 `plugins.tab` 插槽（`id: engines`、`order: 10`）贡献为 DSH 插件页的标签。它用插槽 owner 的 `openPage` / `closePage` 绘制自己的详情页；插件页负责原生标签栏和详情面包屑，本插件不使用宿主内部 UI 组件。标签列出 DeepSeek Harness、Claude Code、Codex、Pi、Antigravity、Grok Build、OpenCode、Oh My Pi、Kimi Code CLI、MiniMax Code 与 ZCode。所有条目的初始状态都是**未检测**；打开介绍页不会启动 CLI、联网、发送模型请求或消耗额度，也不会在挂载时自动运行诊断。
 
-介绍页展示引擎介绍、核心特点、适用场景、能力、限制与彼此独立的操作区。**浏览**可用。**安装 CLI** 只展开静态的官方命令或说明，不会执行安装，也不会调用宿主插件安装来冒充 CLI 安装。**检测环境**通过注入的 `actions.request('check')` 复用现有 Harness `check` 诊断，且只在显式点击后调用并传入 `AbortSignal`；结果按诊断名称匹配引擎，显示返回的 `installed`、`auth`、`network`、`models` 四项、检测时间，并处理加载、取消、错误和缺少返回行的情况。它只检查 CLI 安装、登录、网络可达性与模型配置，不发送 prompt，不改变设置或绑定，也不把“已配置模型”写成实测成功。**配置引擎**会先关闭插件详情页，再通过注入的公开 `layout.selectPanel('harness-engines')` 导航打开现有 Harness 引擎/模型控制台；配置由该控制台负责，本标签页不写 profile、不触发检测、不发模型请求。**实测模型**仅在已注册引擎可用：必须从宿主公开会话列表显式选择会话（未选时按钮禁用并解释），可另选目标引擎/模型（默认当前引擎），点击后只发送固定短句。页面调用注入的 `actions.request('probe-receipt', { sessionId, provider, model }, signal)`；旧 `probe` 操作仍返回字符串，供原控制台使用。回执分别报告 `accepted`（会话/CLI 已接受探针输入）、`completed`（收到完成的非空回复）与 `upstreamConfirmed`（没有独立上游证据时保持 false）；成功回执会写明“请求成功，模型身份未独立验证”，不把前两阶段当成上游确认。打开页面或选择会话不会自动实测；进行中不能重复提交，可取消，超时/错误/取消会保留上一次完成回执。探针不写配置或绑定，也不发送固定模型探针之外的请求；仅介绍引擎的实测模型按钮保持禁用并说明尚未接入。DeepSeek Harness 与七个已注册外部引擎（Claude Code、Codex、Pi、Antigravity、Grok Build、OpenCode、Kimi Code）对应当前 bundle 已有的运行行；Oh My Pi、MiniMax Code 与 ZCode 尚未接入运行行。Oh My Pi 和 MiniMax Code 已显示官方安装与登录命令，但仍未取得模型/登录证据；三个引擎的检测环境、配置引擎与实测模型按钮均保持禁用。宿主没有注入面板导航回调时，配置引擎也保持禁用并单独说明原因。
+介绍页展示引擎介绍、核心特点、适用场景、能力、限制与彼此独立的操作区。**浏览**可用。**安装 CLI** 只展开静态的官方命令或说明，不会执行安装，也不会调用宿主插件安装来冒充 CLI 安装。**检测环境**通过注入的 `actions.request('check')` 复用现有 Harness `check` 诊断，且只在显式点击后调用并传入 `AbortSignal`；结果按诊断名称匹配引擎，显示返回的 `installed`、`auth`、`network`、`models` 四项、检测时间，并处理加载、取消、错误和缺少返回行的情况。它只检查 CLI 安装、登录、网络可达性与模型配置，不发送 prompt，不改变设置或绑定，也不把“已配置模型”写成实测成功。**配置引擎**会先关闭插件详情页，再通过注入的公开 `layout.selectPanel('harness-engines')` 导航打开现有 Harness 引擎/模型控制台；配置由该控制台负责，本标签页不写 profile、不触发检测、不发模型请求。**实测模型**仅在已注册引擎可用：必须从宿主公开会话列表显式选择会话（未选时按钮禁用并解释），可另选目标引擎/模型（默认当前引擎），点击后只发送固定短句。页面调用注入的 `actions.request('probe-receipt', { sessionId, provider, model }, signal)`；旧 `probe` 操作仍返回字符串，供原控制台使用。回执分别报告 `accepted`（会话/CLI 已接受探针输入）、`completed`（收到完成的非空回复）与 `upstreamConfirmed`（没有独立上游证据时保持 false）；成功回执会写明“请求成功，模型身份未独立验证”，不把前两阶段当成上游确认。打开页面或选择会话不会自动实测；进行中不能重复提交，可取消，超时/错误/取消会保留上一次完成回执。探针不写配置或绑定，也不发送固定模型探针之外的请求；仅介绍引擎的实测模型按钮保持禁用并说明尚未接入。DeepSeek Harness 与八个已注册外部引擎（Claude Code、Codex、Pi、Antigravity、Grok Build、OpenCode、Kimi Code、ZCode）对应当前 bundle 已有的运行行；Oh My Pi 与 MiniMax Code 尚未接入运行行。两者已显示官方安装与登录命令，但仍未取得模型/登录证据，检测环境、配置引擎与实测模型按钮均保持禁用。宿主没有注入面板导航回调时，配置引擎也保持禁用并单独说明原因。
 
-环境检测只复用现有宿主 `check` 诊断；模型实测使用独立的 `probe-receipt` 操作、固定探针短句、显式会话选择和显式点击，两者都不写设置或绑定。配置导航使用宿主公开 layout 面板 API，本标签页不写 profile。bundle 的 Kimi Code 行按本地配置预列 3 个模型并用根级 `-m` 预选，但 ACP `session/new` 需要先通过 `kimi login` 或 `kimi acp --login` 登录；当前不映射 `configOptions` 或 efforts。Oh My Pi 与 MiniMax Code 在取得模型/登录证据前仍为仅安装引导的 catalog 条目；ZCode 仍为 catalog-only。
+环境检测只复用现有宿主 `check` 诊断；模型实测使用独立的 `probe-receipt` 操作、固定探针短句、显式会话选择和显式点击，两者都不写设置或绑定。配置导航使用宿主公开 layout 面板 API，本标签页不写 profile。bundle 的 Kimi Code 行按本地配置预列 3 个模型并用根级 `-m` 预选，但 ACP `session/new` 需要先通过 `kimi login` 或 `kimi acp --login` 登录；当前不映射 `configOptions` 或 efforts。Oh My Pi 与 MiniMax Code 在取得模型/登录证据前仍为仅安装引导的 catalog 条目。bundle 的 ZCode 行用 Node 运行独立的第三方 Apache-2.0 `acp-extension-zcode` 0.91.0 适配器，驱动 ZCode Desktop 4.0.0 的 headless `zcode.cjs`；它映射 `model` 与 `thought` 配置项（GLM-5.3，effort low/high/max），登录用 `zcode login`。它不是 ZCode 官方 ACP，登录后的 prompt 与权限行为尚未验证。
 
 ### 新会话默认配置
 
@@ -138,7 +138,7 @@ CC Switch 供应商条目除向后兼容的 `engine`、`name`、`current` 外，
 <a id="further-exploration"></a>
 ## 进一步探索
 
-- [ACP 引擎](../harness-engine-acp/README.zh.md)——基于 ACP 的 Antigravity、Grok Build、OpenCode 与 Kimi Code 对话。
+- [ACP 引擎](../harness-engine-acp/README.zh.md)——基于 ACP 的 Antigravity、Grok Build、OpenCode、Kimi Code 与 ZCode 对话。
 - [Claude Code 引擎](../harness-engine-claude/README.zh.md)——持久的 `claude -p` stream-json 对话。
 - [Codex 引擎](../harness-engine-codex/README.zh.md)——持久的 `codex app-server` 线程。
 - [Harness bundle](../harness-bundle/README.zh.md)——包含引擎与 preset 的 profile 层。

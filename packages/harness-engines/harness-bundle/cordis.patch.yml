@@ -249,3 +249,30 @@
                 name: K2.7 Coding Highspeed
                 contextWindow: 1048576
                 inputModalities: [text, image]
+    - id: harness-engine-zcode
+      name: 'dsh-harness-engine-acp'
+      config:
+        engine: zcode
+        displayName: ZCode
+        preset: harness-zcode
+        command: node
+        # Launch the third-party ACP adapter as a plain JS entry with Node, not through a .cmd shim.
+        args: ['D:/01_DevTools/dsh-engine-clis/zcode-acp/node_modules/acp-extension-zcode/dist/cli.js']
+        configOptions:
+          model: model
+          effort: thought
+        resume: [load]
+        routes:
+          zcode:
+            displayName: ZCode
+            env:
+              ZCODE_BIN: 'D:/01_DevTools/ZCode/resources/glm/zcode.cjs'
+              ZCODE_NODE: 'D:/01_DevTools/nodeJS/node.exe'
+              ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: 'D:/01_DevTools/ZCode/resources/config/provider/zcode-builtin.json'
+            models:
+              - id: 'account:bigmodel-individual-coding-plan\GLM-5.3'
+                name: GLM-5.3
+                default: true
+                efforts: [low, high, max]
+                defaultEffort: max
+                inputModalities: [text, image]

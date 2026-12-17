@@ -1,5 +1,5 @@
 ---
-description: "面向按会话选择 Harness 与模型的用户的会话 Harness profile 层：Harness 绑定，以及 Antigravity、Grok Build、OpenCode、Kimi Code、Claude Code 与 Codex 引擎。"
+description: "面向按会话选择 Harness 与模型的用户的会话 Harness profile 层：Harness 绑定，以及 Antigravity、Grok Build、OpenCode、Kimi Code、ZCode、Claude Code 与 Codex 引擎。"
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-把本 bundle 安装到 profile 中，即可为每个新会话选择 Harness 与模型，并在整个会话中保持不变。它挂载 [`dsh-harness`](../harness/README.zh.md)（在每个会话的第一条消息之后锁定其模型）、四个 [ACP 引擎](../harness-engine-acp/README.zh.md) 行（Antigravity `agy acp`、Grok Build `grok agent stdio`、OpenCode `opencode acp` 与 Kimi Code `kimi acp`）、一个 [Claude Code](../harness-engine-claude/README.zh.md) 行（`claude -p` stream-json）和一个 [Codex](../harness-engine-codex/README.zh.md) 行（`codex app-server --stdio`）。Standard 等 agent preset 保留原有工具；每个引擎的模型出现在模型选择器里，会话顶栏同步显示当前路由。每个引擎 CLI 保留自己的登录与设置。
+把本 bundle 安装到 profile 中，即可为每个新会话选择 Harness 与模型，并在整个会话中保持不变。它挂载 [`dsh-harness`](../harness/README.zh.md)（在每个会话的第一条消息之后锁定其模型）、五个 [ACP 引擎](../harness-engine-acp/README.zh.md) 行（Antigravity `agy acp`、Grok Build `grok agent stdio`、OpenCode `opencode acp`、Kimi Code `kimi acp`，以及经第三方 `acp-extension-zcode` 适配器接入的 ZCode）、一个 [Claude Code](../harness-engine-claude/README.zh.md) 行（`claude -p` stream-json）和一个 [Codex](../harness-engine-codex/README.zh.md) 行（`codex app-server --stdio`）。Standard 等 agent preset 保留原有工具；每个引擎的模型出现在模型选择器里，会话顶栏同步显示当前路由。每个引擎 CLI 保留自己的登录与设置。
 
 ## 目录
 
@@ -34,13 +34,16 @@ kind: "package-bundle"
 | `harness-engine-grok-build` | `dsh-harness-engine-acp` | `grok agent stdio`；模型用 `-m`，推理强度通过运行时 ACP 选项 `reasoning_effort` 设置，登录方式为 `grok.com` |
 | `harness-engine-opencode` | `dsh-harness-engine-acp` | `opencode acp`；仅通过 ACP 的 `model` 选项选模，用 `opencode auth login` 登录，恢复使用 `load` |
 | `harness-engine-kimi-code` | `dsh-harness-engine-acp` | `kimi acp`；通过根级 `-m` 选模，不映射 configOptions/efforts，用 `kimi login` 或 `kimi acp --login` 登录，恢复使用 `load` |
+| `harness-engine-zcode` | `dsh-harness-engine-acp` | `node` 运行另行安装的第三方 Apache-2.0 `acp-extension-zcode` 0.91.0 适配器，驱动 ZCode Desktop 4.0.0 的 `zcode.cjs`；ACP `model`/`thought` 映射模型/推理强度，用 `zcode login` 登录，恢复使用 `load` |
 | `harness-engine-claude-code` | `dsh-harness-engine-claude` | `claude -p` stream-json；模型与推理强度通过 `--model` 与 `--effort` 传入 |
 | `harness-engine-codex` | `dsh-harness-engine-codex` | `codex app-server --stdio`；模型写在线程上，推理强度写在 `turn/start` |
 | `harness-engine-pi` | `dsh-harness-engine-pi` | `pi --mode rpc --offline`；从 Pi 的 agent 目录和配置的路由读取模型 |
 
-引擎行从 `PATH` 启动 `agy`、`grok`、`claude`、`codex`、`pi`、`opencode` 与 `kimi`。以行 id 为键的 profile 补丁可以替换某行的配置，例如指定可执行文件的绝对路径、其他模型，或源码开发时指向已构建的 `lib/index.js`。在每个 CLI 的第一个会话之前先用该 CLI 登录。Grok Build 在运行 `grok login` 前会返回 `auth_required`；OpenCode 需要先运行 `opencode auth login`，恢复会话使用其声明的 `load`。Kimi Code 的 ACP 初始化可用，但未运行 `kimi login` 或 `kimi acp --login` 时 `session/new` 会返回需要认证；恢复会话使用 `load`。
+CLI 引擎行从 `PATH` 启动 `agy`、`grok`、`claude`、`codex`、`pi`、`opencode` 与 `kimi`；ZCode 则用 `node` 启动下文所述的第三方适配器。以行 id 为键的 profile 补丁可以替换某行的配置，例如指定可执行文件的绝对路径、其他模型，或源码开发时指向已构建的 `lib/index.js`。在每个 CLI 的第一个会话之前先用该 CLI 登录。Grok Build 在运行 `grok login` 前会返回 `auth_required`；OpenCode 需要先运行 `opencode auth login`，恢复会话使用其声明的 `load`。Kimi Code 的 ACP 初始化可用，但未运行 `kimi login` 或 `kimi acp --login` 时 `session/new` 会返回需要认证；恢复会话使用 `load`。
 
 OpenCode 权限：bundle 的 `routes.opencode.env.OPENCODE_CONFIG_CONTENT` 把 OpenCode 自身的 `permission` 策略中 `edit`、`write`、`bash`、`webfetch` 设为 `ask`，`read` 保持默认允许。把该值放在 route 的 env 里，作为 OpenCode 子进程的字面环境项注入，不依赖外部 shell 的同名值，也不影响其他引擎行。这些 ask 会让 OpenCode 发出 ACP `session/request_permission`；现有 ACP 处理器按会话权限预设应答：`workspace-write` 询问、`danger-full-access` 允许、兜底拒绝。这是 OpenCode 的工具权限策略，不是它的 build/plan mode。
+
+ZCode 使用独立的第三方 ACP 适配器，不是 ZCode 官方 ACP：该行用 `node` 直接运行 `acp-extension-zcode` 0.91.0 的绝对路径 `dist/cli.js`（不是 `.cmd` 包装器），route env 中 `ZCODE_BIN` 指向 ZCode Desktop 4.0.0 自带的 `resources/glm/zcode.cjs`，`ZCODE_NODE` 指向 Node.js 22+，`ZCODE_BUILTIN_PROVIDER_CONFIG_FILE` 指向桌面版内置 provider JSON。先安装 ZCode Desktop 4.0.0 与 `npm install -g acp-extension-zcode`，再用 `zcode login` 登录（已有会话 credentials 时可自动复用）。该行实测仅列出 `account:bigmodel-individual-coding-plan\GLM-5.3` 一个模型（GLM-5.3，推理强度 low/high/max，默认 max，text/image）。桌面程序和裸 TUI 都不是本引擎入口。登录前的 DSH 冒烟能到 initialize / session/new，但适配器因没有 provider registry snapshot 而拒绝选模；使用前先登录。登录后的 prompt 与权限行为尚未验证。
 
 会话标题、压缩、时间线与插件的辅助模型调用不会发给这些外部 CLI。它们优先使用引擎行的 `auxiliaryRoute: { provider, model }`；未配置时由 Harness 选用宿主当前的原生默认模型。因此无需在 bundle 中写入账号、提供方或模型 ID。
 

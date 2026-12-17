@@ -46,7 +46,7 @@ function directory(prefix: string): string {
   return path
 }
 
-async function rig(options: { env?: Record<string, string>; engine?: Partial<acp.Config>; approval?: boolean; brief?: string; custom?: boolean } = {}): Promise<Rig> {
+async function rig(options: { env?: Record<string, string>; engine?: Partial<acp.Config>; approval?: boolean; brief?: string; custom?: boolean; model?: string } = {}): Promise<Rig> {
   const state = directory('dsh-acp-state-')
   const sessions = directory('dsh-acp-sessions-')
   const workspace = directory('dsh-acp-workspace-')
@@ -73,6 +73,12 @@ async function rig(options: { env?: Record<string, string>; engine?: Partial<acp
   await ctx.plugin(HarnessService, options.custom ? { customEngines: [{
     id: 'acp-demo', name: '本机示例', command: process.execPath, args: [mockAgent, '--mock-state', state], model: 'm1-high',
   }] } : {})
+  const mockRoute = {
+    displayName: 'Mock ACP',
+    models: [{ id: 'm1', name: 'Mock 1', contextWindow: 500_000, efforts: ['low', 'high'] }],
+    ...options.engine?.routes?.mock,
+    env: { MOCK_STATE_DIR: state, ...options.env, ...options.engine?.routes?.mock?.env },
+  }
   const engine = ctx.plugin(acp, {
     engine: 'mock',
     displayName: 'Mock ACP',
@@ -80,14 +86,8 @@ async function rig(options: { env?: Record<string, string>; engine?: Partial<acp
     command: process.execPath,
     args: [mockAgent],
     configOptions: { model: 'model' },
-    routes: {
-      mock: {
-        displayName: 'Mock ACP',
-        env: { MOCK_STATE_DIR: state, ...options.env },
-        models: [{ id: 'm1', name: 'Mock 1', contextWindow: 500_000, efforts: ['low', 'high'] }],
-      },
-    },
     ...options.engine,
+    routes: { ...options.engine?.routes, mock: mockRoute },
   })
   await engine
   return {
@@ -98,7 +98,7 @@ async function rig(options: { env?: Record<string, string>; engine?: Partial<acp
       sessionId: brandString<SessionId>(id),
       agentOptions: {
         provider: 'mock',
-        model: 'm1',
+          model: options.model ?? 'm1',
         ...effort === undefined ? {} : { reasoningEffort: brandString<ReasoningEffortId>(effort) },
       },
       meta: { cwd: workspace, agentPreset: 'harness-mock' },
@@ -599,6 +599,25 @@ describe('harness ACP engine', () => {
         upstreamConfirmed: false,
       })
     } finally { await conversation.close() }
+  })
+
+  it('passes a ZCode-style backslash model id and thought effort through configOptions', { timeout: TIMEOUT }, async () => {
+    const modelId = 'account:bigmodel-individual-coding-plan\\GLM-5.3'
+    const { create } = await rig({
+      env: {
+        MOCK_CAPABILITIES: 'load', MOCK_MODELS: modelId, MOCK_EFFORTS: 'low,high,max', MOCK_EFFORT_OPTION: 'thought',
+      },
+      engine: {
+        configOptions: { model: 'model', effort: 'thought' }, resume: ['load'],
+        routes: { mock: { displayName: 'Mock ACP', models: [{
+          id: modelId, name: 'GLM-5.3', efforts: ['low', 'high', 'max'], defaultEffort: 'max', inputModalities: ['text', 'image'],
+        }] } },
+      },
+      model: modelId,
+    })
+    const { agent } = await create('acp-zcode-model', 'max')
+    await send(agent, 'hello')
+    expect(textOf(assistants(agent)[0])).toBe(`turn 1: hello model=${modelId} effort=max`)
   })
 
   it.each([
