@@ -16,9 +16,11 @@
 
 window.__ModuleLoader__.load({
   id: 'dsh-input-studio',
-  factory(require) {
+  factory(require, shared = {}) {
     const React = require('react');
     const h = React.createElement;
+    const tooltip = shared.tooltip ?? (typeof createTooltip === 'function' ? createTooltip(React) : null);
+    const Tooltip = tooltip ? tooltip.Tooltip : null;
 
     const NS = 'inputStudio';
     const PLUGIN_ID = 'input-studio';
@@ -515,10 +517,12 @@ window.__ModuleLoader__.load({
           'data-answer-turn': String(answer.turn), 'data-answer-message-id': answer.messageId,
         },
           quickPrompts.map(function (entry, index) {
-            return h('button', {
-              key: String(index), type: 'button', className: 'pp-suggestion', title: entry.text,
+            const chip = h('button', {
+              type: 'button', className: 'pp-suggestion', 'aria-label': entry.label,
               onMouseDown: prevent, onClick: function () { pick(index); },
             }, entry.label);
+            if (!Tooltip) return h(React.Fragment, { key: String(index) }, chip);
+            return h(Tooltip, { key: String(index), label: entry.text, side: 'top', align: 'center', delayMs: 250, maxWidth: 360 }, chip);
           })),
         confirmingEntry !== null
           ? h('div', { className: 'pp-quick-confirm', role: 'group', 'aria-label': t('quickConfirmLabel', { turn: answer.turn, label: confirmingEntry.label }) },
@@ -798,7 +802,7 @@ window.__ModuleLoader__.load({
 .pp-spinner-sm { width: 11px; height: 11px; border-width: 1.6px; }
 @keyframes pp-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pp-suggestion, .pp-switch, .pp-switch-knob { transition: none; } }
-`;
+` + (tooltip ? tooltip.CSS : '');
 
     function ensureStyles() {
       try {
@@ -842,6 +846,7 @@ window.__ModuleLoader__.load({
         STRINGS,
         CSS,
         QUICK_PROMPTS_PATH,
+        Tooltip,
       },
       apply(ctx) {
         if (ctx === null || typeof ctx !== 'object') return undefined;

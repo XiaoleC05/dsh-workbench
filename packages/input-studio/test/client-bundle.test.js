@@ -14,6 +14,12 @@ test('the built module exposes one quick-prompts client that registers only the 
   assert.ok(captured)
   assert.equal(captured.id, 'dsh-input-studio')
   assert.equal(typeof captured.factory, 'function')
+  assert.equal(source.includes('function createTooltip(React)'), true, 'the shared Tooltip source is inlined')
+  assert.equal(source.includes('function placeTooltip(input)'), true)
+  assert.equal(source.includes('.dsh-tooltip{'), true, 'the shared Tooltip CSS travels with the bundle')
+  assert.equal(source.includes('shared.tooltip = createTooltip(require("react"))'), true)
+  assert.ok(source.includes("'aria-label': entry.label"))
+  assert.equal(/\btitle:\s*entry\.text\b/.test(source), false, 'the migrated chip no longer uses a native title')
 
   const ReactStub = { Fragment: Symbol('Fragment'), createElement() { return null } }
   const plugin = captured.factory(function requireStub(name) {
