@@ -301,8 +301,10 @@ test('the page renders tabs with loading, error and empty states and the fact/ca
   const tie = conflictText(t, { code: 'cards-priority-tie', channel: 'chat', priority: 60, keys: ['a', 'b'] })
   assert.ok(tie.includes('60') && tie.includes('a / b'))
   assert.ok(conflictText(t, { code: 'source-off', source: 'style' }).includes('风格预设'))
+  assert.ok(conflictText(t, { code: 'profile-non-core', count: 2 }).includes('2 条'))
   assert.equal(statusText(t, 'locked'), '配置中关闭')
   assert.equal(reasonText(t, 'low-confidence'), '置信度低于阈值')
+  assert.ok(reasonText(t, 'non-core').length > 0)
   assert.equal(reasonText(t, ''), '')
 
   plugin.__test.setActiveView('preview')
@@ -314,7 +316,7 @@ test('data views render the overview, fact/card tables, style picker, effective 
   const plugin = await loadPlugin()
   const { makeT, OverviewView, ProfileView, CardsView, StyleView, PreviewView, QualityView } = plugin.__test
   const t = makeT(key => key)
-  const styleText = '你是 DeepSeek Harness（DeepSeek-V4.1-Flash），工程师视角。\n按产物取风格，不混用：\n- 聊天回复：像资深同行在 IM 私聊：短句，直接给干货。\n禁用词：赋能、闭环。'
+  const styleText = '按产物取风格，不混用：\n- 聊天回复：像资深同行在 IM 私聊：短句，直接给干货。\n- 代码注释：惜字如金，只写关键逻辑、报错和坑。\n- 文档：按 Stripe 文档或 man 手册：客观、只给定义和例子。\n- 网页文案：按 Basecamp 文案：大白话，只说能干什么。\n禁用词：赋能、闭环。\n用户点名风格时按名切换。'
   const styleData = {
     enabled: true,
     selections: { reply: 'im-peer', code: 'senior-engineer', docs: 'manual', webCopy: 'plain-product' },
@@ -325,8 +327,8 @@ test('data views render the overview, fact/card tables, style picker, effective 
     check: { enabled: true, checked: 5, hits: 2, byWord: { 赋能: 2 }, commentHits: 1, recentComments: ['获取用户列表'], recent: [{ at: 1760000000000, words: ['赋能'] }] },
     catalog: {
       groups: [{ id: 'efficiency', name: '极简效率', description: '', styles: [
-        { id: 'im-peer', name: '同行私聊', anchor: '像资深同行在 IM 私聊：短句，直接给干货。' },
-        { id: 'senior-engineer', name: '老鸟工程师', anchor: '惜字如金。' },
+        { id: 'im-peer', name: '同行私聊', anchor: '像资深同行在 IM 私聊：短句，直接给干货。', rules: ['首句就是结论'] },
+        { id: 'senior-engineer', name: '老鸟工程师', anchor: '惜字如金。', rules: ['注释单条不超过 25 字'] },
       ] }],
       scenarios: [
         { id: 'reply', name: '聊天回复', description: '普通对话', trigger: '默认场景', defaultStyle: 'im-peer' },
@@ -354,12 +356,13 @@ test('data views render the overview, fact/card tables, style picker, effective 
     budgets: { minConfidence: 0.5, profileMaxInjectChars: 1200, profileMaxFacts: 200, profilePerSection: 3, cardsMaxRules: 100, chatMaxInjectChars: 600, engineeringMaxInjectChars: 900 },
     sections: [
       { id: 'style', title: '风格预设', promptName: 'assist-style', order: 900, feature: 'style', route: '/assist-suite/style', status: 'active', locked: false, text: styleText, dataCount: 4 },
-      { id: 'profile', title: '用户画像', promptName: 'assist:persona-profile', order: 1400, feature: 'profile', route: '/assist-suite/persona', status: 'active', locked: false, text: '<persona-profile rev="r1" facts="1">\nidentity: education=软件工程本科\n</persona-profile>', dataCount: 2 },
+      { id: 'profile', title: '用户画像', promptName: 'assist:persona-profile', order: 1400, feature: 'profile', route: '/assist-suite/persona', status: 'active', locked: false, text: '偏好：结论先行', dataCount: 3 },
       { id: 'styleCards', title: '规则卡', promptName: 'assist:persona-style-cards', order: 1420, feature: 'styleCards', route: '/assist-suite/persona', status: 'active', locked: false, text: '<persona-style-cards chat="1" engineering="0">\nchat: - 一句话说完。\n</persona-style-cards>', dataCount: 2 },
     ],
     effective: {
       facts: [
-        { section: 'identity', key: 'education', value: '软件工程本科', confidence: 0.9, source: 'user', included: true, reason: '' },
+        { section: 'communication', key: 'style', value: '结论先行', confidence: 0.9, source: 'user', included: true, reason: '' },
+        { section: 'identity', key: 'education', value: '软件工程本科', confidence: 0.9, source: 'user', included: false, reason: 'non-core' },
         { section: 'taste', key: 'output', value: '可执行步骤', confidence: 0.1, source: 'user', included: false, reason: 'low-confidence' },
       ],
       cards: [
@@ -367,10 +370,10 @@ test('data views render the overview, fact/card tables, style picker, effective 
         { channel: 'chat', area: 'tone', key: 'off', title: '停用卡', rule: '不注入。', tags: [], priority: 50, enabled: false, source: 'user', included: false, reason: 'card-disabled', rank: null },
       ],
       presets: [
-        { scenario: 'reply', scenarioName: '聊天回复', styleId: 'im-peer', styleName: '同行私聊', groupName: '极简效率', isDefault: true, enabled: true },
+        { scenario: 'reply', scenarioName: '聊天回复', styleId: 'im-peer', styleName: '同行私聊', groupName: '极简效率', isDefault: true, enabled: true, rules: ['首句就是结论'] },
         { scenario: 'code', scenarioName: '代码注释', styleId: 'senior-engineer', styleName: '老鸟工程师', groupName: '极简效率', isDefault: true, enabled: true },
       ],
-      counts: { facts: 2, factsIncluded: 1, cards: 2, cardsEnabled: 1, cardsIncluded: 1, presets: 4 },
+      counts: { facts: 3, factsIncluded: 1, cards: 2, cardsEnabled: 1, cardsIncluded: 1, presets: 4 },
     },
     conflicts: [
       { level: 'info', code: 'profile-low-confidence', source: 'profile', count: 1, minConfidence: 0.5, message: 'fallback' },
@@ -387,7 +390,7 @@ test('data views render the overview, fact/card tables, style picker, effective 
   const cardsView = textOf(CardsView({ t, initialData: personaData }))
   for (const label of ['规则卡', '短句', '一句话说完。', '对话 chat', '编辑', '移除', '60']) assert.ok(cardsView.includes(label), 'cards view should show ' + label)
   const styleView = textOf(StyleView({ t, initialData: styleData }))
-  for (const label of ['表达风格预设', '聊天回复', '保存并生效', '禁用词：赋能、闭环', '查看注入的系统提示', 'assist-style']) assert.ok(styleView.includes(label), 'style view should show ' + label)
+  for (const label of ['表达风格预设', '聊天回复', '保存并生效', '禁用词：赋能、闭环', '查看注入的系统提示', 'assist-style', '风格细则：首句就是结论']) assert.ok(styleView.includes(label), 'style view should show ' + label)
 
   const previewView = textOf(PreviewView({ t, initialData: previewData }))
   for (const label of ['最终生效规则', '提示段顺序（order 升序）', '用户画像', '规则卡', 'assist:persona-profile', '生效的画像事实', '未生效的画像事实', '生效的规则卡', '未生效的规则卡', '风格预设选择', '同行私聊']) {
@@ -397,6 +400,9 @@ test('data views render the overview, fact/card tables, style picker, effective 
   assert.ok(previewView.includes('规则卡 chat/brief 使用了风格预设的禁用词「赋能」，两处规则相互矛盾。'))
   assert.ok(previewView.includes('规则卡已停用'))
   assert.ok(previewView.includes('chat: - 一句话说完。'))
+  assert.ok(previewView.includes('非常驻核心（完整资料见编辑页）'))
+  assert.ok(previewView.includes('风格细则（按需查看，不常驻）：'))
+  assert.ok(previewView.includes('首句就是结论'))
 
   const qualityView = textOf(QualityView({ t, initialData: styleData }))
   for (const label of ['表达质量', '已检查回复', '命中禁用词的消息', '注释噪声命中', '消息命中率', '40%', '赋能', '获取用户列表', '不写 assist-suite/metrics.json']) {

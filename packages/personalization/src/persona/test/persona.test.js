@@ -52,9 +52,8 @@ test('profile facts persist, inject and can be forgotten', async () => {
   assert.equal(listed.stats.facts, 2)
   assert.equal(listed.facts.find(fact => fact.key === 'answer.language').value, '中文')
   const rendered = ui.facade.profileRender()
-  assert.match(rendered, /^<persona-profile/u)
-  assert.match(rendered, /answer\.language/)
-  assert.match(rendered, /给可执行步骤/)
+  assert.match(rendered, /^语言：中文$/mu)
+  assert.match(rendered, /^输出：给可执行步骤$/mu)
   assert.equal(rendered.includes('confluence-profile'), false)
 
   await ui.facade.writeProfile({ action: 'forget', section: 'taste', key: 'output' })

@@ -39,7 +39,7 @@ window.__ModuleLoader__.load({
       source: '来源', priority: '优先级',
       'source.profile': '用户画像', 'source.styleCards': '规则卡', 'source.style': '风格预设',
       'reason.off': '功能开关已关闭', 'reason.locked': '已在 profile 配置中关闭', 'reason.disabled': '配置已关闭', 'reason.not-injected': '配置为不注入',
-      'reason.empty': '没有可注入内容', 'reason.low-confidence': '置信度低于阈值', 'reason.section-limit': '超出单分区上限', 'reason.budget': '超出注入字符预算', 'reason.card-disabled': '规则卡已停用',
+      'reason.empty': '没有可注入内容', 'reason.low-confidence': '置信度低于阈值', 'reason.section-limit': '超出单分区上限', 'reason.budget': '超出注入字符预算', 'reason.card-disabled': '规则卡已停用', 'reason.non-core': '非常驻核心（完整资料见编辑页）',
       'section.identity': '身份', 'section.personality': '性格', 'section.communication': '沟通', 'section.habits': '习惯', 'section.boundaries': '边界', 'section.taste': '品味',
       'channel.chat': '对话 chat', 'channel.engineering': '工程产物 engineering',
       'area.general': '通用', 'area.tone': '语气', 'area.structure': '结构', 'area.commit': '提交信息', 'area.comment': '代码注释', 'area.docs': '文档', 'area.naming': '命名', 'area.error': '报错', 'area.log': '日志', 'area.ui': '网页文案',
@@ -59,6 +59,7 @@ window.__ModuleLoader__.load({
       'conflict.source-not-injected': '「{source}」配置为不注入，当前不生效。',
       'conflict.profile-low-confidence': '{count} 条画像事实的置信度低于 {threshold}，不会注入。',
       'conflict.profile-section-limit': '{count} 条画像事实超过单分区上限 {limit} 条，按置信度与键名排序后截断。',
+      'conflict.profile-non-core': '{count} 条画像资料（身份/组织等）不常驻注入，可在配置页查看；核心偏好与边界仍生效。',
       'conflict.profile-budget': '{count} 条画像事实超出注入字符预算 {budget}，从尾部截断。',
       'conflict.cards-disabled': '{count} 张规则卡已停用，不会注入。',
       'conflict.cards-budget': '{count} 张生效规则卡超出通道字符预算（chat {chat} / engineering {engineering}），按优先级从尾部截断。',
@@ -87,7 +88,7 @@ window.__ModuleLoader__.load({
       scenario: '场景', stylePick: '风格', styleSave: '保存并生效', styleSaving: '保存中…', styleSaved: '已保存，下一次回复生效', styleSaveFailed: '保存失败', styleUnchanged: '没有改动', stylePersistedNo: '配置未能写入，本次运行有效',
       styleWords: '禁用词', styleCheckLine: '检查：已看 {checked} 条回复，命中 {hits} 次，注释废话 {comments} 处', styleCheckOff: '检查已关闭',
       stylePreview: '查看注入的系统提示', stylePreviewEmpty: '风格已关闭，不会注入任何提示。', styleOffNote: '风格预设当前已关闭；在总览打开开关后生效。',
-      styleAnchor: '当前风格说明：{anchor}', styleOrderNote: '提示段 assist-style · order 900 · 来源 /assist-suite/style',
+      styleAnchor: '当前风格说明：{anchor}', styleRules: '风格细则：{rules}', styleOrderNote: '提示段 assist-style · order 900 · 来源 /assist-suite/style',
       previewTitle: '最终生效规则', previewDesc: '按提示段 order 升序组合当前启用的画像、规则卡与风格预设；这里的内容就是下一次请求会注入的部分。',
       previewOrder: '提示段顺序（order 升序）', previewBlock: '实际注入提示段', previewShowBlock: '展开提示段原文', previewHideBlock: '收起',
       previewEmptyBlock: '当前没有内容会注入。', previewNoFacts: '暂无画像事实。', previewNoCards: '暂无规则卡。', previewNoPresets: '没有风格预设目录。',
@@ -95,10 +96,11 @@ window.__ModuleLoader__.load({
       previewIncluded: '已注入', previewExcluded: '未注入', previewSourceLine: '来源 {route} · 提示段 {name} · order {order}',
       previewChars: '{chars} 字符', previewDataCount: '{count} 条数据', previewRank: '顺序',
       previewPriorityNoteStyle: '优先级：提示段 order 900，最先注入；每个场景只取当前选中的一种风格。',
-      previewPriorityNoteProfile: '优先级：提示段 order {order}，在风格预设之后、规则卡之前；分区顺序固定为身份→性格→沟通→习惯→边界→品味，分区内置信度降序、key 升序，单分区最多 {perSection} 条，总预算 {budget} 字符。',
+      previewStyleRules: '风格细则（按需查看，不常驻）：',
+      previewPriorityNoteProfile: '优先级：提示段 order {order}，在风格预设之后、规则卡之前；核心层按沟通→品味→习惯（决策）→边界输出，分区内置信度降序、key 升序，单分区最多 {perSection} 条，总预算 {budget} 字符。身份、组织、性格等资料仅保存在编辑页与预览，不常驻。',
       previewPriorityNoteCards: '优先级：提示段 order {order}，最后注入；通道内 priority 降序、同优先级按 key 升序，通道字符预算 chat {chat} / engineering {engineering}，超限从尾部截断。',
       previewStorageNote: '画像与规则卡来自 DSH_HOME/storages/confluence/v1（与旧 assist-suite 共用）；预览为只读。',
-      previewConflictHint: '提示覆盖：被开关/配置关闭的数据、画像置信度与预算截断、规则卡停用/预算截断/优先级并列/重复规则，以及规则卡与禁用词矛盾。',
+      previewConflictHint: '提示覆盖：被开关/配置关闭的数据、画像置信度与预算截断、不常驻的画像资料、规则卡停用/预算截断/优先级并列/重复规则，以及规则卡与禁用词矛盾。',
       qualityTitle: '表达质量', qualityDesc: '来自 /assist-suite/style 的内存检查计数：只统计本次运行中已落地的助手消息，重启清零；不写 assist-suite/metrics.json。',
       qualityChecked: '已检查回复', qualityHits: '命中禁用词的消息', qualityComments: '注释噪声命中', qualityRate: '消息命中率',
       qualityCheckedDetail: '本次运行已落地的助手消息', qualityHitsDetail: '含禁用词的消息数', qualityCommentsDetail: '代码块内复述型注释', qualityRateDetail: '命中消息 / 已检查消息',
@@ -120,7 +122,7 @@ window.__ModuleLoader__.load({
       source: 'Source', priority: 'Priority',
       'source.profile': 'User profile', 'source.styleCards': 'Rule cards', 'source.style': 'Style presets',
       'reason.off': 'Feature switch is off', 'reason.locked': 'Off in profile config', 'reason.disabled': 'Disabled in config', 'reason.not-injected': 'Configured not to inject',
-      'reason.empty': 'Nothing to inject', 'reason.low-confidence': 'Below the confidence threshold', 'reason.section-limit': 'Over the per-section limit', 'reason.budget': 'Over the character budget', 'reason.card-disabled': 'Rule card is disabled',
+      'reason.empty': 'Nothing to inject', 'reason.low-confidence': 'Below the confidence threshold', 'reason.section-limit': 'Over the per-section limit', 'reason.budget': 'Over the character budget', 'reason.card-disabled': 'Rule card is disabled', 'reason.non-core': 'Detailed background (view it in the editor)',
       'section.identity': 'Identity', 'section.personality': 'Personality', 'section.communication': 'Communication', 'section.habits': 'Habits', 'section.boundaries': 'Boundaries', 'section.taste': 'Taste',
       'channel.chat': 'Chat', 'channel.engineering': 'Engineering',
       'area.general': 'General', 'area.tone': 'Tone', 'area.structure': 'Structure', 'area.commit': 'Commit', 'area.comment': 'Code comment', 'area.docs': 'Docs', 'area.naming': 'Naming', 'area.error': 'Errors', 'area.log': 'Logs', 'area.ui': 'Web copy',
@@ -140,6 +142,7 @@ window.__ModuleLoader__.load({
       'conflict.source-not-injected': '"{source}" is configured not to inject.',
       'conflict.profile-low-confidence': '{count} profile facts are below confidence {threshold} and will not be injected.',
       'conflict.profile-section-limit': '{count} profile facts exceed the per-section limit of {limit} and are cut after sorting by confidence and key.',
+      'conflict.profile-non-core': '{count} profile details (identity, organization, ...) stay out of the always-on prompt; view them in the editor. Core preferences and boundaries still apply.',
       'conflict.profile-budget': '{count} profile facts exceed the {budget}-character injection budget and are cut from the tail.',
       'conflict.cards-disabled': '{count} rule cards are disabled and will not be injected.',
       'conflict.cards-budget': '{count} enabled rule cards exceed the channel character budget (chat {chat} / engineering {engineering}) and are cut from the tail by priority.',
@@ -168,7 +171,7 @@ window.__ModuleLoader__.load({
       scenario: 'Scenario', stylePick: 'Style', styleSave: 'Save and apply', styleSaving: 'Saving…', styleSaved: 'Saved — active from the next reply', styleSaveFailed: 'Save failed', styleUnchanged: 'No changes', stylePersistedNo: 'Not written to config; active for this run only',
       styleWords: 'Banned words', styleCheckLine: 'Checked {checked} replies, {hits} banned-word hits, {comments} noisy comments', styleCheckOff: 'Check is off',
       stylePreview: 'Preview the injected system section', stylePreviewEmpty: 'Styles are off; nothing is injected.', styleOffNote: 'Style presets are currently off; turn them on in Overview to apply.',
-      styleAnchor: 'Current anchor: {anchor}', styleOrderNote: 'Prompt section assist-style · order 900 · source /assist-suite/style',
+      styleAnchor: 'Current anchor: {anchor}', styleRules: 'Style rules: {rules}', styleOrderNote: 'Prompt section assist-style · order 900 · source /assist-suite/style',
       previewTitle: 'Effective rules', previewDesc: 'Compose the enabled profile, rule cards and style presets by ascending prompt order. This is what the next request receives.',
       previewOrder: 'Prompt order (ascending order)', previewBlock: 'Injected prompt section', previewShowBlock: 'Show raw section', previewHideBlock: 'Hide',
       previewEmptyBlock: 'Nothing is injected right now.', previewNoFacts: 'No profile facts.', previewNoCards: 'No rule cards.', previewNoPresets: 'No style preset catalog.',
@@ -176,10 +179,11 @@ window.__ModuleLoader__.load({
       previewIncluded: 'Injected', previewExcluded: 'Not injected', previewSourceLine: 'Source {route} · prompt section {name} · order {order}',
       previewChars: '{chars} chars', previewDataCount: '{count} records', previewRank: 'Rank',
       previewPriorityNoteStyle: 'Priority: prompt order 900, injected first; each scenario uses its one selected style.',
-      previewPriorityNoteProfile: 'Priority: prompt order {order}, after the style preset and before rule cards. Sections are fixed as identity, personality, communication, habits, boundaries, taste; inside a section by descending confidence then key, at most {perSection} per section, total budget {budget} chars.',
+      previewStyleRules: 'Style rules (on demand, not always injected):',
+      previewPriorityNoteProfile: 'Priority: prompt order {order}, after the style preset and before rule cards. The always-on core is ordered communication, taste, habits (decision), boundaries; inside a section by descending confidence then key, at most {perSection} per section, total budget {budget} chars. Identity, organization and personality stay in the editor/preview only.',
       previewPriorityNoteCards: 'Priority: prompt order {order}, injected last. Inside a channel by descending priority then ascending key; channel budget chat {chat} / engineering {engineering} chars, over-budget cards are cut from the tail.',
       previewStorageNote: 'Profile and rule cards come from DSH_HOME/storages/confluence/v1 (shared with the old assist-suite); this preview is read-only.',
-      previewConflictHint: 'Hints cover data disabled by switches/config, profile confidence and budget cuts, disabled/budget-cut/tied/duplicate rule cards, and cards contradicting banned words.',
+      previewConflictHint: 'Hints cover data disabled by switches/config, profile confidence and budget cuts, non-core profile details, disabled/budget-cut/tied/duplicate rule cards, and cards contradicting banned words.',
       qualityTitle: 'Expression quality', qualityDesc: 'In-memory counters served by /assist-suite/style: only settled assistant messages from this run, reset on reload, never written to assist-suite/metrics.json.',
       qualityChecked: 'Replies checked', qualityHits: 'Messages with banned words', qualityComments: 'Noisy comment hits', qualityRate: 'Message hit rate',
       qualityCheckedDetail: 'Settled assistant messages in this run', qualityHitsDetail: 'Messages containing a banned word', qualityCommentsDetail: 'What-comments inside code fences', qualityRateDetail: 'hit messages / checked messages',
@@ -525,6 +529,7 @@ window.__ModuleLoader__.load({
         case 'profile-low-confidence': return t('conflict.profile-low-confidence', { count: item.count, threshold: item.minConfidence })
         case 'profile-section-limit': return t('conflict.profile-section-limit', { count: item.count, limit: item.limit })
         case 'profile-budget': return t('conflict.profile-budget', { count: item.count, budget: item.budget })
+        case 'profile-non-core': return t('conflict.profile-non-core', { count: item.count })
         case 'cards-disabled': return t('conflict.cards-disabled', { count: item.count })
         case 'cards-budget': return t('conflict.cards-budget', { count: item.count, chat: item.chat, engineering: item.engineering })
         case 'cards-priority-tie': return t('conflict.cards-priority-tie', { count: Array.isArray(item.keys) ? item.keys.length : item.count, channel: item.channel, priority: item.priority, keys })
@@ -881,6 +886,7 @@ window.__ModuleLoader__.load({
       const rows = scenarios.map(scenario => {
         const selected = current[scenario.id] ?? scenario.defaultStyle
         const anchor = styleById[selected]?.anchor
+        const rules = Array.isArray(styleById[selected]?.rules) ? styleById[selected].rules : []
         return h('div', { key: scenario.id, className: 'pz-style-row' },
           h('div', { className: 'pz-style-label' },
             h('span', { className: 'pz-style-name' }, scenario.name),
@@ -899,7 +905,8 @@ window.__ModuleLoader__.load({
               },
             }, groups.map(group => h('optgroup', { key: group.id, label: group.name },
               group.styles.map(style => h('option', { key: style.id, value: style.id, title: style.anchor }, group.name + ' · ' + style.name))))),
-            anchor ? h('span', { className: 'pz-hint' }, t('styleAnchor', { anchor })) : null))
+            anchor ? h('span', { className: 'pz-hint' }, t('styleAnchor', { anchor })) : null,
+            rules.length > 0 ? h('span', { className: 'pz-hint' }, t('styleRules', { rules: rules.join('；') })) : null))
       })
 
       const preview = data.section?.text === '' ? t('stylePreviewEmpty') : (data.section?.text || '')
@@ -1008,6 +1015,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'pz-panel__head' }, h('h3', null, t('previewCardsIncluded')), h('span', { className: 'pz-count' }, String(includedCards.length))),
         h(CardsTable, { t, cards: includedCards, excluded: false }),
         excludedCards.length > 0 ? h('div', null, h('h3', { className: 'pz-subhead' }, t('previewCardsExcluded')), h(CardsTable, { t, cards: excludedCards, excluded: true })) : null)
+      const presetRules = presets.filter(preset => Array.isArray(preset.rules) && preset.rules.length > 0)
       const presetsPanel = h('section', { className: 'pz-panel' },
         h('div', { className: 'pz-panel__head' }, h('h3', null, t('previewPresets')), h('span', { className: 'pz-count' }, String(presets.length))),
         presets.length === 0
@@ -1017,7 +1025,14 @@ window.__ModuleLoader__.load({
             h('tbody', null, presets.map(preset => h('tr', { key: preset.scenario },
               h('td', null, preset.scenarioName),
               h('td', null, (preset.groupName ? preset.groupName + ' · ' : '') + preset.styleName),
-              h('td', null, h('code', { className: 'pz-key' }, preset.styleId))))))))
+              h('td', null, h('code', { className: 'pz-key' }, preset.styleId))))))),
+        presetRules.length > 0
+          ? h('details', { className: 'pz-details' },
+            h('summary', null, t('previewStyleRules')),
+            h('ul', { className: 'pz-recent-list' }, presetRules.map(preset => h('li', { key: preset.scenario, className: 'pz-recent' },
+              h('span', { className: 'pz-tag' }, preset.scenarioName),
+              h('span', null, preset.rules.join('；'))))))
+          : null)
 
       return h('section', { className: 'pz-workspace', 'aria-busy': remote.refreshing === true },
         h(PageHead, { eyebrow: 'EFFECTIVE RULES', title: t('previewTitle'), desc: t('previewDesc') },

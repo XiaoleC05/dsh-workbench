@@ -10,12 +10,26 @@
 
 ## 功能
 
-- 画像事实与规则卡：沿用 `/assist-suite/persona` HTTP 路径、`<DSH_HOME>/storages/confluence/v1` 数据目录和 `confluence.store/v1` 记录格式，旧数据直接读取。
-- 风格预设：沿用 `/assist-suite/style` HTTP 路径、`assist-style` 提示段和 15 种风格 / 4 个场景目录。
-- 生效预览：`GET /personalization/preview` 读取当前状态，返回实际注入的三个提示段、逐条收录结果、优先级与来源，以及冲突提示。只读，不写文件。
+- 画像事实与规则卡：沿用 `/assist-suite/persona` HTTP 路径、`<DSH_HOME>/storages/confluence/v1` 数据目录和 `confluence.store/v1` 记录格式，旧数据直接读取；完整 facts 仍保存在存储、编辑页与预览，只有核心偏好与边界进入常驻提示。
+- 风格预设：沿用 `/assist-suite/style` HTTP 路径、`assist-style` 提示段和 15 种风格 / 4 个场景目录。默认段只保留 4 条场景 brief、禁用词和点名风格切换；每个风格的详细 `rules` 留在目录、风格页与预览中按需查看。
+- 生效预览：`GET /personalization/preview` 读取当前状态，返回实际注入的三个提示段、逐条收录结果、优先级与来源，以及冲突提示。画像的 `included` 计数直接来自与 `render()` 共用的 `promptPlan()`，不再解析提示段文本 header。只读，不写文件。
 - 表达质量：只保留 style 模块内存里的 `check` 统计（`checked` / `hits` / `byWord` / `commentHits` / `recent`），不再写 `assist-suite/metrics.json` 或审计文件。
 - 功能开关：只认 `profile`、`styleCards`、`style` 三个键，路由为 `/personalization/features`（GET 快照，POST 切换并尽力写回当前 loader 行）。
 - 客户端：主面板 key 与侧栏 entry id 都是 `personalization`；提供六个视图：总览、画像事实、规则卡、风格预设、生效预览、表达质量。
+
+## 上下文分层
+
+默认常驻个性化上下文按当前 profile 的 10 条 facts 实测从 **956 字符降到 400 字符**（`assist-style` 194 + `assist:persona-profile` 206；旧值为 314 + 642）。
+
+| 层 | 默认是否常驻 | 内容 |
+|---|---|---|
+| L1 核心画像 | 是 | `communication` 与 `taste` 偏好、`habits.decision`、全部 `boundaries`；压缩措辞且不含 XML 外壳。`identity`、其他 `habits`（如组织方式）与 `personality` 仍完整保留在存储、编辑页与预览，但不常驻。 |
+| L2 默认风格 | 是 | 4 条场景 brief、禁用词、`用户点名风格时按名切换`。 |
+| L3 专项 | 否（按需） | 各风格的详细 `rules` 保留在 `GET /assist-suite/style` 的 `catalog.groups[].styles[].rules`，风格页与生效预览可展开查看；`persona-style-cards` 规则卡仍按原开关/预算启用。 |
+
+- 固定模型身份由宿主按当前引擎/模型注入；本包不再在 style 段写死模型名或版本。
+- `ProfileService.promptPlan()` 同时驱动 `render()` 与 preview 的 `included` 标记/计数；预算仍由 `persona.profile.minConfidence` 与 `maxInjectChars` 控制，超限时从候选池尾部截断。
+- preview 中未进入常驻段的 facts 原因为 `non-core`，可在「未生效的画像事实」里查看；完整编辑与存储不受影响。
 
 ## Loader 行
 

@@ -109,20 +109,22 @@ test('selections merge without dropping untouched scenarios', () => {
   assert.equal(rejected.warnings.length, 1)
 })
 
-test('the section text carries the identity, all four briefs and the banned words', () => {
+test('the section text carries all four briefs, the banned words and the named-style switch only', () => {
   const { config } = normalizeStyleConfig({})
   const section = buildStyleSection(config)
   assert.equal(section.name, SECTION_NAME)
-  assert.ok(section.chars > 200 && section.chars <= MAX_SECTION_CHARS)
-  assert.match(section.text, /DeepSeek Harness/)
-  assert.match(section.text, /DeepSeek-V4\.1-Flash/)
+  assert.equal(section.chars, 194, 'default style section must stay at the slim 194-char budget')
+  assert.ok(section.chars <= MAX_SECTION_CHARS)
+  assert.equal(section.text.includes('DeepSeek Harness'), false, 'the host owns the model identity')
+  assert.equal(section.text.includes('DeepSeek-V4.1-Flash'), false)
+  assert.equal(section.text.includes('硬规则：'), false, 'special rules stay in the catalog, not the always-on prompt')
   for (const scenario of SCENARIOS) {
     assert.ok(section.text.includes(scenario.name), 'missing scenario ' + scenario.id)
     const style = STYLE_BY_ID.get(scenario.defaultStyle)
     assert.ok(section.text.includes(style.brief ?? style.anchor), 'missing brief ' + scenario.id)
   }
   assert.match(section.text, /禁用词/)
-  assert.match(section.text, /不要.*说得|不写代码正在做什么|不总结/)
+  assert.match(section.text, /用户点名风格时按名切换。$/u)
 })
 
 test('a switched-off config injects nothing', () => {
@@ -145,7 +147,10 @@ test('GET /assist-suite/style returns the catalog and the current selection', as
   assert.equal(payload.data.selections.reply, 'socratic')
   assert.equal(payload.data.catalog.styles ?? payload.data.catalog.groups.length, 5)
   assert.equal(payload.data.catalog.scenarios.length, 4)
-  assert.ok(payload.data.section.text.includes('DeepSeek Harness'))
+  assert.ok(payload.data.section.text.includes('按产物取风格'))
+  assert.equal(payload.data.section.text.includes('DeepSeek Harness'), false)
+  const firstStyle = payload.data.catalog.groups[0].styles[0]
+  assert.ok(Array.isArray(firstStyle.rules) && firstStyle.rules.length > 0, 'catalog keeps detailed rules for on-demand UI/preview')
 })
 
 test('POST /assist-suite/style saves through the config editor and remounts the section', async () => {
