@@ -123,8 +123,9 @@ describe('harness bundle routes', () => {
   it('sets OPENCODE_CONFIG_CONTENT only on the OpenCode route, not on other engine routes', () => {
     const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
     const rows = patch.split(/^ {4}- id: /mu).slice(1)
-    const withRouteEnv = rows.filter(row => /^ {12}env:\s*$/mu.test(row)).map(row => row.split('\n', 1)[0]!.trim())
-    expect(withRouteEnv).toEqual(['harness-engine-opencode'])
+    const withOpenCodeEnv = rows.filter(row => /^ {14}OPENCODE_CONFIG_CONTENT:/mu.test(row))
+      .map(row => row.split('\n', 1)[0]!.trim())
+    expect(withOpenCodeEnv).toEqual(['harness-engine-opencode'])
     expect(patch.match(/OPENCODE_CONFIG_CONTENT/gmu)).toHaveLength(1)
     const opencode = rows.find(row => /^harness-engine-opencode\s*\r?\n/u.test(row))!
     expect(opencode).toMatch(/^ {12}env:\s*\r?\n {14}OPENCODE_CONFIG_CONTENT:/mu)
@@ -135,7 +136,7 @@ describe('harness bundle routes', () => {
 
   it('adds Kimi Code with the three locally advertised models, -m modelArgs, and load resume', () => {
     const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
-    const row = patch.split(/^ {4}- id: harness-engine-kimi-code\s*$/mu)[1]!
+    const row = patch.split(/^ {4}- id: harness-engine-kimi-code\s*$/mu)[1]!.split(/^ {4}- id: /mu)[0]!
     expect(row).toMatch(/^ {6}name: 'dsh-harness-engine-acp'\s*$/mu)
     for (const line of [
       'engine: kimi-code', 'displayName: Kimi Code', 'preset: harness-kimi-code',
@@ -154,5 +155,39 @@ describe('harness bundle routes', () => {
     expect([...row.matchAll(/^ {16}default: true\s*$/gmu)]).toHaveLength(1)
     expect(row.split(/^ {14}- id: kimi-code\/k3\s*$/mu)[1]!.split(/^ {14}- id: /mu)[0]!)
       .toMatch(/^ {16}default: true\s*$/mu)
+  })
+
+  it('adds ZCode via the third-party ACP adapter with literal env paths and the escaped account model id', () => {
+    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+    const rows = patch.split(/^ {4}- id: /mu).slice(1)
+    const row = rows.find(item => /^harness-engine-zcode\s*\r?\n/u.test(item))!
+    expect(row).toMatch(/^ {6}name: 'dsh-harness-engine-acp'\s*$/mu)
+    for (const line of [
+      'engine: zcode', 'displayName: ZCode', 'preset: harness-zcode', 'command: node', 'resume: [load]',
+    ]) expect(row).toMatch(new RegExp(`^ {8}${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'mu'))
+    expect(row).toContain("args: ['D:/01_DevTools/dsh-engine-clis/zcode-acp/node_modules/acp-extension-zcode/dist/cli.js']")
+    expect(row).toMatch(/^ {8}configOptions:\s*\r?\n {10}model: model\s*\r?\n {10}effort: thought\s*$/mu)
+    expect(row).not.toMatch(/^\s+modelArgs:/mu)
+    for (const [key, value] of [
+      ['ZCODE_BIN', 'D:/01_DevTools/ZCode/resources/glm/zcode.cjs'],
+      ['ZCODE_NODE', 'D:/01_DevTools/nodeJS/node.exe'],
+      ['ZCODE_BUILTIN_PROVIDER_CONFIG_FILE', 'D:/01_DevTools/ZCode/resources/config/provider/zcode-builtin.json'],
+    ]) expect(row).toContain(`${key}: '${value}'`)
+    const modelIds = [...row.matchAll(/^ {14}- id: '([^']+)'\s*$/gmu)].map(match => match[1])
+    expect(modelIds).toEqual(['account:bigmodel-individual-coding-plan\\GLM-5.3'])
+    const modelLine = row.split(/\r?\n/u).find(line => /^ {14}- id:/.test(line))!
+    expect(modelLine.match(/\\/g)).toHaveLength(1)
+    expect(modelLine).not.toContain('\\\\')
+    expect(row).toMatch(/^ {16}name: GLM-5\.3\s*$/mu)
+    expect(row).toMatch(/^ {16}default: true\s*$/mu)
+    expect(row).toMatch(/^ {16}efforts: \[low, high, max\]\s*$/mu)
+    expect(row).toMatch(/^ {16}defaultEffort: max\s*$/mu)
+    expect(row).toMatch(/^ {16}inputModalities: \[text, image\]\s*$/mu)
+    expect(row).not.toMatch(/^\s+contextWindow:/mu)
+    const withZcodeEnv = rows.filter(item => /^ {14}ZCODE_BIN:/mu.test(item)).map(item => item.split('\n', 1)[0]!.trim())
+    expect(withZcodeEnv).toEqual(['harness-engine-zcode'])
+    expect(patch.match(/ZCODE_BIN:/gmu)).toHaveLength(1)
+    expect(patch.match(/ZCODE_NODE:/gmu)).toHaveLength(1)
+    expect(patch.match(/ZCODE_BUILTIN_PROVIDER_CONFIG_FILE:/gmu)).toHaveLength(1)
   })
 })
