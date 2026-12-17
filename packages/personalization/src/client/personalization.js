@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
     const zh = {
       panelName: '个性化',
       subtitle: '画像 · 规则卡 · 风格预设 · 生效预览 · 表达质量',
-      versionLabel: 'v0.1.0',
+      versionLabel: 'v0.2.0',
       viewOverview: '总览', viewProfile: '画像事实', viewCards: '规则卡', viewStyle: '风格预设', viewPreview: '生效预览', viewQuality: '表达质量',
       retry: '重试', refresh: '刷新', refreshing: '刷新中…', loading: '正在读取…', close: '关闭', cancel: '取消', save: '保存', saving: '保存中…',
       edit: '编辑', add: '新增', delete: '删除', remove: '移除', enable: '启用', disable: '停用',
@@ -112,7 +112,7 @@ window.__ModuleLoader__.load({
     const en = {
       panelName: 'Personalization',
       subtitle: 'Profile · rule cards · style presets · effective preview · expression quality',
-      versionLabel: 'v0.1.0',
+      versionLabel: 'v0.2.0',
       viewOverview: 'Overview', viewProfile: 'Profile facts', viewCards: 'Rule cards', viewStyle: 'Style presets', viewPreview: 'Effective preview', viewQuality: 'Expression quality',
       retry: 'Retry', refresh: 'Refresh', refreshing: 'Refreshing…', loading: 'Loading…', close: 'Close', cancel: 'Cancel', save: 'Save', saving: 'Saving…',
       edit: 'Edit', add: 'Add', delete: 'Delete', remove: 'Remove', enable: 'Enable', disable: 'Disable',

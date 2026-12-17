@@ -1,12 +1,12 @@
 # dsh-personalization
 
-独立个性化插件（0.1.0）：用户画像、规则卡、风格预设、生效预览与表达质量。旧 `dsh-assist-suite` 已从本仓库移除，本包不依赖旧包运行。
+独立个性化插件（0.2.0）：用户画像、规则卡、风格预设、生效预览与表达质量。旧 `dsh-assist-suite` 已从本仓库移除，本包不依赖旧包运行。
 
-> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.1.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/personalization`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.2.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/personalization`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 安装与升级
 
-本包在 Workbench 受管目录中（`personalization`）。唯一安装源是 monorepo GitHub Releases：tag `personalization-v0.1.0`，资产 `dsh-personalization-0.1.0.tgz`。已在 Workbench 中的用户从插件管理检查更新；从旧 `dsh-assist-suite` 升级时按下方“从 assist-suite 迁移”一次性迁移配置并只保留本包。手动安装时在 DSH「插件 → 添加插件」选择 Release 资产，开发时也可选择本目录。版本保持 0.1.0 时本轮只补文档与 CHANGELOG，不重发同版本 Release。
+本包在 Workbench 受管目录中（`personalization`）。唯一安装源是 monorepo GitHub Releases：tag `personalization-v0.2.0`，资产 `dsh-personalization-0.2.0.tgz`。已在 Workbench 中的用户从插件管理检查更新到 0.2.0；不保留旧版本。从旧 `dsh-assist-suite` 升级时按下方“从 assist-suite 迁移”一次性迁移配置并只保留本包。手动安装时在 DSH「插件 → 添加插件」选择 Release 资产，开发时也可选择本目录。
 
 ## 功能
 
@@ -99,7 +99,7 @@
 
 ```js
 {
-  id: 'personalization', title: '个性化', version: '0.1.0',
+  id: 'personalization', title: '个性化', version: '0.2.0',
   facts: 3, sections: 2, cards: 4, activeCards: 2,
   styleSelections: { reply: 'im-peer', code: 'senior-engineer', docs: 'manual', webCopy: 'plain-product' },
   styleSummary: 'reply=im-peer · code=senior-engineer · docs=manual · webCopy=plain-product',

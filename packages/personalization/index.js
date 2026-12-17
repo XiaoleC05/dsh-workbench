@@ -13,7 +13,7 @@ import { createFeatureGate, lockedFeatures, mountFeatureRoutes } from './src/fea
 import { buildPreview, mountPreviewRoute } from './src/preview.js'
 import { createModuleLogger } from './src/kit.js'
 
-export const VERSION = '0.1.0'
+export const VERSION = '0.2.0'
 export const name = 'personalization'
 
 /** 只需要 webServer 与 systemPrompt；其余服务按可选读取。 */

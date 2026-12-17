@@ -9,6 +9,11 @@
 
 ## 明细
 
+## 2.1.1 — 2026-12-17
+
+- 修复回答模式 Plan 与 DSH 原生 Plan 的双 Plan 冲突：回答模式与宿主提示优先，`exit_plan_mode` 经 PTC SDK 绑定，并为 Chat/Plan 增加原生只读分支及 §8 只读规则。
+- 研发宪章去重压缩（4733→4513）：精简 GitHub 锚点、§5.3/§5.4/§5.7、S1 与 §4 路由等重复内容；同步 DESIGN/DETAIL 字符计数并增加宪章冲突与优先级守卫。
+
 ## 2.1.0 — 2026-12-17
 
 - 将 GitHub 交付拆为独立插件 `dsh-github-workflow`，将 context7/playwright/codebase-memory 三行迁至独立 bundle `dsh-mcp-config`；研发套件只保留规范与技能，旧 profile 的 `github-issue-first-workflow` 行仍兼容。
