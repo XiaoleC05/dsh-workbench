@@ -1,6 +1,13 @@
 # 变更日志
 
-发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.4`；版本标题需与 `package.json` 和 tag 精确一致。
+发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.5`；版本标题需与 `package.json` 和 tag 精确一致。
+
+## 0.3.0-alpha.5 — 2026-12-17
+
+- 同版包：`dsh-harness-bundle`、`dsh-harness`、`dsh-harness-engine-acp`、`dsh-harness-engine-claude`、`dsh-harness-engine-codex`、`dsh-harness-engine-pi`，统一升至 `0.3.0-alpha.5`。
+- 锁定与默认同步加固：`modelSelectionLock` 未加载时引擎与协作控件显示等待并禁用；绑定记录可选 `collaboration` 快照，团队切换与 pre-step 在快照漂移时 fail-closed；新会话默认只应用到新建的空白根会话，并先校验模型再修改协作。
+- ACP：规范化 CC Switch 的 `agy` 配置根目录，显式覆盖不再被回退；创建、恢复与加载路径严格校验 model/effort 的 `set_config_option` 回执，缺失、未声明或不匹配时 fail-closed，并记录 accepted/completed 回执。
+- CC Switch：供应商列表返回稳定 provider id 与 appType（保留旧 switch 字段兼容）；当前供应商只从有效 settings 指针或唯一 `is_current` 行判定；UI 使用 provider id 作键，并覆盖四种应用、歧义及凭据边界测试。
 
 ## 0.3.0-alpha.4 — 2026-12-17
 

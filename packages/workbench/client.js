@@ -844,7 +844,7 @@ window.__ModuleLoader__.load({
             h('div', { style: S.spacer }),
             h('div', { style: S.stat, title: data?.checkedAt || '' }, h('span', null, t('lastChecked') + '：' + (data?.checkedAt ? new Date(data.checkedAt).toLocaleString() : t('neverChecked')))),
             data?.runtimeVersion ? h('div', { style: S.stat, title: 'DSH runtime' }, 'DSH ' + data.runtimeVersion) : null,
-            h('div', { style: S.stat, title: 'Workbench version' }, 'Workbench ' + (data?.workbenchVersion || '0.2.2'))),
+            h('div', { style: S.stat, title: 'Workbench version' }, 'Workbench ' + (data?.workbenchVersion || '0.2.3'))),
           h('div', { style: S.grid }, items.map(item => {
             const info = statusInfo(item, busy);
             const activation = activationInfo(item, t);

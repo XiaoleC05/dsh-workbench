@@ -9,6 +9,11 @@
 
 ## 明细
 
+## 2.1.3 — 2026-12-17
+
+- 研发宪章、DESIGN/DETAIL 与文案守卫测试同步到讨论/执行模式：更新优先级、S3、§5.9、§8 与 plan-mode 尾段，移除旧回答模式提示词引用；保留 DSH plan mode 与 PTC `exit_plan_mode` 绑定独立。
+- 宪章 prefix 实测字符数从 4513 更新为 4522。
+
 ## 2.1.2 — 2026-12-17
 
 - 移除重复的 Agent 预设设置项与内置预设卡片模块、vendor-cards 生成脚本及相关槽位 shadow 测试；保留官方 Agent-preset 设置入口与 `preset-rd` 注册，把研发模式说明与用法迁到打包的 locale 详情指南。
