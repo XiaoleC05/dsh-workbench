@@ -1,6 +1,15 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 09:02（Asia/Shanghai）。
+时间：2026-12-17 21:30（Asia/Shanghai）。
+
+## 修订版第一轮开发记录（2026-12-17，已发布）
+
+- 基于修订版最终方案，第一轮已合并：#110/#115 移除研发插件重复 Agent 预设设置项与 vendored 卡片，设置页只保留官方入口，研发用法迁到 `docs/GUIDE.zh.md` / `GUIDE.md` 详情指南；#113/#114 主面板禁用回答模式选项改为默认光标（输入框胶囊此前已是 default）；#111/#116 工作台 rightbar 条目记录来源/滚动位置并提供返回入口（使用宿主公开 sidebarRight API，200ms 状态复核）；#112/#118 永久删除输入优化、离线语音、ASR worker、模型读取、旧路由、测试与 `sherpa-onnx-node`（lockfile 与本地 node_modules 同步移除），只保留快捷提问，工作台/包展示名改“快捷提问”；#117/#119 新增 `shared/ui/tooltip` 自有组件（不依赖宿主内部 UI、不 portal）并接入回答模式胶囊与办公室门/座位。
+- 快捷提问提交：宿主 `InputActions.submit()` 无返回值；实现以公开 `InputState` 的草稿是否被宿主清空作为接受依据，`requested` 不算成功；草稿仍在则提示未发送并保留内容可重试，同步锁防重复，切换会话/确认时复核草稿与附件，附件/有草稿路径只插入不发送。
+- 五个模块已由 `github_workflow release` 发布并回读校验（非 draft，tag 均指向 `be539797176b7a8fa8735b7440b7bc467423f3bb`）：`rd-v2.1.2`（dsh-rd-suite-2.1.2.tgz）、`session-control-v0.1.3`、`workbench-v0.2.2`、`input-studio-v0.3.0`、`work-pets-v0.2.1`；大小/digest 均由工具回读确认。
+- 全量 `node scripts/test-all.mjs`：11 组，**1237 通过 / 6 跳过**（shared-ui-tooltip 12、workbench 32、input-studio 40、session-control 94、rd-suite 336、work-pets 74 等）；`check-all` 通过。rd-suite preflight 出现过 client.js 比源码旧的 mtime 问题，重建后内容无差异并恢复 336/336。
+- 已重载并启用：`dsh-rd-suite@2.1.2`、`dsh-session-control@0.1.3`、`dsh-workbench@0.2.2`、`dsh-input-studio@0.3.0`、`dsh-work-pets@0.2.1`；`plugin_manager` 284 行 / 254 active / 0 diagnostic。purge 配置保持 `enabled: false`，未触碰。
+- 未验证/后续：本轮未通过真实鼠标复测禁用光标、Tooltip hover/focus/窄屏或返回入口视觉；快捷提问真实提交回执仅由 fake InputState 单测覆盖，未真实发送；Tooltip 仅迁移首批控件（回答模式胶囊、办公室门/座位），输入快捷提问/harness 协作等其余 title 仍待后续；修订版后续任务（讨论/执行合并、删除预设提示词、锁定、引擎中心与真实选模/新 CLI）尚未开始。
 
 ## 第五轮发布与真实模型验证（2026-12-17，已发布）
 
