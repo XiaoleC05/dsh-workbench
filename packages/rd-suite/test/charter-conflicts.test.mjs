@@ -1,5 +1,5 @@
 /**
- * Issue #90 回归守卫：优先级、双 Plan、回答模式只读分支与下放到技能的指针。
+ * Issue #90/#130 回归守卫：优先级、讨论/执行模式与 DSH plan mode 独立性、下放到技能的指针。
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -34,44 +34,63 @@ function planPolicy() {
   return all.slice(section + 1, end).map((line) => line.slice(indent)).join('\n').trim()
 }
 
-test('优先级把回答模式/宿主权限提示放在 §8、用户与项目规则之前', () => {
-  const priority = lineOf('回答模式/宿主权限提示 > §8 > 用户当前明确指令')
-  assert.match(priority, /^回答模式\/宿主权限提示 > §8 > 用户当前明确指令 > 项目规则/u)
-  assert.ok(priority.indexOf('回答模式') < priority.indexOf('§8'))
+test('优先级把宿主权限/只读限制放在 §8、用户与项目规则之前', () => {
+  const priority = lineOf('宿主权限/只读限制（讨论只读、执行全工具） > §8 > 用户当前明确指令')
+  assert.match(priority, /^宿主权限\/只读限制（讨论只读、执行全工具） > §8 > 用户当前明确指令 > 项目规则/u)
+  assert.ok(priority.indexOf('宿主权限') < priority.indexOf('§8'))
   assert.ok(priority.indexOf('§8') < priority.indexOf('用户当前明确指令'))
   assert.ok(priority.indexOf('用户当前明确指令') < priority.indexOf('本宪章'))
 })
 
-test('S3 区分回答模式 Plan 与 DSH plan mode，并给出 PTC SDK 退出路径', () => {
+test('S3 区分讨论模式下的只读计划与执行模式下的 DSH plan mode，并给出 PTC SDK 退出路径', () => {
   const s3 = lineOf('S3 计划：')
-  assert.match(s3, /回答模式 Plan 时只读交付计划、提示用户切 Agent\/Debug 实施，不调用 exit_plan_mode、不改文件/u)
+  assert.match(s3, /讨论模式（只读）下只交付计划、提示用户切到执行模式实施，不调用 exit_plan_mode、不改文件/u)
   assert.match(
     s3,
-    /DSH plan mode 下若 SDK 提供 exit_plan_mode，则在 run_code 内以 tools\.exit_plan_mode\(\{plan\}\) 作为最后动作提交规格卡与计划/u,
+    /执行模式下若处于 DSH plan mode 且 SDK 提供 exit_plan_mode，则在 run_code 内以 tools\.exit_plan_mode\(\{plan\}\) 作为最后动作提交规格卡与计划/u,
   )
-  assert.ok(s3.indexOf('回答模式 Plan') < s3.indexOf('DSH plan mode'))
+  assert.ok(s3.indexOf('讨论模式（只读）') < s3.indexOf('DSH plan mode'))
 })
 
-test('§5.9 为回答模式 Chat/Plan 保留原生只读工具分支', () => {
+test('§5.9 为讨论模式保留原生只读工具分支，执行模式保留 PTC 全工具', () => {
   const item = lineOf('9. 执行方式：')
   assert.match(item, /默认 PTC，只直接调用 run_code/u)
   assert.match(item, /长循环\/编译\/测试在同一 run_code 用 tools\.pwsh \/ tools\.bash/u)
-  assert.match(item, /回答模式 Chat\/Plan 只读时按回答模式提示使用宿主实际暴露的原生只读工具，不用 run_code\/exit_plan_mode/u)
+  assert.match(item, /讨论模式（chat，只读）下工具面切为宿主实际暴露的原生只读工具，不用 run_code\/exit_plan_mode/u)
+  assert.match(item, /执行模式（agent，全工具）保留 PTC 全工具/u)
 })
 
-test('§8 明确只读回答模式不执行危险操作，并指向 Agent/Debug', () => {
+test('§8 明确讨论模式只读不做危险操作，并指向执行模式', () => {
   const redline = lineOf('以下操作一律不做')
-  assert.match(redline, /回答模式 Chat\/Plan 只读时以下操作一律不做（需要时提示切 Agent\/Debug）/u)
+  assert.match(redline, /讨论模式（只读）下以下操作一律不做（需要时提示切到执行模式）/u)
   assert.match(redline, /用户在当前消息点名要求该项视为已同意/u)
 })
 
-test('plan-mode section 末段改用 PTC 绑定退出，并让回答模式 Plan 禁止退出', () => {
+test('plan-mode section 末段改用 PTC 绑定退出，并让讨论模式禁止退出', () => {
   const plan = planPolicy()
   assert.match(plan, /inside run_code call tools\.exit_plan_mode\(\{ plan \}\) as the final action/u)
   assert.match(plan, /so run_code is the only tool call in that response/u)
   assert.match(plan, /never call exit_plan_mode directly/u)
-  assert.match(plan, /If the session's answer mode is Plan, do not call exit_plan_mode/u)
+  assert.match(plan, /If the session is in read-only discuss mode \(chat\), do not call exit_plan_mode/u)
+  assert.match(plan, /switch to execute mode \(agent\) first/u)
   assert.equal(plan.includes('Make exit_plan_mode the only and final tool call'), false, '旧的直接调用措辞必须移除')
+})
+
+test('宪章与说明不再引用旧回答模式名称或系统提示词', () => {
+  for (const phrase of ['回答模式 Chat/Plan', '回答模式 Plan', '按回答模式提示', 'Agent/Debug', "If the session's answer mode is Plan"]) {
+    assert.equal(patch.includes(phrase), false, `宪章仍含过时措辞：${phrase}`)
+  }
+  for (const file of ['docs/DESIGN.md', 'docs/DETAIL.md']) {
+    const text = readFileSync(join(root, file), 'utf8')
+    for (const phrase of ['回答模式 Chat/Plan', '回答模式 Plan', '按回答模式提示', '回答模式/宿主权限提示', 'Chat/Plan', 'Agent/Debug']) {
+      assert.equal(text.includes(phrase), false, `${file} 仍含过时措辞：${phrase}`)
+    }
+    assert.match(text, /讨论/, `${file} 要说明讨论模式`)
+    assert.match(text, /执行/, `${file} 要说明执行模式`)
+  }
+  assert.match(prefix, /宿主权限\/只读限制/)
+  assert.match(prefix, /讨论模式/)
+  assert.match(prefix, /执行模式/)
 })
 
 test('宪章字符数说明与实测一致', () => {

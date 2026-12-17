@@ -33,6 +33,6 @@ Workbench 启用时从 Workbench 首页「研发模式」打开研发工作台�
 - 预设行是 DSH 机制要求的独立行；MCP 行已拆到独立 `dsh-mcp-config`。
 - 只有一个模式；不能把侦察/验收当独立模式选择。
 - 浏览器半随页面加载，改完界面要刷新页面才生效；宿主半重载 bundle 即可。
-- PTC 已启用：`preset-rd` 使用 DSH 0.3.0-rc.3 官方 ptc 预设同款 `tool-registry-ptc` 行（默认只有 `run_code` 可直接调用；`maxSubCallsPerMinute: 512`、`maxParallelSubCalls: 8`）；回滚为给该行加 `disabled: true`。回答模式 Chat/Plan 只读时由 session-control 切换为宿主实际提供的原生只读工具，不暴露 `run_code`。
-- 两套 Plan 不同：DSH plan mode 的 `plan:policy` 通过 PTC 程序内 `tools.exit_plan_mode({plan})` 提交审批；回答模式 Plan 是只读模式，禁止 `run_code`/`exit_plan_mode`，只交付计划并提示用户切到 Agent/Debug。宪章优先级以回答模式/宿主权限提示为首。
+- PTC 已启用：`preset-rd` 使用 DSH 0.3.0-rc.3 官方 ptc 预设同款 `tool-registry-ptc` 行（默认只有 `run_code` 可直接调用；`maxSubCallsPerMinute: 512`、`maxParallelSubCalls: 8`）；回滚为给该行加 `disabled: true`。讨论模式（chat，只读）时由 session-control 通过工具 guard/只读 registry 切换为宿主实际提供的原生只读工具，不暴露 `run_code`；回答模式只保留讨论（只读）与执行（全工具）两项，不再注入固定的回答模式系统提示词。
+- 讨论与 DSH plan mode 不同：DSH plan mode 的 `plan:policy` 是独立状态，在执行模式下通过 PTC 程序内 `tools.exit_plan_mode({plan})` 提交审批；讨论模式（chat，只读）禁止 `run_code`/`exit_plan_mode`，只交付计划并提示用户切到执行模式（agent）。宪章优先级以宿主权限/只读限制为首。
 - `confluence_*` 仅在宿主另行安装对应插件时可用；未提供时按宪章条件分支在报告末行写“经验：…”。
