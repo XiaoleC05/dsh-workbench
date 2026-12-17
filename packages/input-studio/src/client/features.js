@@ -1,8 +1,8 @@
 /**
- * 输入增强 — 功能开关（宿主路由 /input-studio/features）。
+ * 快捷提问 — 功能开关（宿主路由 /input-studio/features）。
  *
- * 只包含 voice / optimize / quickPrompts 三项，与旧对话助手的开关 store 分开：
- * window key 用 __INPUT_STUDIO_FEATURES__。页面和输入框按钮读同一份状态。
+ * 只包含 quickPrompts 一项，与旧对话助手的开关 store 分开：
+ * window key 用 __INPUT_STUDIO_FEATURES__。页面和回答尾部胶囊读同一份状态。
  */
 window.__ModuleLoader__.load({
   id: '@local/input-studio-features',

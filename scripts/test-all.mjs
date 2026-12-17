@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const tasks = [
   { name: 'workbench', cwd: 'packages/workbench', args: ['--test', 'test/*.test.mjs'] },
-  { name: 'input-studio', cwd: 'packages/input-studio', args: ['--test', 'src/pro-prompt/test/*.test.js', 'test/*.test.js'] },
+  { name: 'input-studio', cwd: 'packages/input-studio', args: ['--test', 'test/*.test.js'] },
   { name: 'personalization', cwd: 'packages/personalization', args: ['--test', 'src/*/test/*.test.js', 'test/*.test.js'] },
   { name: 'session-control', cwd: 'packages/session-control', args: ['--test', 'test/*.test.js'] },
   { name: 'rd-suite', cwd: 'packages/rd-suite', args: ['--test', 'test/**/*.test.mjs'] },

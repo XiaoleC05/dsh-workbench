@@ -4,8 +4,8 @@ export const MANAGED_PLUGINS = Object.freeze([
   {
     "id": "input-studio",
     "bundleName": "dsh-input-studio",
-    "title": "输入增强",
-    "description": "提示词优化与每条已完成回答的快捷提问。",
+    "title": "快捷提问",
+    "description": "每条已完成的正式回答下方的快捷提问；点击引用该回答后再发送。",
     "panelId": "input-studio",
     "tagPrefix": "input-studio-v",
     "assetPrefix": "dsh-input-studio-"

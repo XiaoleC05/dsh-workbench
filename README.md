@@ -7,7 +7,7 @@
 | 模块 | 包目录 | bundle | 入口 |
 |---|---|---|---|
 | 工作台 | `packages/workbench` | `dsh-workbench` | 侧栏「工作台」 |
-| 输入增强 | `packages/input-studio` | `dsh-input-studio` | 主面板 `input-studio`、输入框控件 |
+| 快捷提问 | `packages/input-studio` | `dsh-input-studio` | 主面板 `input-studio`、每条已完成回答下方快捷提问 |
 | 个性化 | `packages/personalization` | `dsh-personalization` | 主面板 `personalization` |
 | 会话控制 | `packages/session-control` | `dsh-session-control` | 主面板 `session-control`、模式胶囊 |
 | 研发模式 | `packages/rd-suite` | `dsh-rd-suite` | 主面板 `rd-hub`、`rd` 预设 |
