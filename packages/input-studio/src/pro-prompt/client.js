@@ -246,6 +246,21 @@ window.__ModuleLoader__.load({
       });
     }
 
+    /** 宿主返回空值或原键时回退内置文案。 */
+    function translateValue(base, key, params) {
+      let value = null;
+      if (typeof base === 'function') {
+        try {
+          value = base(key);
+        } catch {
+          value = null;
+        }
+      }
+      if (typeof value !== 'string' || value === '' || value === key) value = STRINGS[key];
+      if (typeof value !== 'string') value = key;
+      return format(value, params);
+    }
+
     function makeT(ctx) {
       let bound = null;
       try {
@@ -254,17 +269,7 @@ window.__ModuleLoader__.load({
         bound = null;
       }
       return function t(key, params) {
-        let value = null;
-        if (typeof bound === 'function') {
-          try {
-            value = bound(key);
-          } catch {
-            value = null;
-          }
-        }
-        if (typeof value !== 'string' || value === '') value = STRINGS[key];
-        if (typeof value !== 'string') value = key;
-        return format(value, params);
+        return translateValue(bound, key, params);
       };
     }
 
@@ -1079,12 +1084,7 @@ window.__ModuleLoader__.load({
     }
 
     function quickQuoteSummary(answer, t) {
-      const localize = typeof t === 'function' ? t : function (key, params) {
-        const fallback = { quickQuoteLabel: '原回答', quickQuoteTitle: '第 {turn} 轮回答' };
-        let text = fallback[key] || key;
-        if (params !== null && typeof params === 'object') text = text.replace(/\{(\w+)\}/g, function (m, k) { return params[k] !== undefined ? String(params[k]) : m; });
-        return text;
-      };
+      const localize = function (key, params) { return translateValue(t, key, params); };
       const compact = answer.text.replace(/\s+/g, ' ').trim();
       const body = compact.length > 40 ? compact.slice(0, 40) + '…' : compact;
       return { label: localize('quickQuoteLabel'), title: localize('quickQuoteTitle', { turn: answer.turn }), detail: answer.messageId, body: body };
@@ -1429,7 +1429,7 @@ window.__ModuleLoader__.load({
 
     function ComposerActions(props) {
       const studio = props.studio;
-      const t = typeof props.t === 'function' ? props.t : function (key) { return key; };
+      const t = panelT(props);
       const useInput = props.useInput;
       const inputActions = props.inputActions;
       const sessionId = typeof props.sessionId === 'string' ? props.sessionId : '';
@@ -1487,7 +1487,7 @@ window.__ModuleLoader__.load({
 
     function QuickSuggestions(props) {
       const studio = props.studio;
-      const t = typeof props.t === 'function' ? props.t : function (key) { return key; };
+      const t = panelT(props);
       const useInput = props.useInput;
       const inputActions = props.inputActions;
       const sessionId = typeof props.sessionId === 'string' ? props.sessionId : '';
@@ -1639,7 +1639,7 @@ window.__ModuleLoader__.load({
 
     /** Mode card: pick the active mode and persist it as the default. */
     function ModeCard(props) {
-      const t = props.t;
+      const t = panelT(props);
       const studio = props.studio;
       const state = props.state;
       const server = props.server;
@@ -1785,7 +1785,7 @@ window.__ModuleLoader__.load({
     }
 
     function VoiceCard(props) {
-      const t = props.t;
+      const t = panelT(props);
       const studio = props.studio;
       const state = props.state;
       const server = props.server;
@@ -1900,7 +1900,7 @@ window.__ModuleLoader__.load({
 
     /** Optimize card: active mode, the model that runs it, and the constraint contract. */
     function OptimizeCard(props) {
-      const t = props.t;
+      const t = panelT(props);
       const state = props.state;
       const server = props.server;
       const activeMode = modeById(state.mode);
@@ -1943,17 +1943,7 @@ window.__ModuleLoader__.load({
     function panelT(props) {
       const base = props !== null && props !== undefined && typeof props.t === 'function' ? props.t : null;
       return function t(key, params) {
-        let value = null;
-        if (base !== null) {
-          try {
-            value = base(key);
-          } catch {
-            value = null;
-          }
-        }
-        if (typeof value !== 'string' || value === '') value = STRINGS[key];
-        if (typeof value !== 'string') value = key;
-        return format(value, params);
+        return translateValue(base, key, params);
       };
     }
 
@@ -2035,7 +2025,7 @@ window.__ModuleLoader__.load({
 
     /** Two switches backed by the input-studio feature store. */
     function FeatureSwitches(props) {
-      const t = props.t;
+      const t = panelT(props);
       const features = featureStore();
       const snapshot = React.useSyncExternalStore(features.subscribe, features.getSnapshot);
       const state = snapshot !== null && typeof snapshot === 'object' ? snapshot : EMPTY_FEATURES;
@@ -2103,7 +2093,7 @@ window.__ModuleLoader__.load({
 
     /** Quick prompts come from the loader config; this view only lists them. */
     function QuickPromptsCard(props) {
-      const t = props.t;
+      const t = panelT(props);
       const server = props.server;
       const prompts = Array.isArray(server.quickPrompts)
         ? server.quickPrompts.filter(function (entry) {
@@ -2471,6 +2461,7 @@ window.__ModuleLoader__.load({
         InputStudioPage,
         FeatureSwitches,
         QuickPromptsCard,
+        panelT,
         PanelIcon,
         SidebarPanel,
         NAV_VIEWS,
