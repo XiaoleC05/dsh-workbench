@@ -1,6 +1,15 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 23:50（Asia/Shanghai）。
+时间：2026-12-18 00:15（Asia/Shanghai）。
+
+## 修订版第七轮开发记录（2026-12-18，已发布）
+
+- 引擎中心实测模型（PR #175 / Issue #174）：已注册六引擎详情新增显式会话选择与模型实测；打开页面不调用，未选会话时按钮禁用并解释；默认当前引擎，可选目标引擎/模型。旧 `probe` 与 Operations 行为保留。
+- 新增 `probe-receipt` RPC：`accepted` 表示会话/CLI 接受选择意图，`completed` 表示收到完成回复，`upstreamConfirmed` 恒为 false；没有独立上游证据时显示“请求成功，模型身份未独立验证”。支持加载、取消、错误/超时保留上一次结果与防重复提交，不写 profile/配置/绑定；未接入五引擎仍禁用。
+- 引擎套件已发布 `engines-v0.3.0-alpha.9`（非 draft，6 个资产，tag 指向 `cf8f974ee787debf459a64b3e5c60af831d20d01`）；已安装并重载 `dsh-harness-bundle@0.3.0-alpha.9`。
+- 全量 `node scripts/test-all.mjs`：11 组，**1291 通过 / 6 跳过**（harness 289/5、workbench 38、input-studio 41、session-control 97、rd-suite 338 等）；`check-all` 通过；`plugin_manager` 284 行 / 254 active / 0 diagnostic。
+- PR 创建曾连续返回 GitHub GraphQL 500；等待后重试成功，PR #175 正常合并。#174 代码在 main 合并前曾保留在分支；最终无遗留 worktree。
+- 未验证：模型实测按钮与 probe-receipt 仅经 harness 测试/构建验证，未真实选择会话发测试短句；没有真实上游模型身份确认证据（按设计恒 false）；未做其它引擎实测。四个新 CLI 仍未安装和接入。
 
 ## 修订版第六轮开发记录（2026-12-17，已发布）
 
