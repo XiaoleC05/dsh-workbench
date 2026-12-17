@@ -1,6 +1,13 @@
 # 实施状态与验证记录
 
-时间：2026-12-18 05:30（Asia/Shanghai）。
+时间：2026-12-18 05:40（Asia/Shanghai）。
+
+## 第 19 轮真实验证（2026-12-18，OMP always-ask 与 MiniMax 权限）
+
+- OMP 默认 `--mode acp` 收到写文件请求时不发 `session/request_permission` 就写出文件；`--approval-mode write` 重测仍自动写入、请求不稳定。已改为 `args: [--mode, acp, --approval-mode, always-ask]`（Issue #228，PR #229，commit `9555573`）：写工具发出 ACP `session/request_permission`（allow_once / allow_always / reject_once）；客户端回 `cancelled` 后 `stopReason=end_turn` 且文件不存在，写入被阻止。纯读 `read-probe.txt` 不请求权限、直接读取。
+- MiniMax：本地 `~/.minimax/config.yaml` 已加 `permissionMode: default`（Ask，原文件备份在 Temp）；握手回显 `permissionMode.currentValue=default`。但该 Ask 模式下工作区内写入仍成功、未发 `session/request_permission`；`permissionMode` 不由 DSH 权限预设控制，需要上游开放控制或其它限制。仓库只更新了文案（同 PR #229），不修改 schema。
+- 已发布 `engines-v0.3.0-alpha.16`（commit `10cf8ca`，6 资产回读）并重载；全量 **1310 通过 / 6 跳过**，插件 289 行 / 259 active / 0 diagnostic。
+- 前轮未变：OMP/MiniMax `resume` 仍失败（见第 18 轮记录）；Kimi 仍被订阅权限阻塞；宿主锁/重启/UI 审批仍待实机。
 
 ## 第 18 轮真实验证（2026-12-18，OMP/MiniMax 的 resume 与 cancel）
 
