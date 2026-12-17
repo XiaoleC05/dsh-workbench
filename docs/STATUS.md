@@ -9,7 +9,8 @@
 - 新增 `harness-engine-kimi-code` 行：engine `kimi-code`、displayName `Kimi Code`、preset `harness-kimi-code`、command `kimi`、args `[acp]`、`modelArgs: { insertAt: 0, model: ["-m","{model}"] }`、`resume: [load]`、routes.kimi-code 3 个模型（k3 default；text/image；context 1048576）。不声明 configOptions/efforts/authenticate。引擎中心 Kimi Code 改为 integrated，可配置/检测/实测，安装说明含官方脚本、`kimi --version`、`kimi login`，并注明未登录 `session/new` 要求认证。
 - 引擎中心 OMP 与 MiniMax 仍为 catalog-only（未取得模型证据），但 install 从 catalog 改为 command，显示真实官方安装/验证/登录命令：OMP `irm https://omp.sh/install.ps1 | iex`、`omp --version`、`omp login`；MiniMax `npm install -g @minimax-ai/code`、`mcode --version`、`mcode login`。ZCode 仍 catalog-only 无安装说明。
 - 引擎套件发布 `engines-v0.3.0-alpha.11`（非 draft，6 个资产，tag 指向 `6b702e8323980fd09bb62ef7adb7eb0def0b870e`）；已安装并重载 `dsh-harness-bundle@0.3.0-alpha.11`。全量 **1302 通过 / 6 跳过**；插件 286 行 / 256 active / 0 diagnostic；`check-all` 通过。
-- 未验证：Kimi 登录后的 session/new、根级 `-m` 预选实际效果、模型调用/额度；OMP 与 MiniMax 没有运行行、没有模型目录；OpenCode 其他模型/权限/取消与 UI 路径仍未验证。
+- OpenCode 取消补充：通过 ACP `session/prompt` 启动长列表生成，800ms 后发送 `session/cancel` 通知；prompt 返回 `stopReason=cancelled`，updateCount 1，无 agent 文本（`cancelRequested=true`）。这是直接 ACP 探针，不是 DSH UI。
+- 未验证：Kimi 登录后的 session/new、根级 `-m` 预选实际效果、模型调用/额度；OMP 与 MiniMax 没有运行行、没有模型目录；OpenCode 其他模型/工具权限/DSH UI 路径仍未验证。
 
 ## 修订版第八轮开发记录（2026-12-18，已发布）
 
