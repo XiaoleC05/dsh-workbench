@@ -1,6 +1,6 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 22:45（Asia/Shanghai）。
+时间：2026-12-17 23:00（Asia/Shanghai）。
 
 ## 修订版第四轮开发记录（2026-12-17，已发布）
 
@@ -8,7 +8,7 @@
 - 快捷提问 Tooltip（PR #150）：input-studio build-client 内联自有 shared/ui/tooltip；快捷提问胶囊使用 Tooltip 显示完整提示词（hover/focus），保留可见 label、aria-label 与确认/提交逻辑，移除该点原生 title；重建 client.js。
 - 两个 Release 已由 `github_workflow release` 发布并回读校验（非 draft）：`input-studio-v0.3.1`（资产 dsh-input-studio-0.3.1.tgz 51220 bytes）与 `engines-v0.3.0-alpha.7`（6 个资产），tag 均指向 `4ae87a35a02f927474f1516aaade5a67f5118ddb`。已安装并重载 `dsh-harness-bundle@0.3.0-alpha.7`、`dsh-input-studio@0.3.1`。
 - 全量 `node scripts/test-all.mjs`：11 组，**1273 通过 / 6 跳过**（workbench 33、input-studio 41、session 97、rd 337、harness 277/5 等）；`check-all` 通过；`plugin_manager` 284 行 / 254 active / 0 diagnostic。
-- 未验证：alpha.7 的“检测环境”仅由 React/集成测试 mock 覆盖，未在实机点击真实 check RPC；可能触发已注册 CLI 的登录/模型列表探测和网络 HEAD，只在显式点击后发生；未发 prompt、不改配置。引擎中心配置引擎/实测模型、真实会话选择仍待实现；四新 CLI 仍未安装/接入。
+- 实机验证（CUA）：打开插件页“引擎”→ DeepSeek Harness 详情，初始为“未检测”；显式点击“检测环境”后状态变为“已检测”，并显示“安装 已加载 / 登录与鉴权 由 DSH 管理 / 网络 地址可达 (HTTP 401) / 模型 目录中有 2 个模型 / 检测时间 22:45:01”。随后已切回工作会话。该结果仅证明这一引擎的环境检查路径，未测试其它引擎或模型实测；检测可能触发已注册 CLI 的登录/模型列表探测和网络 HEAD，仅在显式点击后发生，未发 prompt、不改配置。引擎中心配置引擎/实测模型、真实会话选择仍待实现；四新 CLI 仍未安装/接入。
 
 ## 修订版第三轮开发记录（2026-12-17，已发布）
 
