@@ -1,6 +1,13 @@
 # 变更日志
 
-发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.12`；版本标题需与 `package.json` 和 tag 精确一致。
+发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.13`；版本标题需与 `package.json` 和 tag 精确一致。
+
+## 0.3.0-alpha.13 — 2026-12-18
+
+- 同版包：`dsh-harness-bundle`、`dsh-harness`、`dsh-harness-engine-acp`、`dsh-harness-engine-claude`、`dsh-harness-engine-codex`、`dsh-harness-engine-pi`，统一升至 `0.3.0-alpha.13`。
+- 新增 `harness-engine-zcode`：通过第三方 Apache-2.0 适配器 `acp-extension-zcode` 0.91.0 接入，`command: node` 直接运行适配器 `dist/cli.js`。route env 提供 `ZCODE_BIN`（ZCode Desktop 4.0.0 的 `resources/glm/zcode.cjs`，headless CLI 0.18.0）、`ZCODE_NODE`、`ZCODE_BUILTIN_PROVIDER_CONFIG_FILE`；`configOptions: { model: model, effort: thought }`、`resume: [load]`。
+- `routes.zcode.models` 使用 YAML 单引号保留反斜杠的模型 id `account:bigmodel-individual-coding-plan\GLM-5.3`（默认），name `GLM-5.3`；`efforts: [low, high, max]`、`defaultEffort: max`、`inputModalities: [text, image]`。引擎中心 ZCode 改为 integrated，提供适配器/桌面依赖安装与 `zcode login` 引导。
+- 注明该适配器不是 ZCode 官方 ACP；未登录时真实 DSH open 能到 initialize/session new，但在 `session/set_config_option` 模型选择阶段失败（`Cannot read Desktop credential configuration` / `no registry snapshot`），需登录后验证。
 
 ## 0.3.0-alpha.12 — 2026-12-18
 
