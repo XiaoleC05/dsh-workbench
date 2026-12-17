@@ -127,7 +127,7 @@ export interface EngineView {
 }
 
 /** CC Switch application types exposed by the engine console. */
-export type SwitchAppType = 'codex' | 'claude' | 'agy' | 'grokbuild'
+export type SwitchAppType = 'codex' | 'claude' | 'agy' | 'grokbuild' | 'opencode' | 'omp' | 'kimi' | 'mcode'
 
 export interface SwitchProvider {
   /** Stable CC Switch provider id (the UI key; never derived from the display name). */

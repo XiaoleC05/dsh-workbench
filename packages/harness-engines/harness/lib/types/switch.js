@@ -9,9 +9,13 @@ const applications = new Map([
     ['claude', ['claude-code', 'currentProviderClaude']],
     ['agy', ['antigravity', 'currentProviderAgy']],
     ['grokbuild', ['grok-build', 'currentProviderGrokbuild']],
+    ['opencode', ['opencode', 'currentProviderOpencode']],
+    ['omp', ['omp', undefined]],
+    ['kimi', ['kimi', undefined]],
+    ['mcode', ['mcode', undefined]],
 ]);
 function settingsProviderId(settings, field) {
-    if (settings === null || typeof settings !== 'object')
+    if (field === undefined || settings === null || typeof settings !== 'object')
         return undefined;
     const value = Reflect.get(settings, field);
     return typeof value === 'string' && value.trim().length > 0 ? value : undefined;

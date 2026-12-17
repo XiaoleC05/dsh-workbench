@@ -231,10 +231,14 @@ const applications = new Map([
 	["codex", ["codex", "currentProviderCodex"]],
 	["claude", ["claude-code", "currentProviderClaude"]],
 	["agy", ["antigravity", "currentProviderAgy"]],
-	["grokbuild", ["grok-build", "currentProviderGrokbuild"]]
+	["grokbuild", ["grok-build", "currentProviderGrokbuild"]],
+	["opencode", ["opencode", "currentProviderOpencode"]],
+	["omp", ["omp", void 0]],
+	["kimi", ["kimi", void 0]],
+	["mcode", ["mcode", void 0]]
 ]);
 function settingsProviderId(settings, field) {
-	if (settings === null || typeof settings !== "object") return void 0;
+	if (field === void 0 || settings === null || typeof settings !== "object") return void 0;
 	const value = Reflect.get(settings, field);
 	return typeof value === "string" && value.trim().length > 0 ? value : void 0;
 }
