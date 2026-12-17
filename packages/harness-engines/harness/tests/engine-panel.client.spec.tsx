@@ -293,6 +293,23 @@ it('renders duplicate provider names by stable id and keeps a single current mar
   expect(rows.filter(row => row.dataset.active === 'false')).toHaveLength(1)
 })
 
+it('shows CC Switch providers for the newly mapped OpenCode engine', async () => {
+  const doc: EngineDocument = {
+    ...baseDoc,
+    engines: [...baseDoc.engines, {
+      id: 'opencode', name: 'OpenCode', provider: 'opencode', model: 'default', providers: ['opencode'],
+      preferences: { id: 'opencode', models: [] }, models: [],
+    }],
+    providers: [{ id: 'oc-1', appType: 'opencode', engine: 'opencode', name: 'OpenCode Local', current: true }],
+  }
+  const { props } = makeProps({ doc })
+  render(<EnginePanelBody {...props} />)
+  await openEngines()
+  fireEvent.click(screen.getByRole('button', { name: /OpenCode/u }))
+  expect(await screen.findByText('OpenCode Local')).toBeTruthy()
+  expect(screen.getByText(zh['settings.current'])).toBeTruthy()
+})
+
 it('validates duplicate and invalid custom models without touching a session', async () => {
   const { props } = makeProps()
   render(<EnginePanelBody {...props} />)

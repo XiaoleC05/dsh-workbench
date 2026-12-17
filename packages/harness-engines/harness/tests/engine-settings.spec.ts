@@ -203,6 +203,61 @@ it('keeps same-named providers distinct by id and never returns provider payload
   } finally { rmSync(directory, { recursive: true, force: true }) }
 })
 
+it('maps OpenCode, Oh My Pi, Kimi, and MiniMax Code applications while honoring only supported settings fields', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'harness-switch-'))
+  try {
+    createSwitchDb(directory, [
+      { appType: 'opencode', id: 'oc-a', name: 'OpenCode A', current: 1 },
+      { appType: 'opencode', id: 'oc-b', name: 'OpenCode B' },
+      { appType: 'omp', id: 'omp-a', name: 'OMP A', current: 1 },
+      { appType: 'omp', id: 'omp-b', name: 'OMP B' },
+      { appType: 'kimi', id: 'kimi-a', name: 'Kimi A', current: 1 },
+      { appType: 'kimi', id: 'kimi-b', name: 'Kimi B' },
+      { appType: 'mcode', id: 'mc-a', name: 'MiniMax A' },
+      { appType: 'mcode', id: 'mc-b', name: 'MiniMax B', current: 1 },
+    ])
+    writeFileSync(join(directory, 'settings.json'), JSON.stringify({
+      currentProviderOpencode: 'oc-b',
+      // CC Switch 4.0.56 has no currentProvider fields for OMP, Kimi, or mcode; decoys must be ignored.
+      currentProviderOmp: 'omp-b', currentProviderKimi: 'kimi-b', currentProviderMcode: 'mc-a',
+    }))
+    const rows = await readSwitch(directory)
+    expect(rows).toEqual([
+      { id: 'oc-a', appType: 'opencode', engine: 'opencode', name: 'OpenCode A', current: false },
+      { id: 'oc-b', appType: 'opencode', engine: 'opencode', name: 'OpenCode B', current: true },
+      { id: 'omp-a', appType: 'omp', engine: 'omp', name: 'OMP A', current: true },
+      { id: 'omp-b', appType: 'omp', engine: 'omp', name: 'OMP B', current: false },
+      { id: 'kimi-a', appType: 'kimi', engine: 'kimi', name: 'Kimi A', current: true },
+      { id: 'kimi-b', appType: 'kimi', engine: 'kimi', name: 'Kimi B', current: false },
+      { id: 'mc-a', appType: 'mcode', engine: 'mcode', name: 'MiniMax A', current: false },
+      { id: 'mc-b', appType: 'mcode', engine: 'mcode', name: 'MiniMax B', current: true },
+    ])
+    expect(JSON.stringify(rows)).not.toContain('private-settings')
+    for (const engine of ['opencode', 'omp', 'kimi', 'mcode']) {
+      await expect(switchEnvironment(engine, 'oc-b', directory)).rejects.toThrow('unsupported-provider')
+    }
+  } finally { rmSync(directory, { recursive: true, force: true }) }
+})
+
+it('leaves new applications non-current for ambiguous is_current rows or a stale OpenCode settings pointer', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'harness-switch-'))
+  try {
+    createSwitchDb(directory, [
+      { appType: 'opencode', id: 'oc-a', name: 'OpenCode A', current: 1 },
+      { appType: 'omp', id: 'omp-a', name: 'OMP A', current: 1 },
+      { appType: 'omp', id: 'omp-b', name: 'OMP B', current: 1 },
+      { appType: 'kimi', id: 'kimi-a', name: 'Kimi A', current: 1 },
+      { appType: 'kimi', id: 'kimi-b', name: 'Kimi B', current: 1 },
+      { appType: 'mcode', id: 'mc-a', name: 'MiniMax A', current: 1 },
+      { appType: 'mcode', id: 'mc-b', name: 'MiniMax B', current: 1 },
+    ])
+    writeFileSync(join(directory, 'settings.json'), JSON.stringify({ currentProviderOpencode: 'missing-id' }))
+    const rows = await readSwitch(directory)
+    expect(rows).toHaveLength(7)
+    expect(rows.every(row => !row.current)).toBe(true)
+  } finally { rmSync(directory, { recursive: true, force: true }) }
+})
+
 it('selects only unambiguous, secure provider profiles and keeps credentials off the UI', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'harness-switch-env-'))
   try {

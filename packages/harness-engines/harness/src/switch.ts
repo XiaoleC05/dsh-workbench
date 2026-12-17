@@ -6,15 +6,19 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SwitchAppType, SwitchProvider } from './preferences.ts'
 
-const applications = new Map([
+const applications = new Map<SwitchAppType, readonly [engine: string, field: string | undefined]>([
   ['codex', ['codex', 'currentProviderCodex']],
   ['claude', ['claude-code', 'currentProviderClaude']],
   ['agy', ['antigravity', 'currentProviderAgy']],
   ['grokbuild', ['grok-build', 'currentProviderGrokbuild']],
-] as const)
+  ['opencode', ['opencode', 'currentProviderOpencode']],
+  ['omp', ['omp', undefined]],
+  ['kimi', ['kimi', undefined]],
+  ['mcode', ['mcode', undefined]],
+])
 
-function settingsProviderId(settings: unknown, field: string): string | undefined {
-  if (settings === null || typeof settings !== 'object') return undefined
+function settingsProviderId(settings: unknown, field: string | undefined): string | undefined {
+  if (field === undefined || settings === null || typeof settings !== 'object') return undefined
   const value: unknown = Reflect.get(settings, field)
   return typeof value === 'string' && value.trim().length > 0 ? value : undefined
 }
