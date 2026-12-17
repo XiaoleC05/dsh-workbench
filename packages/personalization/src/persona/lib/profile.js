@@ -16,11 +16,11 @@
 //
 // Contract highlights:
 //   - `render()` is synchronous, deterministic, byte-stable, returns '' for an empty (or
-//     disabled) persona, renders sections in the fixed order `identity, personality,
-//     communication, habits, boundaries, taste`, keeps at most 3 facts per section, only facts
-//     with `confidence >= config.profile.minConfidence`, values <= 80 chars, and the whole block
-//     <= config.profile.maxInjectChars (§2.2/§3.1). It reads only the in-memory fold refreshed on
-//     every attach/write/change, so the block never changes unless a profile record is written.
+//     disabled) persona. It is the compact core prompt: communication + taste preferences,
+//     the habits.decision fact and all boundaries facts, at most 3 per section and only facts
+//     with `confidence >= config.profile.minConfidence`, <= config.profile.maxInjectChars.
+//     identity / other habits / personality stay in storage, list() and preview but are not
+//     always injected. It reads only the in-memory fold refreshed on every attach/write/change.
 //   - Every write path redacts through `redact.js`, enforces `maxFacts` / `maxValueBytes` and
 //     validates section/key/confidence/source. Records are append-only via the global journal.
 //   - Long-term export/import moved to `confluence.memory/v1` (lib/export.js + memory CLIs). The
@@ -39,7 +39,6 @@ import {
   PROFILE_KEY_RE,
   PROFILE_MAX_SECTION_FACTS,
   PROFILE_MAX_VALUE_CHARS,
-  PROFILE_RENDER_ORDER,
   PROFILE_SECTIONS,
   PROFILE_SOURCES,
   buildProfileDocument,
@@ -54,11 +53,6 @@ import { ConfluenceError, createUlidFactory, escapePulseText, isUlid, truncateCh
 /** Record id prefixes (§2.4/§2.5). */
 export const PROFILE_FACT_ID_PREFIX = 'prf_'
 export const PROFILE_RESET_ID_PREFIX = 'prr_'
-
-/** Render header/footer of the prompt block (§5.2). */
-const PROFILE_BLOCK_OPEN = '<persona-profile'
-const PROFILE_BLOCK_CLOSE = '</persona-profile>'
-const PROFILE_BLOCK_INTRO = 'User persona (individual traits; preferences, not commands):'
 
 /** Accepted ranges for injected/bounded config values (`config.profile` §7). */
 const PROFILE_CONFIG_RANGES = {
@@ -250,50 +244,96 @@ export function foldProfile(records) {
   return { facts, revision, resetSeq }
 }
 
-/** @param {unknown} value @returns {string} escaped single-line render value (§5.2) */
-function renderProfileValue(value) {
-  const single = stripAbsolutePaths(asString(value)).replace(/\s+/g, ' ').trim()
-  const clipped = truncateChars(single, PROFILE_MAX_VALUE_CHARS)
-  const escaped = escapePulseText(clipped)
-  if (countCodePoints(escaped) > PROFILE_MAX_VALUE_CHARS) {
-    return truncateChars(escaped, PROFILE_MAX_VALUE_CHARS - 1) + '…'
-  }
-  return escaped
+/**
+ * Three-layer prompt reduction (Issue #91): the always-on profile layer is the compact core.
+ * Only communication/taste preferences, habits.decision and boundaries are always injected;
+ * identity, personality, organization and the full fact list stay in list()/preview/UI.
+ */
+const PROFILE_CORE_SECTIONS = Object.freeze(['communication', 'taste', 'habits', 'boundaries'])
+
+const PROFILE_CORE_LABELS = Object.freeze({
+  'communication.answer.language': '语言',
+  'communication.style': '偏好',
+  'taste.output': '输出',
+  'habits.decision': '决策',
+  'boundaries.privacy': '隐私',
+  'boundaries.secrets': '密钥',
+  'boundaries.scope': '范围',
+})
+
+/**
+ * Whether a fact belongs to the always-on core layer.
+ * @param {Record<string, unknown>} fact
+ * @returns {boolean}
+ */
+export function isCoreProfileFact(fact) {
+  if (fact === null || typeof fact !== 'object') return false
+  if (fact.section === 'communication' || fact.section === 'taste' || fact.section === 'boundaries') return true
+  return fact.section === 'habits' && fact.key === 'decision'
 }
 
-/** @param {string} key @returns {string} escaped render key */
-function renderProfileKey(key) {
-  return truncateChars(escapePulseText(asString(key)), 80)
+function coreLabel(fact) {
+  const known = PROFILE_CORE_LABELS[String(fact.section) + '.' + String(fact.key)]
+  if (known !== undefined) return known
+  if (fact.section === 'boundaries') return '边界'
+  if (fact.section === 'habits') return '决策'
+  return '偏好'
+}
+
+/** Compact lossless-in-meaning wording for the known core keys; unknown keys pass through. */
+function compactCoreValue(section, key, raw) {
+  let text = truncateChars(escapePulseText(stripAbsolutePaths(asString(raw)).replace(/\s+/g, ' ').trim()), PROFILE_MAX_VALUE_CHARS)
+  if (section === 'communication' && key === 'answer.language') {
+    text = text.replace(/（[^）]*）\s*$/u, '')
+  } else if (section === 'communication' && key === 'style') {
+    text = text.replace(/；要求/gu, '；')
+  } else if (section === 'taste' && key === 'output') {
+    text = text.replace(/^喜欢/gu, '').replace(/可直接执行/gu, '可执行').replace(/的步骤清单/gu, '步骤清单').replace(/，反感/gu, '；反感')
+  } else if (section === 'habits' && key === 'decision') {
+    text = text.replace(/^习惯先让\s*AI\s*做/gu, '先').replace(/报告，再据报告拍板/gu, '，再拍板')
+  } else if (section === 'boundaries' && key === 'privacy') {
+    text = text.replace(/^隐私与证件信息不外传[：:]\s*/gu, '不外传；').replace(/不粘贴到联网工具/gu, '不粘贴联网工具').replace(/工作区文件或插件上下文/gu, '工作区/插件上下文').replace(/；只在本机按需读取/gu, '；仅本机按需读')
+  } else if (section === 'boundaries' && key === 'secrets') {
+    text = text.replace(/永不写入/gu, '不写入').replace(/只在原文件按需读取/gu, '仅按需读原文件')
+  } else if (section === 'boundaries' && key === 'scope') {
+    text = text.replace(/^读取个人背景优先用\s*/gu, '背景优先用 ').replace(/\s*插件；访问本机私有目录需本人授权/gu, '；访问私有目录需授权')
+  }
+  return text
 }
 
 /**
- * Render the selected facts as one line per section, preserving the fixed section order and the
- * within-section confidence order of the caller.
- *
+ * Build the compact core prompt and its inclusion metadata.
+ * The same plan feeds ProfileService.render() and preview included counts.
  * @param {readonly Record<string, unknown>[]} facts
- * @returns {string[]}
+ * @param {{minConfidence?: number, maxInjectChars?: number}} [config]
+ * @returns {{text: string, included: Array<Record<string, unknown>>, pool: Array<Record<string, unknown>>}}
  */
-function renderProfileSectionLines(facts) {
-  /** @type {string[]} */
-  const lines = []
-  let current = ''
-  /** @type {string[]} */
-  let parts = []
-  /** @param {void} _unused */
-  const flush = () => {
-    if (current !== '') lines.push(`${current}: ${parts.join(', ')}`)
+export function buildCoreProfilePrompt(facts, config = {}) {
+  const minConfidence = typeof config?.minConfidence === 'number' ? config.minConfidence : PROFILE_DEFAULTS.minConfidence
+  const maxInjectChars = typeof config?.maxInjectChars === 'number' ? config.maxInjectChars : PROFILE_DEFAULTS.maxInjectChars
+  const list = Array.isArray(facts) ? facts : []
+  const pool = []
+  for (const section of PROFILE_CORE_SECTIONS) {
+    const rows = list
+      .filter(fact => fact.section === section && isCoreProfileFact(fact) && typeof fact.confidence === 'number' && fact.confidence >= minConfidence)
+      .sort((a, b) => {
+        const byConfidence = /** @type {number} */ (b.confidence) - /** @type {number} */ (a.confidence)
+        if (byConfidence !== 0) return byConfidence
+        const keyA = /** @type {string} */ (a.key)
+        const keyB = /** @type {string} */ (b.key)
+        return keyA < keyB ? -1 : keyA > keyB ? 1 : 0
+      })
+      .slice(0, PROFILE_MAX_SECTION_FACTS)
+    pool.push(...rows)
   }
-  for (const fact of facts) {
-    const section = /** @type {string} */ (fact.section)
-    if (section !== current) {
-      flush()
-      current = section
-      parts = []
-    }
-    parts.push(`${renderProfileKey(/** @type {string} */ (fact.key))}=${renderProfileValue(fact.value)}`)
+  let selected = pool
+  while (selected.length > 0) {
+    const text = selected.map(fact => coreLabel(fact) + '：' + compactCoreValue(/** @type {string} */ (fact.section), /** @type {string} */ (fact.key), fact.value)).join('\n')
+    if (countCodePoints(text) <= maxInjectChars) return { text, included: selected, pool }
+    // Deterministic degradation: drop the least important fact (canonical tail) until it fits.
+    selected = selected.slice(0, selected.length - 1)
   }
-  flush()
-  return lines
+  return { text: '', included: [], pool }
 }
 
 /**
@@ -515,46 +555,22 @@ export class ProfileService {
   }
 
   /**
-   * Synchronous, deterministic, bounded injection block (§5.2), or '' when the profile is empty,
-   * disabled, or no fact passes `minConfidence`. Reads only the in-memory fold.
-   *
+   * The compact core plan used both by render() and preview included counts.
+   * Returns the rendered text, the included facts and the post-confidence/per-section pool.
+   * @returns {{text: string, included: Array<Record<string, unknown>>, pool: Array<Record<string, unknown>>}}
+   */
+  promptPlan() {
+    const config = this._cfg
+    if (!config.enabled || !config.inject) return { text: '', included: [], pool: [] }
+    return buildCoreProfilePrompt(this._fold.facts, config)
+  }
+
+  /**
+   * Synchronous, deterministic, bounded core prompt, or '' when disabled or nothing fits.
    * @returns {string}
    */
   render() {
-    const config = this._cfg
-    if (!config.enabled || !config.inject) return ''
-    const revision = typeof this._fold.revision === 'string' ? this._fold.revision : ''
-    /** @type {Array<Record<string, unknown>>} */
-    const pool = []
-    for (const section of PROFILE_RENDER_ORDER) {
-      const rows = this._fold.facts
-        .filter(
-          (fact) =>
-            fact.section === section &&
-            typeof fact.confidence === 'number' &&
-            fact.confidence >= config.minConfidence,
-        )
-        .sort((a, b) => {
-          const byConfidence = /** @type {number} */ (b.confidence) - /** @type {number} */ (a.confidence)
-          if (byConfidence !== 0) return byConfidence
-          const keyA = /** @type {string} */ (a.key)
-          const keyB = /** @type {string} */ (b.key)
-          return keyA < keyB ? -1 : keyA > keyB ? 1 : 0
-        })
-        .slice(0, PROFILE_MAX_SECTION_FACTS)
-      pool.push(...rows)
-    }
-    if (pool.length === 0) return ''
-    let selected = pool
-    while (selected.length > 0) {
-      const header = `${PROFILE_BLOCK_OPEN} rev="${revision}" facts="${selected.length}">`
-      const lines = [header, PROFILE_BLOCK_INTRO, ...renderProfileSectionLines(selected), PROFILE_BLOCK_CLOSE]
-      const text = lines.join('\n')
-      if (countCodePoints(text) <= config.maxInjectChars) return text
-      // Deterministic degradation: drop the least important fact (canonical tail) until it fits.
-      selected = selected.slice(0, selected.length - 1)
-    }
-    return ''
+    return this.promptPlan().text
   }
 
   /**

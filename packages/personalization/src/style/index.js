@@ -54,7 +54,7 @@ function catalogView() {
       id: group.id,
       name: group.name,
       description: group.description,
-      styles: group.styles.map(style => ({ id: style.id, name: style.name, anchor: style.anchor })),
+      styles: group.styles.map(style => ({ id: style.id, name: style.name, anchor: style.anchor, brief: style.brief ?? style.anchor, rules: [...style.rules] })),
     })),
     scenarios: SCENARIOS.map(scenario => ({
       id: scenario.id,

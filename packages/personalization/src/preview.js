@@ -6,6 +6,7 @@ import { createModuleLogger, safeGet } from './kit.js'
 import { guard, guardMessage, sendError, sendJson } from './web.js'
 import { PROFILE_RENDER_ORDER, PROFILE_MAX_SECTION_FACTS } from './persona/lib/schema.js'
 import { PROFILE_CONTEXT_NAME, PROFILE_CONTEXT_ORDER, STYLE_CONTEXT_NAME, STYLE_CONTEXT_ORDER } from './persona/index.js'
+import { isCoreProfileFact } from './persona/lib/profile.js'
 import { SECTION_NAME, SECTION_ORDER } from './style/text.js'
 
 export const PREVIEW_PATH = '/personalization/preview'
@@ -33,6 +34,7 @@ export async function buildPreview(input) {
   const { gate, personaConfig, presetConfig, personaHandle, styleHandle } = input
   const services = personaHandle?.services
   const facade = services?.facade
+  const profileService = services?.profile
   const list = facade && typeof facade.list === 'function'
     ? await facade.list()
     : { facts: [], styles: [], stats: { facts: 0, styles: 0, activeStyles: 0 } }
@@ -53,7 +55,12 @@ export async function buildPreview(input) {
   const cardsActive = gateOn('styleCards') && cardsOn && cardsCfg.inject !== false
   const styleActive = gateOn('style') && presetOn && styleState.enabled !== false
 
-  const profileText = profileActive && facade ? String(facade.profileRender() || '') : ''
+  const profilePlan = profileActive && profileService && typeof profileService.promptPlan === 'function'
+    ? profileService.promptPlan()
+    : null
+  const profileText = profileActive
+    ? (profilePlan !== null ? String(profilePlan.text || '') : (facade ? String(facade.profileRender() || '') : ''))
+    : ''
   const cardsText = cardsActive && facade ? String(facade.styleRender() || '') : ''
   const styleText = styleActive ? String(styleState.section?.text || '') : ''
 
@@ -75,32 +82,21 @@ export async function buildPreview(input) {
     return styleText === '' ? 'empty' : 'active'
   })()
 
-  // --- profile inclusion ------------------------------------------------
+  // --- profile inclusion (same promptPlan source as render()) -----------
   const minConfidence = typeof profileCfg.minConfidence === 'number' ? profileCfg.minConfidence : 0.3
   const maxPerSection = PROFILE_MAX_SECTION_FACTS
-  const pool = []
-  const preReason = new Map()
-  for (const section of PROFILE_RENDER_ORDER) {
-    const rows = facts.filter(fact => fact.section === section)
-    const eligible = rows.filter(fact => typeof fact.confidence === 'number' && fact.confidence >= minConfidence)
-    eligible.sort((a, b) => (b.confidence - a.confidence) || (String(a.key) < String(b.key) ? -1 : String(a.key) > String(b.key) ? 1 : 0))
-    const chosen = eligible.slice(0, maxPerSection)
-    pool.push(...chosen)
-    for (const fact of rows) {
-      if (!eligible.includes(fact)) preReason.set(factId(fact), 'low-confidence')
-      else if (!chosen.includes(fact)) preReason.set(factId(fact), 'section-limit')
-    }
-  }
-  const profileIncludedCount = profileText === '' ? 0 : parseAttr(profileText, 'facts')
-  const includedFacts = new Set(pool.slice(0, profileIncludedCount).map(factId))
+  const includedFacts = new Set((profilePlan?.included ?? []).map(factId))
+  const poolFacts = new Set((profilePlan?.pool ?? []).map(factId))
   const factsOut = facts.map(fact => {
     const id = factId(fact)
     const included = profileState === 'active' && includedFacts.has(id)
     let reason = ''
     if (!included) {
       if (profileState !== 'active' && profileState !== 'empty') reason = profileState
-      else if (preReason.has(id)) reason = preReason.get(id)
-      else reason = 'budget'
+      else if (!isCoreProfileFact(fact)) reason = 'non-core'
+      else if (poolFacts.has(id)) reason = 'budget'
+      else if (typeof fact.confidence === 'number' && fact.confidence >= minConfidence) reason = 'section-limit'
+      else reason = 'low-confidence'
     }
     return {
       section: fact.section, key: fact.key, value: fact.value, confidence: fact.confidence ?? null,
@@ -153,14 +149,20 @@ export async function buildPreview(input) {
   const catalog = styleState.catalog ?? { groups: [], scenarios: [] }
   const styleName = new Map()
   const groupName = new Map()
+  const styleRules = new Map()
   for (const group of catalog.groups ?? []) {
-    for (const style of group.styles ?? []) { styleName.set(style.id, style.name); groupName.set(style.id, group.name) }
+    for (const style of group.styles ?? []) {
+      styleName.set(style.id, style.name)
+      groupName.set(style.id, group.name)
+      styleRules.set(style.id, Array.isArray(style.rules) ? [...style.rules] : [])
+    }
   }
   const presetsOut = (catalog.scenarios ?? []).map(scenario => {
     const styleId = styleState.selections?.[scenario.id] ?? scenario.defaultStyle
     return {
       scenario: scenario.id, scenarioName: scenario.name, description: scenario.description || '', trigger: scenario.trigger || '',
       styleId, styleName: styleName.get(styleId) || styleId, groupName: groupName.get(styleId) || '',
+      rules: styleRules.get(styleId) ?? [],
       isDefault: styleId === scenario.defaultStyle, enabled: styleStateName === 'active',
     }
   })
@@ -193,6 +195,8 @@ export async function buildPreview(input) {
     if (limited > 0) add('info', 'profile-section-limit', 'profile', `${limited} 条画像事实超过单分区上限 ${maxPerSection} 条，按置信度与键名排序后截断。`, { count: limited, limit: maxPerSection })
     const budget = factsOut.filter(fact => fact.reason === 'budget').length
     if (budget > 0) add('info', 'profile-budget', 'profile', `${budget} 条画像事实超出注入字符预算 ${profileCfg.maxInjectChars ?? 1200}，从尾部截断。`, { count: budget, budget: profileCfg.maxInjectChars ?? 1200 })
+    const nonCore = factsOut.filter(fact => fact.reason === 'non-core').length
+    if (nonCore > 0) add('info', 'profile-non-core', 'profile', `${nonCore} 条画像资料（身份/组织等）不常驻注入，可在配置页按需查看；核心偏好与边界仍生效。`, { count: nonCore })
   }
   if (cardsState === 'active' || (cardsState === 'empty' && styles.length > 0)) {
     const disabled = cardsOut.filter(card => card.reason === 'card-disabled').length
@@ -260,7 +264,7 @@ export async function buildPreview(input) {
       presets: presetsOut,
       counts: {
         facts: facts.length,
-        factsIncluded: includedFacts.size,
+        factsIncluded: factsOut.filter(fact => fact.included).length,
         cards: styles.length,
         cardsEnabled: styles.filter(card => card.enabled !== false).length,
         cardsIncluded: cardsOut.filter(card => card.included).length,
