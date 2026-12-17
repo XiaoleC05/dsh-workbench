@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { createTooltip } from '../../../shared/ui/tooltip/tooltip.js'
 
 const hooks = { values: [], index: 0 }
 const effectCapture = { current: null }
@@ -13,12 +14,14 @@ const React = {
   useRef(value) { const index = hooks.index++; return hooks.values[index] ?? (hooks.values[index] = { current: value }) },
   useEffect(effect, deps) { if (effectCapture.current) effectCapture.current.push({ effect, deps }) },
   useSyncExternalStore(_subscribe, snapshot) { return snapshot() },
+  Fragment: 'fragment',
+  cloneElement(element, props) { return { ...element, props: { ...element.props, ...props } } },
 }
 let registration
 globalThis.window = { __ModuleLoader__: { load(value) { registration = value } } }
 globalThis.document = { activeElement: null }
 await import('../src/client/answer-mode.js')
-const plugin = registration.factory(name => { assert.equal(name, 'react'); return React })
+const plugin = registration.factory(name => { assert.equal(name, 'react'); return React }, { tooltip: createTooltip(React) })
 const { createStore, ModeButton } = plugin.__test
 const success = (mode = 'agent', extra = {}) => new Response(JSON.stringify({ ok: true, data: { mode, canSwitch: true, ...extra } }), { status: 200 })
 const failure = message => new Response(JSON.stringify({ ok: false, error: { message } }), { status: 503 })
@@ -230,6 +233,7 @@ test('switchable mode uses pointer cursor while disabled mode keeps native seman
   await store.forSession('a').load()
   const props = { store, sessionId: 'a', useSession: select => select({ running: false }), useInput: select => select({ phase: 'plain' }) }
   const findWrap = tree => find(tree, node => typeof node.props?.className === 'string' && node.props.className.startsWith('am-trigger-wrap'))
+  const findTooltip = tree => find(tree, node => node.type === plugin.__test.Tooltip)
   let tree = render(props, true)
   let trigger = find(tree, node => node.props['aria-haspopup'] === 'menu')
   let wrap = findWrap(tree)
@@ -237,6 +241,8 @@ test('switchable mode uses pointer cursor while disabled mode keeps native seman
   assert.equal(wrap.children[0], trigger, 'the hoverable wrapper wraps the trigger button')
   assert.equal(trigger.props.disabled, false)
   assert.equal(wrap.props.title, undefined)
+  assert.equal(trigger.props.title, undefined)
+  assert.equal(findTooltip(tree).props.label, '保留智能体的全部工具。', 'the shared tooltip carries the mode description')
   assert.match(wrap.props.className, /am-trigger-wrap/)
   const baseRule = plugin.__test.CSS.match(/\.am-trigger\{[^}]*\}/)
   assert.ok(baseRule)
@@ -252,8 +258,9 @@ test('switchable mode uses pointer cursor while disabled mode keeps native seman
   trigger = find(tree, node => node.props['aria-haspopup'] === 'menu')
   wrap = findWrap(tree)
   assert.equal(trigger.props.disabled, true)
-  assert.equal(wrap.props.title, '请等待回答完成或停止后切换模式。')
-  assert.equal(trigger.props.title, wrap.props.title)
+  assert.equal(wrap.props.title, undefined)
+  assert.equal(trigger.props.title, undefined)
+  assert.equal(findTooltip(tree).props.label, '请等待回答完成或停止后切换模式。')
   assert.match(wrap.props.className, /is-disabled/)
 
   // Host-side busy refusal explains itself on the outer wrapper instead of showing a forbidden cursor.
@@ -264,8 +271,9 @@ test('switchable mode uses pointer cursor while disabled mode keeps native seman
   trigger = find(tree, node => node.props['aria-haspopup'] === 'menu')
   wrap = findWrap(tree)
   assert.equal(trigger.props.disabled, true)
-  assert.equal(wrap.props.title, reason)
-  assert.equal(trigger.props.title, reason)
+  assert.equal(wrap.props.title, undefined)
+  assert.equal(trigger.props.title, undefined)
+  assert.equal(findTooltip(tree).props.label, reason)
   assert.match(wrap.props.className, /is-disabled/)
 })
 

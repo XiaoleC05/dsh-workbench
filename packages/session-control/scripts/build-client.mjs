@@ -20,6 +20,11 @@ const root = dirname(here)
 const packageName = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name
 if (packageName !== 'dsh-session-control') throw new Error('unexpected package name: ' + packageName)
 
+/** Shared browser source; inlined below so the packed tarball stays self-contained. */
+const sharedTooltipSource = readFileSync(join(root, '..', '..', 'shared', 'ui', 'tooltip', 'tooltip.js'), 'utf8')
+  .replace(/^export\s+/gmu, '')
+  .trim()
+
 const SOURCES = [
   'src/client/features.js',
   'src/client/answer-mode.js',
@@ -50,6 +55,9 @@ const out = [
   `  id: ${JSON.stringify(packageName)},`,
   '  factory: require => {',
   '    const shared = {}',
+  '    // ---- shared/ui/tooltip ----',
+  ...sharedTooltipSource.split('\n').map(line => line === '' ? '' : '    ' + line),
+  '    shared.tooltip = createTooltip(require("react"))',
   '    const parts = []',
   '    const add = (part) => { if (part !== null && part !== undefined) parts.push(part); return part }',
   ...parts.map((text, index) => `    add((${text})(require, shared)) // source ${index + 1}: ${labels[index]}`),

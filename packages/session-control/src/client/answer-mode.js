@@ -3,6 +3,8 @@ window.__ModuleLoader__.load({
   factory(require, shared = {}) {
     const React = require('react')
     const h = React.createElement
+    const tooltip = shared.tooltip ?? (typeof createTooltip === 'function' ? createTooltip(React) : null)
+    const Tooltip = tooltip ? tooltip.Tooltip : null
     if (shared) shared.createAnswerModeStore = createStore
     const PATH = '/assist-suite/answer-mode'
     const FEATURE_STORE_KEY = '__SESSION_CONTROL_FEATURES__'
@@ -212,19 +214,23 @@ window.__ModuleLoader__.load({
       }
 
       if (hidden) return null
+      const triggerWrap = h('span', { className: 'am-trigger-wrap' + (disabled ? ' is-disabled' : '') },
+        h('button', {
+          ref: trigger, type: 'button', className: 'am-trigger', disabled,
+          'aria-label': '回答模式：' + label, 'aria-haspopup': 'menu',
+          'aria-expanded': open, 'aria-busy': state.saving || state.status === 'loading',
+          onClick: () => { if (!disabled) { setOpen(!open); session.load() } },
+          onKeyDown: event => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); if (!disabled) setOpen(true) }
+            else if (event.key === 'Escape') close()
+          },
+        }, h('span', { className: 'am-glyph', 'aria-hidden': true }, h(ModeGlyph, { mode: state.mode })), h('span', { className: 'am-label' }, label), h('svg', { className: 'am-caret', width: 11, height: 11, viewBox: '0 0 12 12', fill: 'none', 'aria-hidden': true }, h('path', { d: 'm3 4.5 3 3 3-3', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' }))))
+      // 禁用按钮吞悬停，原因放外层；悬停/聚焦提示由共享 Tooltip 渲染。
+      const triggerNode = Tooltip
+        ? h(Tooltip, { label: reason, side: 'top', align: 'center', delayMs: 250, maxWidth: 300 }, triggerWrap)
+        : triggerWrap
       return h('div', { className: 'am-control', ref: root },
-        // 禁用按钮吞悬停，原因放外层。
-        h('span', { className: 'am-trigger-wrap' + (disabled ? ' is-disabled' : ''), title: disabled ? reason : undefined },
-          h('button', {
-            ref: trigger, type: 'button', className: 'am-trigger', disabled,
-            title: reason, 'aria-label': '回答模式：' + label, 'aria-haspopup': 'menu',
-            'aria-expanded': open, 'aria-busy': state.saving || state.status === 'loading',
-            onClick: () => { if (!disabled) { setOpen(!open); session.load() } },
-            onKeyDown: event => {
-              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); if (!disabled) setOpen(true) }
-              else if (event.key === 'Escape') close()
-            },
-          }, h('span', { className: 'am-glyph', 'aria-hidden': true }, h(ModeGlyph, { mode: state.mode })), h('span', { className: 'am-label' }, label), h('svg', { className: 'am-caret', width: 11, height: 11, viewBox: '0 0 12 12', fill: 'none', 'aria-hidden': true }, h('path', { d: 'm3 4.5 3 3 3-3', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' })))),
+        triggerNode,
         open ? h('div', { className: 'am-menu', role: 'menu', 'aria-label': '回答模式', ref: menu, onKeyDown: onMenuKey },
           state.modes.map(mode => h('button', {
             type: 'button', className: 'am-option', role: 'menuitemradio', key: mode.id,
@@ -254,7 +260,7 @@ window.__ModuleLoader__.load({
 .am-error{position:absolute;bottom:calc(100% + 8px);left:0;z-index:999;box-sizing:border-box;display:flex;align-items:center;gap:9px;width:264px;max-width:calc(100vw - 40px);padding:9px 11px;border:1px solid var(--am-border);border-radius:10px;background:var(--am-raised);color:var(--am-danger-ink);font-size:12px;line-height:18px;overflow-wrap:anywhere;box-shadow:var(--dsw-elevation-prominent,0 4px 16px rgba(0,0,0,.12))}.am-retry{flex:none;border:0;background:transparent;color:var(--am-accent);font:inherit;cursor:pointer;padding:3px}
 @media(max-width:480px){.am-trigger{height:32px;padding:0 9px}.am-menu,.am-error{max-width:calc(100vw - 32px)}}
 @media(prefers-reduced-motion:reduce){.am-trigger{transition:none}}
-`
+` + (tooltip ? tooltip.CSS : '')
     function ensureStyles() {
       if (typeof document === 'undefined' || document.querySelector('style[data-plugin-css="session-control-answer-mode"]')) return
       const style = document.createElement('style')
@@ -265,7 +271,7 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots'],
-      __test: { createStore, ModeButton, MODES, CSS, FEATURE_STORE_KEY },
+      __test: { createStore, ModeButton, MODES, CSS, FEATURE_STORE_KEY, Tooltip },
       // Panel 和 Workbench 摘要共用同一个 store（由构建后的模块传入 shared）。
       apply(ctx) {
         ensureStyles()
