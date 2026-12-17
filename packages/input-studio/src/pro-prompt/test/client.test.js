@@ -954,3 +954,161 @@ test('composer actions render only optimize on the right, and keep disabled cont
   assert.ok(disabledRule);
   assert.equal(disabledRule[0].includes('opacity'), false, 'disabled buttons keep full text/icon contrast');
 });
+
+test('panelT falls back to STRINGS for empty, raw-key and throwing host translators while keeping interpolation', () => {
+  const expected = '引用第 2 轮回答并发送「给个例子」？';
+  for (const host of [key => key, () => undefined, () => '', () => { throw new Error('missing'); }]) {
+    const t = browser.panelT({ t: host });
+    assert.equal(t('quickConfirmLabel', { turn: 2, label: '给个例子' }), expected);
+    assert.equal(t('quickConfirmSend'), '引用并发送');
+    assert.equal(t('quickConfirmCancel'), '取消');
+    assert.equal(t('missingKey'), 'missingKey', 'truly unknown keys still degrade to the key');
+  }
+  assert.equal(browser.panelT({})('quickConfirmSend'), '引用并发送');
+  const custom = browser.panelT({ t: key => key === 'quickConfirmLabel' ? '确认第 {turn} 轮：{label}' : key });
+  assert.equal(custom('quickConfirmLabel', { turn: 2, label: '示例' }), '确认第 2 轮：示例', 'host translations win and keep interpolation');
+});
+
+test('QuickSuggestions renders localized confirmation and feedback when the host translator returns raw keys', async () => {
+  const prompts = [{ label: '先说结论', text: '先给结论，再给理由，控制在五行以内。' }];
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ quickPrompts: prompts }) });
+  const studio = browser.createStudio();
+  await studio.ensureLoaded('sess-raw-key');
+  const calls = [];
+  const actions = {
+    insertQuote(text, summary) { calls.push(['insertQuote', text, summary]); return true; },
+    captureInsertion() { calls.push(['captureInsertion']); return { start: 0, end: 0, draftRev: 1 }; },
+    insertText(text, span) { calls.push(['insertText', text, span.start]); return true; },
+    setDraft(value) { calls.push(['setDraft', value]); },
+    submit() { calls.push(['submit']); },
+  };
+  const turn = answerTurn(1);
+  const idle = { draft: '', phase: 'plain', attachmentIds: [] };
+  const mount = (input = idle) => {
+    hooks.index = 0;
+    const tree = ReactStub.createElement(browser.QuickSuggestions, {
+      studio, t: key => key, sessionId: 'sess-raw-key', inputActions: actions, turn,
+      useInput: selector => selector(input),
+    });
+    const nodes = [];
+    walk(tree, node => nodes.push(node));
+    return nodes;
+  };
+  const chipOf = nodes => nodes.find(node => node.type === 'button' && node.props.className === 'pp-suggestion');
+  const sendOf = nodes => nodes.find(node => node.type === 'button' && node.props.className === 'pp-quick-confirm-send');
+  const cancelOf = nodes => nodes.find(node => node.type === 'button' && node.props.className === 'pp-quick-confirm-cancel');
+  resetHooks();
+  const first = mount();
+  chipOf(first).props.onClick();
+  const armed = mount();
+  assert.equal(sendOf(armed).children.join(''), '引用并发送');
+  assert.equal(cancelOf(armed).children.join(''), '取消');
+  const confirmText = armed.find(node => node.type === 'span' && node.props.className === 'pp-quick-confirm-text');
+  assert.equal(confirmText.children.join(''), '引用第 1 轮回答并发送「先说结论」？');
+  const confirmRow = armed.find(node => node.type === 'div' && node.props.className === 'pp-quick-confirm');
+  assert.equal(confirmRow.props['aria-label'], '引用第 1 轮回答并发送「先说结论」？');
+  const suggestions = armed.find(node => node.type === 'div' && node.props.className === 'pp-suggestions');
+  assert.equal(suggestions.props['aria-label'], '快捷追问');
+  const visibleText = [];
+  for (const node of armed) {
+    if (node.text !== undefined) visibleText.push(node.text);
+    if (node.props && typeof node.props['aria-label'] === 'string') visibleText.push(node.props['aria-label']);
+    if (Array.isArray(node.children) && node.children.every(child => typeof child === 'string')) visibleText.push(node.children.join(''));
+  }
+  assert.equal(visibleText.some(value => /^quick(Confirm|Suggestions|Quote)/.test(value)), false, 'no raw confirmation or suggestion key is rendered');
+
+  const draftNodes = mount({ draft: '我的草稿', phase: 'plain', attachmentIds: [], draftRev: 2 });
+  chipOf(draftNodes).props.onClick();
+  assert.equal(calls[0][0], 'insertQuote');
+  assert.equal(calls[0][2].label, '原回答');
+  assert.equal(calls[0][2].title, '第 1 轮回答');
+  const afterInsert = mount({ draft: '我的草稿', phase: 'plain', attachmentIds: [], draftRev: 2 });
+  const toast = afterInsert.find(node => node.type === 'div' && String(node.props.className).includes('pp-toast'));
+  assert.ok(toast);
+  assert.equal(toast.children.join(''), browser.STRINGS.quickQuotedInserted);
+});
+
+test('ComposerActions falls back to STRINGS when the host translator returns raw keys or nothing', async () => {
+  const emptyModel = { available: true, provider: '', model: '', source: 'unknown' };
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus({ model: emptyModel }) });
+  const studio = browser.createStudio();
+  await studio.ensureLoaded('sess-raw-composer');
+  const render = translator => {
+    resetHooks();
+    const tree = ReactStub.createElement(browser.ComposerActions, {
+      studio, t: translator, useInput: selector => selector({ draft: '' }), inputActions: {}, sessionId: 'sess-raw-composer',
+    });
+    const nodes = [];
+    walk(tree, node => nodes.push(node));
+    return nodes;
+  };
+  const expected = '优化输入（结构优化）';
+  for (const translator of [key => key, () => undefined, () => '', () => { throw new Error('missing'); }]) {
+    const button = render(translator).find(node => node.type === 'button');
+    assert.ok(button);
+    assert.equal(button.props['aria-label'], expected);
+    assert.equal(button.props.title, expected);
+  }
+  const customButton = render(key => key === 'composerOptimizeTitle' ? '自定义优化（{mode}）' : key).find(node => node.type === 'button');
+  assert.equal(customButton.props['aria-label'], '自定义优化（结构优化）', 'host translations win and keep interpolation');
+});
+
+test('the main panel keeps its new copy localized when the host translator returns raw keys', async () => {
+  globalThis.fetch = async () => jsonResponse({
+    ok: true,
+    data: localStatus({ quickPrompts: [{ label: '给个例子', text: '给一个具体例子，说明它怎么用。' }] }),
+  });
+  const studio = browser.createStudio();
+  await studio.refresh('sess-raw-panel');
+  const nav = browser.createNavigationStore('overview');
+  const render = () => {
+    resetHooks();
+    const tree = ReactStub.createElement(browser.InputStudioPage, { studio, nav, t: key => key });
+    const texts = [];
+    const elements = [];
+    walk(tree, node => { if (node.text !== undefined) texts.push(node.text); else elements.push(node); });
+    return { texts, elements };
+  };
+  const cardTitles = nodes => nodes
+    .filter(node => node.type === 'h2' && node.props.className === 'pp-card-title')
+    .map(node => node.children.join(''));
+  let view = render();
+  assert.deepEqual(cardTitles(view.elements), ['功能开关', '优化模式', '提示词优化']);
+  assert.deepEqual(view.elements.filter(node => node.type === 'button' && node.props.role === 'tab').map(node => node.children.join('')), ['总览', '优化', '快捷提问']);
+  assert.deepEqual(view.elements.filter(node => node.type === 'button' && node.props.role === 'switch').map(node => node.props['aria-label']), ['提示词优化', '快捷提问']);
+  assert.ok(view.texts.includes(browser.STRINGS.featureQuickPromptsDesc));
+  assert.equal(view.texts.some(text => /^feature|^view|^sectionMode|^tabsLabel|^panelTitle/.test(text)), false, 'no raw panel key is rendered');
+  nav.open('quickPrompts');
+  view = render();
+  assert.deepEqual(cardTitles(view.elements), ['快捷提问']);
+  assert.ok(view.texts.includes(browser.STRINGS.quickPromptsDesc));
+  assert.ok(view.texts.includes('共 1 条'), 'placeholder parameters keep working through the fallback');
+  assert.equal(view.texts.includes('quickPromptsDesc'), false);
+});
+
+test('apply makeT falls back to STRINGS when the locale binding returns raw keys', async () => {
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: localStatus() });
+  const tabs = [];
+  const registrations = [];
+  const ctx = {
+    locale: { register() {}, bind() { return key => key; } },
+    slots: {
+      inject(key, callback) { return callback(); },
+      register(definition, component) { registrations.push({ definition, component }); return () => {}; },
+    },
+    sidebarRightTabs: { register(definition) { tabs.push(definition); return () => {}; } },
+    effect(callback) { return callback(); },
+    provide() { return () => {}; },
+    get() { return undefined; },
+  };
+  await plugin.apply(ctx);
+  assert.equal(tabs.length, 1);
+  assert.equal(tabs[0].title(), browser.STRINGS.tabTitle);
+  assert.equal(tabs[0].guide[0].title(), browser.STRINGS.tabGuideTitle);
+  const sidebar = registrations.find(entry => entry.definition.name === 'sidebar.panellist');
+  assert.equal(sidebar.definition.label(), '输入增强');
+  const injected = registrations.find(entry => entry.definition.name === 'main').definition.inject();
+  assert.equal(injected.t('quickConfirmLabel', { turn: 3, label: '给个例子' }), '引用第 3 轮回答并发送「给个例子」？');
+  assert.equal(injected.t('quickConfirmSend'), '引用并发送');
+  await new Promise(resolve => setTimeout(resolve, 0));
+});
