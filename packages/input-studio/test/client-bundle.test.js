@@ -41,7 +41,7 @@ test('the built module exposes one quick-prompts client that registers only the 
   globalThis.fetch = async url => {
     fetched.push(String(url))
     if (String(url).endsWith('/input-studio/quick-prompts')) {
-      return new Response(JSON.stringify({ ok: true, data: { quickPrompts: [{ label: '给个例子', text: '给一个具体例子。' }], version: '0.2.1' } }), { status: 200 })
+      return new Response(JSON.stringify({ ok: true, data: { quickPrompts: [{ label: '给个例子', text: '给一个具体例子。' }], version: '0.3.0' } }), { status: 200 })
     }
     return new Response(JSON.stringify({ ok: true, data: { features: [{ id: 'quickPrompts', enabled: true, locked: false }], catalog: [], persisted: true } }), { status: 200 })
   }

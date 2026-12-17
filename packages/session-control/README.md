@@ -2,11 +2,11 @@
 
 统一会话设置入口：在一个主面板里查看工作预设、切换当前会话的回答模式与协作方式、读取/保存新会话默认设置。回答模式的输入框胶囊继续保留。
 
-> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.1.2 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/session-control`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.1.3 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/session-control`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 安装与升级
 
-本包在 Workbench 受管目录中（`session-control`）。唯一安装源是 monorepo GitHub Releases：tag `session-control-v0.1.2`，资产 `dsh-session-control-0.1.2.tgz`。在 Workbench 插件管理中检查更新即可从旧版一次性升级到 0.1.2；不保留旧版本。手动安装时在 DSH「插件 → 添加插件」选择 Release 资产，开发时也可选择本目录。
+本包在 Workbench 受管目录中（`session-control`）。唯一安装源是 monorepo GitHub Releases：tag `session-control-v0.1.3`，资产 `dsh-session-control-0.1.3.tgz`。在 Workbench 插件管理中检查更新即可从旧版一次性升级到 0.1.3；不保留旧版本。手动安装时在 DSH「插件 → 添加插件」选择 Release 资产，开发时也可选择本目录。
 
 ## 功能
 

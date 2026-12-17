@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
     const PANEL_ID = 'input-studio';
     const TAB_KIND = 'input-studio';
     const STYLE_ID = PLUGIN_ID + '/client.css';
-    const VERSION = '0.2.1';
+    const VERSION = '0.3.0';
     const QUICK_PROMPTS_PATH = '/input-studio/quick-prompts';
     const NAV_VIEWS = ['overview'];
     const FEATURE_KEYS = {
