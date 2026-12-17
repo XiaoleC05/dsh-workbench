@@ -1,6 +1,17 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 21:30（Asia/Shanghai）。
+时间：2026-12-17 22:10（Asia/Shanghai）。
+
+## 修订版第二轮开发记录（2026-12-17，已发布）
+
+- 回答模式合并（PR #127）：规范 ID 复用 `chat`（显示讨论，只读）/`agent`（显示执行，全部工具），旧 `plan→chat`、`debug→agent` 在存储读取、HTTP POST、Host 服务、客户端响应边界归一化；旧文件不批量写、旧路径/错误码/registry cache key 保留，未知值仍 fail-closed。删除 `PROMPTS`/`modePrompt`/只读提示词、`systemPrompt.section` 注册与 `promptReady`，根 inject 仅留 `webServer`；保留工具 guard、只读注册表、execute 拦截、父子继承与忙碌禁切。客户端只显示两模式并重建 `client.js`。
+- 锁定与默认同步（PR #128、#133）：Harness EngineMenu/CollaborationToggle 在 `modelSelectionLock` 未加载时禁用并显示等待，不再把未知当未锁；绑定记录新增可选 collaboration 快照，绑定后 pre-step 校验团队状态漂移并 fail-closed。删除 `reconcileSessionDefaults`；默认只对之后新建的空白根会话应用一次，恢复/已有/复用/已绑定会话不改，模型可用性校验提前到修改协作前。session-control 面板的协作选项在锁投影未知时禁用并显示原因；其 DETAIL 文档改为新默认语义。
+- 模型真实性（PR #129、#135）：ACP 的 agyConfigDir 按 CC Switch 4.0.56 规则 trim、展开 ~、剥离尾部 antigravity-cli/antigravity/config 到共享根；有 override 但缺失时不回退 ~/.gemini；无 override 才默认为 ~/.gemini，不扫描/聚合私有供应商目录。创建/恢复/load 后校验 advertised configOptions 的目标选项与值，set_config_option 的返回快照必须回显目标 model/effort；缺失/无效/不匹配在发送 prompt 前抛 `HARNESS_ENGINE_START_FAILED`。新增 `AcpConversation.modelReceipt` 的 accepted/completed 阶段，`upstreamConfirmed` 按设计恒为 false。CC Switch 供应商增加稳定 `id`/`appType`，当前判定优先 settings 指针且仅在唯一 is_current 时兜底，歧义/缺失不随便选第一行；不返回 settings_config/凭据，也不把供应商目录当模型来源。
+- 文案同步（PR #134）：Workbench 回答模式说明改讨论/执行；研发宪章、DESIGN/DETAIL 与测试守卫改两模式并移除对已删除回答模式提示词的引用，保留 DSH plan mode 与 PTC tools.exit_plan_mode 的独立流程；宪章前缀 4522 字符。
+- 四个模块已由 `github_workflow release` 发布并回读校验（非 draft，tag 均指向 `cc9f4fc8771dd55f60ec511073e4ce756cc1151a`）：`session-control-v0.2.0`、`rd-v2.1.3`、`workbench-v0.2.3`、`engines-v0.3.0-alpha.5`（6 个资产）。
+- 全量 `node scripts/test-all.mjs`：11 组，**1257 通过 / 6 跳过**（workbench 33、input-studio 40、session-control 97、rd-suite 337、harness-engines 262/5、shared-ui-tooltip 12 等）；`check-all` 通过。已安装并重载 engines 0.3.0-alpha.5、session-control 0.2.0、rd-suite 2.1.3、workbench 0.2.3；`plugin_manager` 284 行 / 254 active / 0 diagnostic。
+- 实机信号：重载 session-control 后，宿主在当前会话发出系统提示“The earlier instructions from assist-suite:answer-mode no longer apply.”，确认旧的回答模式提示词注册已退役；当前模式权限由 guard/registry 接管，未做真实模式切换/拒绝工具调用的点测。
+- 未验证：真实外部引擎在新两模式/ACP 严格选模回执下的调用与拒绝矩阵；当前会话未做讨论/执行切换 UI 点测；宿主最外层模型选择按钮与 `/model` 仍不读取 Harness 锁（服务端拒绝但 UI 仍可点，需宿主公开 per-session model lock 接口）；旧会话历史可能保留旧提示词文本；CC Switch 新路径/当前判定仅单测与只读数据核对，未在真实 agy 会话验证。
 
 ## 修订版第一轮开发记录（2026-12-17，已发布）
 
