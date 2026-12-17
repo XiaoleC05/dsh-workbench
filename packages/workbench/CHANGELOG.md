@@ -1,5 +1,11 @@
 # 变更日志
 
+## 0.2.5 — 2026-12-17
+
+- 插件开关处理 `applied / restart-required / overridden / cancelled / failed` 结果并回传 application，不再把覆盖/取消当普通失败。
+- `listPlugins` 失败显示“状态未知”而非部分启用；row `pending` 显示待生效、`loading/unloading` 显示生效中、`failed` 显示启动失败。
+- `readOnlyReason` 透出并禁用开关；可选通过宿主公开 `pluginNavigation.openBundle` 打开官方插件管理页。
+
 ## 0.2.4 — 2026-12-17
 
 - 首页启用比的分母改为全部受管插件（`enabledCount / items.length`），不再只除以已安装数量；未安装与已停用插件分开提示。
