@@ -73,9 +73,14 @@ export function findEngineCenterEntry(id: string): EngineCenterEntry | undefined
   return ENGINE_CENTER_ENTRIES.find(entry => entry.id === id)
 }
 
+/** Only entries backed by a registered runtime row can be configured or checked. */
+export function isEngineCenterRegistered(entry: EngineCenterEntry): boolean {
+  return entry.checkName !== undefined
+}
+
 /** Only entries backed by a registered runtime row are eligible for the check diagnostic. */
 export function isEngineCenterDetectable(entry: EngineCenterEntry): boolean {
-  return entry.checkName !== undefined
+  return isEngineCenterRegistered(entry)
 }
 
 export const ENGINE_CENTER_FEATURES = [1, 2, 3] as const

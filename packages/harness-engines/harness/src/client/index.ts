@@ -36,6 +36,7 @@ import { engineChoices, visibleProviderIds, type ModelCatalogSnapshot, type Rout
 export const inject = [
   'slots',
   'connection',
+  'layout',
   'locale',
   'remote',
   'remote.session',
@@ -168,7 +169,10 @@ export function apply(ctx: Context): void {
     order: 10,
     label: engineCenterLabel,
     locale: NS,
-    inject: (): EngineCenterInjected => ({ request: actions.request }),
+    inject: (): EngineCenterInjected => ({
+      request: actions.request,
+      openConfig: () => { ctx.layout.selectPanel(PANEL_ID) },
+    }),
   }, EngineCenter))
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',

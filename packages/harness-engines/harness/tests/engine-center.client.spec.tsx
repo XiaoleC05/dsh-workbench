@@ -15,19 +15,21 @@ afterEach(() => {
 })
 
 type Request = NonNullable<EngineCenterInjected['request']>
+type Callback = () => void
 
-function makeProps(page?: string, options: { request?: Request | undefined } = {}) {
+function makeProps(page?: string, options: { request?: Request | undefined; openConfig?: Callback | undefined; closePage?: Callback } = {}) {
   const install = vi.fn()
   const update = vi.fn()
   const openPackage = vi.fn()
   const openPage = vi.fn()
-  const closePage = vi.fn()
+  const closePage = options.closePage ?? vi.fn()
   const request = 'request' in options ? options.request : vi.fn(async (): Promise<CheckRow[]> => [])
+  const openConfig = 'openConfig' in options ? options.openConfig : vi.fn()
   return {
     value: {
-      page, install, update, openPackage, openPage, closePage, request, t: makeTranslate(zh),
+      page, install, update, openPackage, openPage, closePage, request, openConfig, t: makeTranslate(zh),
     } as unknown as EngineCenterProps,
-    install, update, openPackage, openPage, closePage, request,
+    install, update, openPackage, openPage, closePage, request, openConfig,
   }
 }
 
@@ -43,7 +45,7 @@ describe('engine center', () => {
   it('lists all eleven engines as unchecked without calling Host callbacks, request, or network', () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
-    const { value, install, update, openPackage, openPage, closePage, request } = makeProps()
+    const { value, install, update, openPackage, openPage, closePage, request, openConfig } = makeProps()
     const { container } = render(<EngineCenter {...value} />)
     expect(container.querySelector('[data-engine-center="list"]')).not.toBeNull()
     expect(ENGINE_CENTER_ENTRIES.map(entry => entry.name)).toEqual([
@@ -61,7 +63,7 @@ describe('engine center', () => {
     }
     expect(screen.getAllByText(zh['center.status.unchecked'])).toHaveLength(11)
     expect(screen.queryByText(/已检测|已安装/u)).toBeNull()
-    for (const spy of [install, update, openPackage, openPage, closePage, request, fetchMock]) expect(spy).not.toHaveBeenCalled()
+    for (const spy of [install, update, openPackage, openPage, closePage, request, openConfig, fetchMock]) expect(spy).not.toHaveBeenCalled()
   })
 
   it('opens an introduction through openPage, returns through closePage, and does not auto-check', () => {
@@ -109,21 +111,54 @@ describe('engine center', () => {
     for (const spy of [install, update, openPackage, openPage, closePage, request]) expect(spy).not.toHaveBeenCalled()
   })
 
-  it('keeps configuration, cancellation of loading, and model test disabled with separate reasons', () => {
-    const { value, install, openPage, closePage, request } = makeProps('claude-code')
+  it('opens the existing Harness console for registered engines, closes the plugin page first, and keeps detection state', async () => {
+    const order: string[] = []
+    const openConfig = vi.fn(() => { order.push('open-config') })
+    const closePage = vi.fn(() => { order.push('close-page') })
+    const request = vi.fn(async () => checkRows())
+    const { value, install, update, openPackage, openPage } = makeProps('claude-code', { openConfig, closePage, request })
+    const { container } = render(<EngineCenter {...value} />)
+    expect((screen.getByRole('button', { name: zh['center.action.configure'] }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.getByText(zh['center.action.configureHint'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.detect'] }))
+    await waitFor(() => expect(container.querySelector('[data-status="checked"]')).not.toBeNull())
+    const detectionCalls = request.mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.configure'] }))
+    expect(closePage).toHaveBeenCalledOnce()
+    expect(openConfig).toHaveBeenCalledOnce()
+    expect(order).toEqual(['close-page', 'open-config'])
+    expect(request).toHaveBeenCalledTimes(detectionCalls)
+    expect(container.querySelector('[data-status="checked"]')).not.toBeNull()
+    expect(container.querySelector('[data-check-row="installed"]')).not.toBeNull()
+    expect(screen.getByText(zh['center.action.configureHint'])).toBeTruthy()
+    for (const spy of [install, update, openPackage, openPage]) expect(spy).not.toHaveBeenCalled()
+    const testButton = screen.getByRole('button', { name: zh['center.action.test'] }) as HTMLButtonElement
+    expect(testButton.disabled).toBe(true)
+    fireEvent.click(testButton)
+    expect(request).toHaveBeenCalledTimes(detectionCalls)
+  })
+
+  it('keeps model test disabled with its own reason and without side effects', () => {
+    const { value, install, openPage, closePage, request, openConfig } = makeProps('claude-code')
     render(<EngineCenter {...value} />)
-    expect((screen.getByRole('button', { name: zh['center.action.configure'] }) as HTMLButtonElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: zh['center.action.detect'] }) as HTMLButtonElement).disabled).toBe(false)
     const testButton = screen.getByRole('button', { name: zh['center.action.test'] }) as HTMLButtonElement
     expect(testButton.disabled).toBe(true)
     expect(testButton.getAttribute('aria-describedby')).toBe('harness-engine-center-test-reason')
-    expect(screen.getByText(zh['center.action.configureHint'])).toBeTruthy()
-    expect(screen.getByText(zh['center.action.detectHint'])).toBeTruthy()
     expect(screen.getByText(zh['center.action.testHint'])).toBeTruthy()
     expect(screen.getByText(zh['center.action.testStates'])).toBeTruthy()
+    expect((screen.getByRole('button', { name: zh['center.action.detect'] }) as HTMLButtonElement).disabled).toBe(false)
     expect(screen.getByText(/检测状态.*未检测/u)).toBeTruthy()
     fireEvent.click(testButton)
-    for (const spy of [install, openPage, closePage, request]) expect(spy).not.toHaveBeenCalled()
+    for (const spy of [install, openPage, closePage, request, openConfig]) expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('disables configuration when the Host exposes no panel navigation callback', () => {
+    const { value, request, closePage } = makeProps('claude-code', { openConfig: undefined })
+    render(<EngineCenter {...value} />)
+    expect((screen.getByRole('button', { name: zh['center.action.configure'] }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(zh['center.action.configureUnsupported'])).toBeTruthy()
+    expect(request).not.toHaveBeenCalled()
+    expect(closePage).not.toHaveBeenCalled()
   })
 
   it('calls only the check diagnostic after an explicit click and renders its four fields', async () => {
@@ -222,11 +257,15 @@ describe('engine center', () => {
     expect(screen.getByText(zh['center.detect.cancelled'])).toBeTruthy()
   })
 
-  it('disables detection for catalog-only engines and explains that they are not integrated', () => {
-    const { value, install, request } = makeProps('kimi-code-cli')
+  it('disables detection and configuration for catalog-only engines and explains that they are not integrated', () => {
+    const { value, install, request, openConfig, closePage } = makeProps('kimi-code-cli')
     render(<EngineCenter {...value} />)
     const detect = screen.getByRole('button', { name: zh['center.action.detect'] }) as HTMLButtonElement
     expect(detect.disabled).toBe(true)
+    const configure = screen.getByRole('button', { name: zh['center.action.configure'] }) as HTMLButtonElement
+    expect(configure.disabled).toBe(true)
+    expect(screen.getByText(zh['center.action.configureCatalog'])).toBeTruthy()
+    expect(screen.getByText(zh['center.action.configureCatalog']).textContent).toContain('尚未接入')
     expect(screen.getByText(zh['center.detect.catalog'])).toBeTruthy()
     expect(screen.getByText(zh['center.detect.catalog']).textContent).toContain('仅介绍，尚未接入')
     expect(screen.queryByText(zh['center.detect.notRun'])).toBeNull()
@@ -236,6 +275,8 @@ describe('engine center', () => {
     expect(screen.queryByText(/npm install|curl /u)).toBeNull()
     expect(install).not.toHaveBeenCalled()
     expect(request).not.toHaveBeenCalled()
+    expect(openConfig).not.toHaveBeenCalled()
+    expect(closePage).not.toHaveBeenCalled()
   })
 
   it('disables detection with a reason when the Host exposes no diagnostic request', () => {
@@ -264,6 +305,7 @@ describe('engine center', () => {
         'center.detect.notRun', 'center.detect.checking', 'center.detect.cancel',
         'center.detect.checkedAt', 'center.detect.cancelled', 'center.detect.error',
         'center.detect.missing', 'center.detect.catalog', 'center.detect.unsupported',
+        'center.action.configureHint', 'center.action.configureCatalog', 'center.action.configureUnsupported',
       ] as const) {
         const text = t(key)
         expect(text.trim(), key).not.toBe('')

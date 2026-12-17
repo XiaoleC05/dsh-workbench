@@ -6,6 +6,8 @@ import type { NS } from './locales.ts';
 export interface EngineCenterInjected {
     /** Existing Harness actions request; the page only ever calls the `check` diagnostic through it. */
     readonly request?: NonNullable<EngineActions['request']> | undefined;
+    /** Public Host panel navigation: open the existing Harness engine/model console. */
+    readonly openConfig?: (() => void) | undefined;
 }
 export type EngineCenterProps = PropsRuntime<'plugins.tab'> & PropsLocale<typeof NS> & InjectFace<EngineCenterInjected>;
 export type EngineCenterDetectionStatus = 'unchecked' | 'checking' | 'checked' | 'error' | 'cancelled' | 'missing';
@@ -16,6 +18,6 @@ export interface EngineCenterDetection {
     readonly error?: string;
 }
 /** Render the engine list or one engine detail page from the public plugins.tab owner props. */
-export declare function EngineCenter({ page, openPage, closePage, request, t }: EngineCenterProps): ReactNode;
+export declare function EngineCenter({ page, openPage, closePage, request, openConfig, t }: EngineCenterProps): ReactNode;
 export default EngineCenter;
 //# sourceMappingURL=EngineCenter.d.ts.map
