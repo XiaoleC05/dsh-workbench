@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 
 /** One model row derived from agy's `models.list` variants. */
 export interface AgyCatalogModel {
@@ -25,6 +25,7 @@ const EFFORT_SUFFIXES = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhi
 const ACP_BUILTIN_MODEL_IDS = new Set(['gemini-pro-orchestrator'])
 const MAX_CACHED_CATALOGS = 8
 const DEFAULT_AGY_CONFIG_DIR = '.gemini'
+const AGY_ROOT_SUBDIRS = new Set(['antigravity-cli', 'antigravity', 'config'])
 
 interface CachedCatalog {
   readonly mtimeMs: number
@@ -163,14 +164,41 @@ interface AgyDiscoveryOptions {
 
 function expandHome(dir: string, home: string): string {
   if (dir === '~') return home
-  if (dir.startsWith('~/') || dir.startsWith('~\\')) return join(home, dir.slice(2))
-  return isAbsolute(dir) ? dir : join(home, dir)
+  if (dir.startsWith('~/') || dir.startsWith('~\\')) {
+    return dir.slice(2).split(/[\\/]+/u).filter(Boolean).reduce((path, part) => join(path, part), home)
+  }
+  return dir
+}
+
+/** CC Switch settings file holding the optional `agyConfigDir` override. */
+export function agySwitchSettingsFile(home: string = homedir()): string {
+  return join(home, '.cc-switch', 'settings.json')
+}
+
+/**
+ * Normalize CC Switch's Antigravity root override like `agy_root_from_override`:
+ * trim, expand `~`, and move `antigravity-cli` / `antigravity` / `config` up to their parent.
+ * Relative paths stay unresolved: guessing them under the home directory would read the wrong file.
+ * @param dir - raw `agyConfigDir` setting value.
+ * @param home - home directory used for `~` expansion.
+ * @returns an absolute shared root, or undefined when the override is blank or relative.
+ */
+export function normalizeAgyRootDir(dir: string, home: string = homedir()): string | undefined {
+  const trimmed = dir.trim()
+  if (trimmed.length === 0) return undefined
+  const expanded = expandHome(trimmed, home)
+  if (!isAbsolute(expanded)) return undefined
+  const normalized = normalize(expanded)
+  if (!AGY_ROOT_SUBDIRS.has(basename(normalized))) return normalized
+  const parent = dirname(normalized)
+  return parent === normalized ? normalized : parent
 }
 
 /**
  * Resolve the local agy config path without reading any credentials.
- * An explicit `modelCatalogFile` wins; otherwise CC Switch's `agyConfigDir`
- * is tried first, then the default `~/.gemini/config/config.json`.
+ * An explicit `modelCatalogFile` wins; otherwise CC Switch's normalized `agyConfigDir`
+ * is authoritative (missing or relative override does not fall back). Only an absent override
+ * uses the default `~/.gemini/config/config.json`. Private CC Switch provider dirs are never scanned.
  * @param configured - explicit `modelCatalogFile`, when configured.
  * @param options - home directory override for deterministic discovery.
  * @returns an existing config file path, or undefined when none is available.
@@ -178,21 +206,19 @@ function expandHome(dir: string, home: string): string {
 export function resolveAgyCatalogFile(configured: string | undefined, options: AgyDiscoveryOptions = {}): string | undefined {
   if (configured !== undefined) return isAbsolute(configured) ? configured : resolve(configured)
   const home = options.home ?? homedir()
-  const bases: string[] = []
+  let override: string | undefined
   try {
-    const parsed: unknown = JSON.parse(readFileSync(join(home, '.cc-switch', 'settings.json'), 'utf8').replace(/^\uFEFF/u, ''))
-    if (record(parsed)) {
-      const configuredDir = text(parsed.agyConfigDir)
-      if (configuredDir !== undefined) bases.push(expandHome(configuredDir, home))
-    }
+    const parsed: unknown = JSON.parse(readFileSync(agySwitchSettingsFile(home), 'utf8').replace(/^\uFEFF/u, ''))
+    if (record(parsed)) override = text(parsed.agyConfigDir)
   } catch {
-    // Missing or malformed CC Switch settings fall through to the default agy profile.
+    // Missing or malformed CC Switch settings mean no override; use the default agy profile.
   }
-  const fallback = join(home, DEFAULT_AGY_CONFIG_DIR)
-  if (!bases.includes(fallback)) bases.push(fallback)
-  for (const base of bases) {
-    const candidate = join(base, 'config', 'config.json')
-    if (existsSync(candidate)) return candidate
+  if (override !== undefined) {
+    const root = normalizeAgyRootDir(override, home)
+    if (root === undefined) return undefined
+    const candidate = join(root, 'config', 'config.json')
+    return existsSync(candidate) ? candidate : undefined
   }
-  return undefined
+  const fallback = join(home, DEFAULT_AGY_CONFIG_DIR, 'config', 'config.json')
+  return existsSync(fallback) ? fallback : undefined
 }

@@ -32,10 +32,22 @@ interface AgyDiscoveryOptions {
     /** Home directory containing `.cc-switch` and the default `.gemini` profile. */
     readonly home?: string;
 }
+/** CC Switch settings file holding the optional `agyConfigDir` override. */
+export declare function agySwitchSettingsFile(home?: string): string;
+/**
+ * Normalize CC Switch's Antigravity root override like `agy_root_from_override`:
+ * trim, expand `~`, and move `antigravity-cli` / `antigravity` / `config` up to their parent.
+ * Relative paths stay unresolved: guessing them under the home directory would read the wrong file.
+ * @param dir - raw `agyConfigDir` setting value.
+ * @param home - home directory used for `~` expansion.
+ * @returns an absolute shared root, or undefined when the override is blank or relative.
+ */
+export declare function normalizeAgyRootDir(dir: string, home?: string): string | undefined;
 /**
  * Resolve the local agy config path without reading any credentials.
- * An explicit `modelCatalogFile` wins; otherwise CC Switch's `agyConfigDir`
- * is tried first, then the default `~/.gemini/config/config.json`.
+ * An explicit `modelCatalogFile` wins; otherwise CC Switch's normalized `agyConfigDir`
+ * is authoritative (missing or relative override does not fall back). Only an absent override
+ * uses the default `~/.gemini/config/config.json`. Private CC Switch provider dirs are never scanned.
  * @param configured - explicit `modelCatalogFile`, when configured.
  * @param options - home directory override for deterministic discovery.
  * @returns an existing config file path, or undefined when none is available.
