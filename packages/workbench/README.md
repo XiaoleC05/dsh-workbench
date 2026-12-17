@@ -29,6 +29,12 @@ Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是 m
 
 左侧栏只保留一个 `workbench` 入口。各功能插件提供主面板与导航服务；Workbench 打开某项能力时先选择面板，再调用对应的 `*Navigation.open(view)`。没有导航服务时退回打开该插件主面板。
 
+### 返回工作台与右栏
+
+- 打开主面板条目或右侧栏条目时，Workbench 记录来源视图与滚动位置，并通过公开的 `shell.overlay` 插槽显示“返回工作台”。
+- 右栏跳转还会记录目标 tab kind、当前 tab id 与挂起时的会话；返回入口只在目标仍是右栏当前 active tab、右栏展开且主面板位于会话时显示。用户手动切换 tab、折叠右栏、切换会话或选择其他主面板后，返回状态自动清除，不修改用户的新状态；点击返回时还会再次核对，避免用过期按钮抢占切换结果。
+- DSH 0.3.0-rc.3 的公开 `sidebarRight` 提供同步读取的 `active()`、`isExpanded()`，以及可订阅的 `mounted`（当前会话）与 `openTabs`（tab 成员）。宿主没有公开 active/expanded 的变更事件，因此 Workbench 只在右栏返回挂起期间订阅上述公开 observable，并以约 200ms 的轻量检查补足手动切换 tab/折叠；不引用宿主内部 UI 组件或私有 DOM。若宿主不提供 `active()` / `isExpanded()`，则不显示右栏返回入口，主面板返回行为不受影响。
+
 ## 更新与安装
 
 管理器只从 GitHub Release 读取：`XiaoleC05/dsh-workbench` 上按模块前缀命名的 Release 与 `.tgz` 资产。检查后：

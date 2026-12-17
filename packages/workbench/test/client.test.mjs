@@ -10,6 +10,18 @@ test('the pixel office entry opens the dedicated rightbar tab', () => {
   assert.doesNotMatch(client, /layout\.openRightbar\(/)
 })
 
+test('rightbar returns record origin and use only the public sidebarRight state', () => {
+  const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(client, /const origin = view;\s+rememberScroll\(\);\s+layout\.selectPanel\(null\);\s+sidebarRight\.openTab\(item\.rightbarTabKind\);/)
+  assert.match(client, /returnStore\.armRightbar\(item\.rightbarTabKind, current\.tabId, current\.sessionId, origin, workbenchMemory\.scrollTop\)/)
+  assert.match(client, /sidebarRight\.isExpanded\(\)/)
+  assert.match(client, /sidebarRight\.active\(\)/)
+  assert.match(client, /service\?\.mounted, service\?\.openTabs/)
+  assert.match(client, /setInterval\(check, 200\)/)
+  assert.equal(client.includes('data-sidebar-right'), false, 'rightbar return must not depend on private host DOM markers')
+  assert.equal(client.includes("from '@deepseek-ai/dsh-client-ui-sidebar-right"), false, 'rightbar return must not import private host UI')
+})
+
 test('workbench separates home, runtime overview, plugin management, app and diagnostics views', () => {
   const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   for (const view of ['homeView', 'overviewView', 'pluginsView', 'appView', 'diagnosticsView']) {
@@ -72,7 +84,7 @@ test('the workbench return state only follows an opened feature panel and clears
       useSyncExternalStore(_subscribe, snapshot) { return snapshot() },
     }
     const plugin = registration.factory(name => { assert.equal(name, 'react'); return React })
-    const { returnStore, activationInfo, canOpenItem, summaryRows } = plugin.__test
+    const { returnStore, activationInfo, canOpenItem, summaryRows, rightbarTargetActive } = plugin.__test
     const t = key => key
     assert.equal(activationInfo({ installed: true, enabled: true, pendingRestart: false, partial: false }, t).label, 'enabled')
     assert.equal(activationInfo({ installed: true, enabled: true, partial: true, enabledRowCount: 2, rowCount: 5 }, t).label, 'partialEnabled (2/5)')
@@ -99,6 +111,32 @@ test('the workbench return state only follows an opened feature panel and clears
     assert.equal(returnStore.getSnapshot().target, null, 'manual navigation dismisses the return action')
     returnStore.arm('workbench', 'home', 0)
     assert.equal(returnStore.getSnapshot().target, null, 'workbench never points back to itself')
+    returnStore.armRightbar('work-pets-office', 'tab-1', 'session-1', 'plugins', 321)
+    assert.deepEqual(returnStore.getSnapshot(), {
+      target: 'work-pets-office', kind: 'rightbar', tabId: 'tab-1', sessionId: 'session-1', view: 'plugins', scrollTop: 321,
+    })
+    const rightbar = {
+      active: () => ({ kind: 'work-pets-office', id: 'tab-1' }),
+      isExpanded: () => true,
+      mounted: { getSnapshot: () => 'session-1' },
+    }
+    assert.equal(rightbarTargetActive(rightbar, returnStore.getSnapshot()), true)
+    returnStore.sync(null, true)
+    assert.equal(returnStore.getSnapshot().target, 'work-pets-office', 'rightbar target stays while the opened tab remains active')
+    assert.equal(rightbarTargetActive({ ...rightbar, active: () => ({ kind: 'files', id: 'tab-2' }) }, returnStore.getSnapshot()), false, 'manual tab switch ends the target')
+    assert.equal(rightbarTargetActive({ ...rightbar, active: () => ({ kind: 'work-pets-office', id: 'tab-2' }) }, returnStore.getSnapshot()), false, 'a different occurrence of the kind ends the target')
+    assert.equal(rightbarTargetActive({ ...rightbar, isExpanded: () => false }, returnStore.getSnapshot()), false, 'collapsing the rightbar ends the target')
+    assert.equal(rightbarTargetActive({ ...rightbar, mounted: { getSnapshot: () => 'session-2' } }, returnStore.getSnapshot()), false, 'a session change ends the target')
+    assert.equal(rightbarTargetActive(null, returnStore.getSnapshot()), false, 'missing host state ends the target')
+    assert.equal(rightbarTargetActive(rightbar, { target: 'harness-engines', view: 'plugins', scrollTop: 0 }), false, 'panel targets do not claim a rightbar')
+    returnStore.sync(null, false)
+    assert.equal(returnStore.getSnapshot().target, null, 'inactive rightbar clears the return action')
+    returnStore.armRightbar('work-pets-office', 'tab-1', 'session-1', 'home', 0)
+    returnStore.sync('rd-hub', true)
+    assert.equal(returnStore.getSnapshot().target, null, 'manual main-panel navigation clears a rightbar return')
+    returnStore.armRightbar('work-pets-office', 'tab-1', 'session-1', 'home', 0)
+    returnStore.sync('workbench', true)
+    assert.equal(returnStore.getSnapshot().target, null, 'returning to the workbench clears a rightbar return')
     off()
     assert.equal(changes >= 2, true)
 
