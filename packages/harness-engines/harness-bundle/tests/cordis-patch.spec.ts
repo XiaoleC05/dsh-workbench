@@ -78,4 +78,37 @@ describe('harness bundle routes', () => {
     expect(patch).toMatch(/^ {4}- id: harness-engine-pi\s*\r?\n {6}name: 'dsh-harness-engine-pi'/mu)
     expect(patch).toMatch(/^ {10}pi-deepseek:\s*\r?\n {12}provider: deepseek/mu)
   })
+
+  it('adds OpenCode as an ACP engine with the observed model catalog and model-only config mapping', () => {
+    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+    const row = patch.split(/^ {4}- id: harness-engine-opencode\s*$/mu)[1]!
+    expect(row).toMatch(/^ {6}name: 'dsh-harness-engine-acp'\s*$/mu)
+    for (const line of [
+      'engine: opencode', 'displayName: OpenCode', 'preset: harness-opencode',
+      'command: opencode', 'args: [acp]', 'resume: [load]',
+    ]) expect(row).toMatch(new RegExp(`^ {8}${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'mu'))
+    expect(row).toMatch(/^ {8}configOptions:\s*\r?\n {10}model: model\s*$/mu)
+    expect(row).not.toMatch(/^\s+effort:/mu)
+    expect(row).not.toMatch(/^\s+contextWindow:/mu)
+    expect(row).not.toMatch(/^\s+efforts:/mu)
+    expect(row).not.toMatch(/^\s+defaultEffort:/mu)
+    const modelIds = [...row.matchAll(/^ {14}- id: (\S+)\s*$/gmu)].map(match => match[1])
+    expect(modelIds).toEqual([
+      'opencode/big-pickle',
+      'opencode/deepseek-v4.1-flash-free',
+      'opencode/flint-v1.1-free',
+      'opencode/hy4-flash-free',
+      'opencode/iceman-free',
+      'opencode/mimo-v2.6-flash-free',
+      'opencode/muse-ember-1.1-free',
+      'opencode/nemotron-3.5-lightning-free',
+      'opencode/nemotron-3.5-super-vl-free',
+      'opencode/subq-savant-1.4-free',
+      'opencode/tidepool-alpha-free',
+    ])
+    expect([...row.matchAll(/^ {16}default: true\s*$/gmu)]).toHaveLength(1)
+    expect(row.split(/^ {14}- id: opencode\/big-pickle\s*$/mu)[1]!.split(/^ {14}- id: /mu)[0]!)
+      .toMatch(/^ {16}default: true\s*$/mu)
+    expect([...row.matchAll(/^ {16}inputModalities: \[text, image\]\s*$/gmu)]).toHaveLength(11)
+  })
 })

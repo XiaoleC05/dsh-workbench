@@ -667,7 +667,26 @@ describe('harness ACP engine', () => {
     const { create } = await rig({ env: { MOCK_AUTH_METHOD: 'mock.signin' } })
     const { agent } = await create('acp-noauth')
     await send(agent, 'hello')
-    expect(await lastTurnEnd(agent)).toMatchObject({ reason: { kind: 'error', error: { code: 'HARNESS_ENGINE_AUTH_REQUIRED' } } })
+    expect(await lastTurnEnd(agent)).toMatchObject({
+      reason: {
+        kind: 'error',
+        error: { code: 'HARNESS_ENGINE_AUTH_REQUIRED', message: expect.stringContaining('sign in with its CLI') },
+      },
+    })
+  })
+
+  it('reports a failed configured sign-in method with CLI sign-in guidance', { timeout: TIMEOUT }, async () => {
+    const { create } = await rig({
+      env: { MOCK_AUTH_METHOD: 'mock.signin' }, engine: { authenticate: { methodId: 'mock.wrong' } },
+    })
+    const { agent } = await create('acp-auth-failed')
+    await send(agent, 'hello')
+    expect(await lastTurnEnd(agent)).toMatchObject({
+      reason: {
+        kind: 'error',
+        error: { code: 'HARNESS_ENGINE_AUTH_REQUIRED', message: expect.stringContaining('failed; sign in with its CLI') },
+      },
+    })
   })
 
   it('cancels a running turn and continues in the same process', { timeout: TIMEOUT }, async () => {

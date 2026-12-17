@@ -166,3 +166,53 @@
                 contextWindow: 1000000
                 efforts: [off, minimal, low, medium, high, xhigh]
                 defaultEffort: high
+    - id: harness-engine-opencode
+      name: 'dsh-harness-engine-acp'
+      config:
+        engine: opencode
+        displayName: OpenCode
+        preset: harness-opencode
+        command: opencode
+        args: [acp]
+        # Only model is mapped: OpenCode advertises effort after selecting a model.
+        configOptions:
+          model: model
+        resume: [load]
+        routes:
+          opencode:
+            displayName: OpenCode
+            models:
+              - id: opencode/big-pickle
+                name: Big Pickle
+                default: true
+                inputModalities: [text, image]
+              - id: opencode/deepseek-v4.1-flash-free
+                name: DeepSeek V4.1 Flash 1214 Free
+                inputModalities: [text, image]
+              - id: opencode/flint-v1.1-free
+                name: Flint 1.1 Free
+                inputModalities: [text, image]
+              - id: opencode/hy4-flash-free
+                name: Hy4 flash Free
+                inputModalities: [text, image]
+              - id: opencode/iceman-free
+                name: Iceman Free
+                inputModalities: [text, image]
+              - id: opencode/mimo-v2.6-flash-free
+                name: MiMo-V2.6-Flash Free
+                inputModalities: [text, image]
+              - id: opencode/muse-ember-1.1-free
+                name: Muse Ember 1.1 Free
+                inputModalities: [text, image]
+              - id: opencode/nemotron-3.5-lightning-free
+                name: Nemotron 3.5 Lightning Free
+                inputModalities: [text, image]
+              - id: opencode/nemotron-3.5-super-vl-free
+                name: Nemotron 3.5 Super VL Free
+                inputModalities: [text, image]
+              - id: opencode/subq-savant-1.4-free
+                name: SubQ Savant 1.4 Free
+                inputModalities: [text, image]
+              - id: opencode/tidepool-alpha-free
+                name: Tidepool Alpha Free
+                inputModalities: [text, image]

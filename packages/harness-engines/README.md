@@ -1,6 +1,6 @@
 # dsh-harness-engines
 
-在 DeepSeek Harness 里为每个会话选择 DeepSeek、Claude Code、Codex、Pi、Antigravity（ACP）或 Grok Build（ACP），并在首轮后锁定引擎和模型。
+在 DeepSeek Harness 里为每个会话选择 DeepSeek、Claude Code、Codex、Pi、Antigravity（ACP）、Grok Build（ACP）或 OpenCode（ACP），并在首轮后锁定引擎和模型。
 
 > 兼容 DSH 0.3.0-rc.3 · 发布版本 0.3.0-alpha.9（六包同版） · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/harness-engines`） · [变更日志](CHANGELOG.md) · [发布入口 CHANGELOG](harness-bundle/CHANGELOG.md)
 
@@ -44,7 +44,7 @@ node scripts/desktop.mjs --profile "$env:DSH_PROFILE_DIR" --check
 
 清理旧安装包时，先检查所有 profile 的清单、锁文件和当前安装备份的引用。保留运行中的 `dsh-engines-*` 目录，以及它的 `backup/package.json` 指向的上一组压缩包。校验两组都能读取后，可删除无引用的旧目录。
 
-从源码开发时，也可在桌面 profile 的 `cordis.patch.yml` 中用 `insert` 将 `name` 指向构建入口。把示例中的路径换成实际检出目录。同一份 ACP 插件可插入两行，用不同的 `id` 和 `config` 区分。
+从源码开发时，也可在桌面 profile 的 `cordis.patch.yml` 中用 `insert` 将 `name` 指向构建入口。把示例中的路径换成实际检出目录。同一份 ACP 插件可插入多行，用不同的 `id` 和 `config` 区分。
 
 ```yaml
 - insert:
@@ -53,6 +53,8 @@ node scripts/desktop.mjs --profile "$env:DSH_PROFILE_DIR" --check
     - id: harness-engine-antigravity
       name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-acp\lib\index.js'
     - id: harness-engine-grok-build
+      name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-acp\lib\index.js'
+    - id: harness-engine-opencode
       name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-acp\lib\index.js'
     - id: harness-engine-claude-code
       name: 'D:\path\dsh-workbench\packages\harness-engines\harness-engine-claude\lib\index.js'
@@ -71,6 +73,8 @@ Claude Code 从 `settingsFile` 指向的 `settings.json` 读取当前供应商�
 侧栏「引擎」控制台读取本机 `~/.cc-switch` 的供应商名称及当前选中状态。Windows 支持从开始菜单快捷方式打开 CC Switch。在 CC Switch 中切换供应商后，点「刷新数据」重新读取。插件不改写 CC Switch 数据库或密钥。已启动的进程可能沿用原有环境，切换后建议新建会话。
 
 Antigravity 通过 `PATH` 中的 `agy` 启动器加载 CC Switch 网关配置。Pi 原生登录与 CC Switch `models.json` 接入见 [Pi 引擎说明](harness-engine-pi/README.md)。
+
+OpenCode 通过 `opencode acp` 接入，模型目录来自 ACP 会话的 `model` 配置项；首次使用先运行 `opencode auth login`，登录状态由 OpenCode CLI 自己管理，本套件不保存其凭据。
 
 ## 引擎控制台与对话界面
 
