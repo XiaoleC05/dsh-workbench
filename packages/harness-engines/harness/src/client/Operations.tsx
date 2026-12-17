@@ -132,7 +132,7 @@ function Controls({ request, sessionId, current, engines, providers, snapshot, r
         void act('provider', { id, value: e.target.value || null }, '设置已保存，新进程生效。')
       }}>
         <option value="">跟随 CC Switch</option>
-        {providers.map((p, i) => <option key={i} value={p.name}>{p.name}</option>)}
+        {providers.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
       </select>
     </label>}
     <details><summary>带历史切换模型与故障恢复</summary>
