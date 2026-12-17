@@ -285,6 +285,38 @@ window.__ModuleLoader__.load({
         paths.map((d, index) => h('path', { key: index, d, ...stroke })));
     }
 
+    function getSidebarRightService(ctx = pageContext) {
+      try {
+        if (!ctx) return null;
+        return typeof ctx.get === 'function' ? ctx.get('sidebarRight') : ctx.sidebarRight;
+      } catch { return null; }
+    }
+
+    function readRightbarSnapshot(sidebarRight) {
+      if (!sidebarRight || typeof sidebarRight.isExpanded !== 'function' || typeof sidebarRight.active !== 'function') return null;
+      try {
+        if (sidebarRight.isExpanded() !== true) return null;
+        const tab = sidebarRight.active();
+        if (!tab || typeof tab.kind !== 'string' || tab.kind === '') return null;
+        let sessionId = null;
+        try {
+          const mounted = sidebarRight.mounted;
+          const value = mounted && typeof mounted.getSnapshot === 'function' ? mounted.getSnapshot() : null;
+          if (typeof value === 'string' && value !== '') sessionId = value;
+        } catch {}
+        return { kind: tab.kind, tabId: typeof tab.id === 'string' && tab.id !== '' ? tab.id : null, sessionId };
+      } catch { return null; }
+    }
+
+    function rightbarTargetActive(sidebarRight, state) {
+      if (!state || state.kind !== 'rightbar') return false;
+      const current = readRightbarSnapshot(sidebarRight);
+      if (current === null || current.kind !== state.target) return false;
+      if (state.tabId && current.tabId !== state.tabId) return false;
+      if (state.sessionId && current.sessionId !== state.sessionId) return false;
+      return true;
+    }
+
     const workbenchMemory = { view: 'home', scrollTop: 0 };
     const returnStore = {
       snapshot: { target: null, view: 'home', scrollTop: 0 },
@@ -302,25 +334,63 @@ window.__ModuleLoader__.load({
         returnStore.snapshot = { target, view, scrollTop };
         returnStore.emit();
       },
+      armRightbar(target, tabId, sessionId, view, scrollTop) {
+        if (typeof target !== 'string' || !target) return;
+        returnStore.snapshot = {
+          target, kind: 'rightbar',
+          tabId: typeof tabId === 'string' && tabId !== '' ? tabId : null,
+          sessionId: typeof sessionId === 'string' && sessionId !== '' ? sessionId : null,
+          view, scrollTop,
+        };
+        returnStore.emit();
+      },
       clear() {
         if (returnStore.snapshot.target === null) return;
         returnStore.snapshot = { target: null, view: 'home', scrollTop: 0 };
         returnStore.emit();
       },
-      // A manual jump away from the opened panel ends the workbench return flow.
-      sync(activePanelId) {
-        const target = returnStore.snapshot.target;
-        if (target !== null && (activePanelId === null || activePanelId === PANEL_ID || activePanelId !== target)) returnStore.clear();
+      // A manual jump away from the opened target ends the workbench return flow.
+      sync(activePanelId, rightbarActive) {
+        const state = returnStore.snapshot;
+        if (state.target === null) return;
+        if (state.kind === 'rightbar') {
+          if (activePanelId !== null || rightbarActive !== true) returnStore.clear();
+          return;
+        }
+        if (activePanelId === null || activePanelId === PANEL_ID || activePanelId !== state.target) returnStore.clear();
       },
     };
 
     function ReturnToWorkbench({ t, usePanelInfo }) {
       const state = useSyncExternalStore(returnStore.subscribe, returnStore.getSnapshot, returnStore.getSnapshot);
       const activePanelId = typeof usePanelInfo === 'function' ? usePanelInfo(info => info.activePanelId) : null;
-      useEffect(() => { returnStore.sync(activePanelId) }, [activePanelId]);
-      if (state.target === null || activePanelId !== state.target) return null;
+      const sidebarRight = getSidebarRightService();
+      const rightbarActive = state.kind === 'rightbar' && rightbarTargetActive(sidebarRight, state);
+      useEffect(() => { returnStore.sync(activePanelId, state.kind === 'rightbar' ? rightbarActive : undefined) }, [activePanelId, state.kind, state.target, state.tabId, state.sessionId, rightbarActive]);
+      useEffect(() => {
+        if (state.kind !== 'rightbar' || activePanelId !== null) return undefined;
+        const check = () => { returnStore.sync(activePanelId, rightbarTargetActive(getSidebarRightService(), returnStore.getSnapshot())); };
+        const offs = [];
+        const service = getSidebarRightService();
+        for (const observable of [service?.mounted, service?.openTabs]) {
+          if (!observable || typeof observable.subscribe !== 'function') continue;
+          try { const off = observable.subscribe(check); if (typeof off === 'function') offs.push(off); } catch {}
+        }
+        // Host observables cover session/membership changes; active/expanded has no public event in 0.3.0-rc.3.
+        const timer = setInterval(check, 200);
+        check();
+        return () => {
+          for (const off of offs) { try { off() } catch {} }
+          clearInterval(timer);
+        };
+      }, [activePanelId, state.kind, state.target, state.tabId, state.sessionId]);
+      if (state.target === null) return null;
+      if (state.kind === 'rightbar') {
+        if (activePanelId !== null || !rightbarActive) return null;
+      } else if (activePanelId !== state.target) return null;
       const tr = typeof t === 'function' ? t : (pageContext && pageContext.__t) || ((key) => key);
       const back = () => {
+        if (state.kind === 'rightbar' && !rightbarTargetActive(getSidebarRightService(), state)) { returnStore.clear(); return; }
         workbenchMemory.view = state.view;
         workbenchMemory.scrollTop = state.scrollTop;
         returnStore.clear();
@@ -616,10 +686,18 @@ window.__ModuleLoader__.load({
           } catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) }
         }
         else if (item.rightbar) {
-          let sidebarRight;
-          try { sidebarRight = typeof ctx.get === 'function' ? ctx.get('sidebarRight') : ctx.sidebarRight } catch {}
+          const sidebarRight = getSidebarRightService(ctx);
           if (!sidebarRight || typeof sidebarRight.openTab !== 'function' || !item.rightbarTabKind) { setNotice(t('actionFailed') + 'sidebar right service unavailable'); return }
-          try { layout.selectPanel(null); sidebarRight.openTab(item.rightbarTabKind) }
+          try {
+            const origin = view;
+            rememberScroll();
+            layout.selectPanel(null);
+            sidebarRight.openTab(item.rightbarTabKind);
+            const current = readRightbarSnapshot(sidebarRight);
+            if (current && current.kind === item.rightbarTabKind) {
+              returnStore.armRightbar(item.rightbarTabKind, current.tabId, current.sessionId, origin, workbenchMemory.scrollTop);
+            }
+          }
           catch (error) { setNotice(t('actionFailed') + (error instanceof Error ? error.message : String(error))) }
         }
       }, [ctx, t, view, rememberScroll]);
@@ -870,7 +948,7 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots', 'layout', 'locale', 'remote'],
-      __test: { returnStore, workbenchMemory, STRINGS, WORKBENCH_CSS, activationInfo, canOpenItem, summaryRows },
+      __test: { returnStore, workbenchMemory, STRINGS, WORKBENCH_CSS, activationInfo, canOpenItem, summaryRows, rightbarTargetActive, readRightbarSnapshot },
       apply(ctx) {
         if (!ctx || !ctx.slots) return;
         let t = (key) => key;
