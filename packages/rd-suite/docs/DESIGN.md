@@ -38,8 +38,8 @@ DSH 宿主（profile 全局，所有模式共享）
   可选：若宿主另外安装 confluence 插件，confluence_* 才会出现在工具/SDK 中
         ▲ 宿主工具与钩子对所有预设可见
 dsh-rd-suite bundle
-  preset rd        宪章 persona（prefix 约 4.0k 字符 + suffix 交付自检）
-                   执行方式：PTC，tool-registry-ptc（只有 run_code 可直接调用）
+  preset rd        宪章 persona（prefix 4513 字符，约 4.5k + 交付自检 suffix 254 字符）
+                   执行方式：PTC，tool-registry-ptc（默认只有 run_code 可直接调用；回答模式 Chat/Plan 只读时例外）
                    工具：pwsh/bash · 文件 · 搜索 · 后台任务 · 网页 · 待办 · 提问
                          目标 · 计划模式 · 交付 · 定时任务 · Office · 插件管理
                    压缩：约 199k 触发，保留 40k 原文，工具结果超 6 KB 先剪头尾
@@ -77,9 +77,11 @@ dsh-mcp-config bundle（独立配置型）
 - **回滚**：把 `cordis.patch.yml` 里 `tool-registry-ptc` 那行改成 `disabled: true` 并重载 bundle，即回到宿主默认的原生工具调用。
 - **额度**：`maxSubCallsPerMinute: 512`（默认超时 2 分钟即 1024 次调用额度）；`maxParallelSubCalls: 8` 限制并行安全的子调用并发。额度用尽会终止整个程序，用来兜住写错的死循环。
 
+**回答模式边界**：`dsh-session-control` 的回答模式 Chat/Plan 是独立的只读限制（提示 order 950，晚于 persona 与 plan policy）。Chat/Plan 会切换到宿主实际提供的原生只读工具，并禁止 `run_code`、`exit_plan_mode` 与写操作；宪章优先级将回答模式/宿主权限提示放在最前。DSH plan mode（`plan:policy`）下通过 `run_code` 内的 `tools.exit_plan_mode({plan})` 提交审批；回答模式 Plan 下不调用该绑定，直接交付计划并提示用户切到 Agent/Debug。plan-mode section 只在 DSH plan mode 激活时注入，其末段已按 PTC 改写。
+
 ## 5 GitHub 交付规范（独立插件提供工具）
 
-`github_workflow` 工具与提示词 section 由独立插件 `dsh-github-workflow` 注册；本模式只在 `preset-rd` 保留 G0–G7 交付规范。流程不是设置项，也不随项目偏好关闭。依据 GitHub 官方文档的三处约定：[GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow)（分支 → 提交 → PR → 评审 → 合并 → 删分支）、[关闭关键词](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)（close/fix/resolve 系列；同仓库 `KEYWORD #N`，跨仓库 `KEYWORD OWNER/REPO#N`）、[受保护分支与 rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository)（决定是否强制走 PR）。
+`github_workflow` 工具与提示词 section 由独立插件 `dsh-github-workflow` 注册；本模式只在 `preset-rd` 保留 G0–G7 精简锚点，完整判据以独立插件注入的 `github:issue-first-workflow` section 为准。流程不是设置项，也不随项目偏好关闭。依据 GitHub 官方文档的三处约定：[GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow)（分支 → 提交 → PR → 评审 → 合并 → 删分支）、[关闭关键词](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)（close/fix/resolve 系列；同仓库 `KEYWORD #N`，跨仓库 `KEYWORD OWNER/REPO#N`）、[受保护分支与 rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository)（决定是否强制走 PR）。
 
 | 步骤 | 工具动作 | 产物 |
 |---|---|---|
@@ -101,7 +103,7 @@ dsh-mcp-config bundle（独立配置型）
 
 | 杠杆 | 取值 | 依据 |
 |---|---|---|
-| 宪章 prefix | 约 4.0k 字符（从 5.2k 压到 4.0k，规则要点逐条保留） | 常驻成本的主项，只能靠压缩措辞与服务 P4 |
+| 宪章 prefix | 实测 4513 字符（Issue #90 后；从 4733 压到 4513，规则要点保留） | 常驻成本的主项，只能靠压缩措辞与服务 P4 |
 | 提前压缩 | `thresholdRatio 0.19`（约 199k）、`retainTokens 40000`、摘要 32000 | 默认阈值约 727k 几乎不触发 |
 | 工具结果剪裁 | 超过 6144 字符的结果剪成头 3072 + 尾 768 | 超长输出仍是上下文膨胀的主因 |
 | 单次读取 | `readMaxBytes 32768` | 超限以截断提示结束，用 offset 续读 |
@@ -115,7 +117,7 @@ dsh-mcp-config bundle（独立配置型）
 
 | 差异 | rd 的取值 | 原因 |
 |---|---|---|
-| 执行方式 | 挂 `tool-registry-ptc`（PTC，只有 `run_code` 可直接调用） | 与官方 ptc 预设对齐 |
+| 执行方式 | 挂 `tool-registry-ptc`（PTC，默认只有 `run_code` 可直接调用；回答模式 Chat/Plan 只读时由 session-control 切为原生只读工具） | 与官方 ptc 预设对齐，并服从回答模式 |
 | 额外工具 | `review_agent`、rd-* 技能、插件市场条件挂载 | 流程与验收的载体 |
 | 常驻前缀 | 宪章 + 交付自检 suffix | 分级、关卡、模板、红线 |
 | 上下文治理 | 压缩阈值、读取与搜索上限、剪裁阈值都更紧 | 长会话成本 |
@@ -129,6 +131,7 @@ dsh-mcp-config bundle（独立配置型）
 - **验收员与作者同模型**：独立性由不同上下文、只读工具集与强制重跑保证，关键项目仍需人工复看。
 - **压缩会丢细节**：199k 是起点而不是最优值；重复读取变多时先调 `retainTokens`。
 - **同一浏览器模块**：任一界面报错会影响整块界面加载；改完必须 `node scripts/build-client.mjs` 并刷新页面。
+- **两套 Plan 状态可能叠加**：回答模式 Plan（`session-control`）与 DSH plan mode（`plan:policy`）不是同一状态；宪章与 plan section 已改为回答模式优先，但本轮未实机验证“二者同时激活→切 Agent→exit”的交互；文案守卫见 `test/charter-conflicts.test.mjs`。
 
 ## 9 变更流程
 
