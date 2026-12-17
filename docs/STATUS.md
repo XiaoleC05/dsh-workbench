@@ -1,6 +1,15 @@
 # 实施状态与验证记录
 
-时间：2026-12-18 05:50（Asia/Shanghai）。
+时间：2026-12-18（Asia/Shanghai）。
+
+## 收尾记录（2026-12-18，用户确认先收尾）
+
+- 用户明确“先收尾吧”，接受当前已知限制；不再等待 OMP/MiniMax 上游恢复修复、Kimi 订阅恢复或宿主新 API。
+- 最终版本：`engines-v0.3.0-alpha.16`（commit `10cf8ca`，6 个资产回读）已安装并重载；最终代码提交为 `63e04d2`（本收尾记录提交在其后）。11 个引擎中心条目全部 integrated；5 个新 CLI 引擎行（OpenCode、Oh My Pi、Kimi Code、MiniMax Code、ZCode）均已加载，0 diagnostic。
+- 最终验证：全量 **1310 通过 / 6 跳过 / 0 失败**；插件 **289 行 / 259 active / 0 diagnostic**；`dsh-purge-community` profile 行仍 `config.enabled: false`，未触碰。
+- 保留的已知限制：OMP 真实 prompt 会话的 `session/load`、`session/resume` 失败（`-32002 Resource not found`）；MiniMax 的 `session/load`、`session/resume` 失败（`-32602 Invalid params`）；MiniMax `permissionMode` 为 `default(Ask)` 时写工作区内外仍成功、无 ACP 权限请求；Kimi 真实 prompt 需订阅权限；宿主锁/重启/UI 审批未实机（宿主未提供 model lock 与 `window.dshDesktop.lifecycle.restart`）。
+- 继续条件：拿到 OMP/MiniMax 上游修复后可复测恢复；恢复 Kimi 订阅/登录后可复测 prompt；宿主提供模型锁/重启 API 或明确允许 UI 审批点测后可继续。
+- 仍可用的已验证路径：OpenCode 真实 prompt/load/cancel/权限请求；OMP 真实 prompt/cancel（写工具 always-ask 请求权限并阻止未批准写盘）；MiniMax 真实 prompt/cancel；ZCode ACP 适配器真实 prompt（GLM-5.3）；ZCode 完整 CLI 4.0.0 与 BigModel Coding Plan 登录已在本地配置。
 
 ## 第 20 轮补充（2026-12-18，OMP 恢复与 MiniMax 权限边界复测）
 
