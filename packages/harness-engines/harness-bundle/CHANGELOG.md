@@ -1,6 +1,12 @@
 # 变更日志
 
-发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.13`；版本标题需与 `package.json` 和 tag 精确一致。
+发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.14`；版本标题需与 `package.json` 和 tag 精确一致。
+
+## 0.3.0-alpha.14 — 2026-12-18
+
+- 同版包：`dsh-harness-bundle`、`dsh-harness`、`dsh-harness-engine-acp`、`dsh-harness-engine-claude`、`dsh-harness-engine-codex`、`dsh-harness-engine-pi`，统一升至 `0.3.0-alpha.14`。
+- ZCode 改指向独立 `zcode-cli`：`routes.zcode.env` 的 `ZCODE_BIN` 改为 `D:/01_DevTools/dsh-engine-clis/zcode-cli/glm/zcode.cjs`，`ZCODE_BUILTIN_PROVIDER_CONFIG_FILE` 改为 `D:/01_DevTools/dsh-engine-clis/zcode-cli/config/provider/zcode-builtin.json`；`ZCODE_NODE` 及其他配置不变。
+- 该独立 headless CLI（`zcode.cjs` 0.18.0）及 config provider 文件从 ZCode 4.0.0 安装包抽出，不再依赖 ZCode Desktop 或 TUI 安装；中英文引擎中心文案与 README 同步改为 `zcode-cli`，无需安装或运行桌面程序/TUI。
 
 ## 0.3.0-alpha.13 — 2026-12-18
 
