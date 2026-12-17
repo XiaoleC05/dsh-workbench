@@ -493,19 +493,25 @@ describe('engine center', () => {
 
   it('describes Oh My Pi as an integrated ACP engine with 42 models and thinking configOptions', () => {
     for (const dictionary of [zh, en]) {
-      expect(dictionary['center.engine.oh-my-pi.intro']).toContain('omp --mode acp')
+      expect(dictionary['center.engine.oh-my-pi.intro']).toContain('omp --mode acp --approval-mode always-ask')
+      expect(dictionary['center.engine.oh-my-pi.intro']).toContain('session/request_permission')
       expect(dictionary['center.engine.oh-my-pi.intro']).toContain('19.7.1')
       expect(dictionary['center.engine.oh-my-pi.feature.2']).toContain('42')
       expect(dictionary['center.engine.oh-my-pi.feature.2']).toContain('cc-switch-aicode-with/gpt-6.2-sol')
       expect(dictionary['center.engine.oh-my-pi.feature.2']).toContain('thinking')
       expect(dictionary['center.engine.oh-my-pi.feature.3']).toContain('end_turn')
+      expect(dictionary['center.engine.oh-my-pi.capability.1']).toContain('session/request_permission')
+      expect(dictionary['center.engine.oh-my-pi.capability.1']).toContain('read-probe.txt')
+      expect(dictionary['center.engine.oh-my-pi.limit.1']).toContain('always-ask')
       expect(dictionary['center.engine.oh-my-pi.limit.2']).toContain('resume [load]')
     }
+    expect(zh['center.engine.oh-my-pi.intro']).toContain('读工具直接允许')
+    expect(en['center.engine.oh-my-pi.intro']).toContain('read tools are allowed directly')
     expect(zh['center.engine.oh-my-pi.intro']).not.toMatch(/尚未接入|仅介绍|没有 Harness 运行行/u)
     expect(en['center.engine.oh-my-pi.intro']).not.toMatch(/no Harness runtime row|not integrated yet|no runtime row/iu)
   })
 
-  it('describes MiniMax Code as integrated and states its permissionMode and contextWindow limits', () => {
+  it('describes MiniMax Code as integrated and states its permissionMode evidence and contextWindow limits', () => {
     for (const dictionary of [zh, en]) {
       expect(dictionary['center.engine.minimax-code.intro']).toContain('cli.js acp')
       expect(dictionary['center.engine.minimax-code.intro']).toContain('0.8.9')
@@ -515,10 +521,15 @@ describe('engine center', () => {
       expect(dictionary['center.engine.minimax-code.feature.2']).toContain('thinkingEffort')
       expect(dictionary['center.engine.minimax-code.feature.3']).toContain('end_turn')
       expect(dictionary['center.engine.minimax-code.limit.1']).toContain('permissionMode')
-      expect(dictionary['center.engine.minimax-code.limit.1']).toContain('auto')
+      expect(dictionary['center.engine.minimax-code.intro']).toContain('default(Ask)')
+      expect(dictionary['center.engine.minimax-code.limit.1']).toContain('default(Ask)')
       expect(dictionary['center.engine.minimax-code.limit.2']).toContain('contextWindow')
       expect(dictionary['center.engine.minimax-code.limit.2']).toContain('resume [load]')
     }
+    expect(zh['center.engine.minimax-code.limit.1']).toContain('工作区内写入仍自动完成、未发权限请求')
+    expect(en['center.engine.minimax-code.limit.1']).toContain('writes inside the workspace still complete automatically without a permission request')
+    expect(zh['center.engine.minimax-code.limit.1']).not.toMatch(/当前 `?auto/u)
+    expect(en['center.engine.minimax-code.limit.1']).not.toMatch(/currently `?auto/iu)
     expect(zh['center.engine.minimax-code.intro']).not.toMatch(/尚未接入|仅介绍|没有 Harness 运行行/u)
     expect(en['center.engine.minimax-code.intro']).not.toMatch(/no Harness runtime row|not integrated yet|no runtime row/iu)
   })
