@@ -107,6 +107,8 @@ export interface Config {
    * CC Switch's `agyConfigDir` or `~/.gemini`. Route models are the fallback when the file is unavailable.
    */
   modelCatalogFile?: string
+  /** Model ids excluded from the derived and static catalog. At least one model must remain per route. */
+  unavailableModels?: string[]
   /** Arguments of the executable. */
   args?: string[]
   /** Model and effort arguments inserted into `args` at `insertAt`; `{model}` and `{effort}` are replaced. */
@@ -162,6 +164,7 @@ export const Config: z<Config> = z.object({
   preset: z.string().min(1).required().description('Agent preset whose sessions this engine serves.'),
   command: z.string().min(1).required().description('Executable started for each session\'s conversation.'),
   modelCatalogFile: z.string().min(1).description('Antigravity config.json with models.list; explicit path. When omitted, antigravity discovers it from CC Switch agyConfigDir or ~/.gemini; route models are the fallback.'),
+  unavailableModels: z.array(z.string().min(1)).description('Model ids excluded from the derived and static catalog (for example gemini-4-argon). Keep at least one model per route.'),
   args: z.array(z.string()).default([]).description('Arguments of the executable.'),
   modelArgs: z.union([z.object({
     insertAt: z.natural().required(),
@@ -280,18 +283,21 @@ export function apply(ctx: Context, config: Config): void {
     ? resolveAgyCatalogFile(resolved.modelCatalogFile)
     : resolved.engine === 'antigravity' ? resolveAgyCatalogFile(undefined) : undefined
   let reportedFallback = false
+  const unavailable = new Set((resolved.unavailableModels ?? []).map(id => id.trim()).filter(id => id.length > 0))
+  const visible = (models: ModelConfig[]): ModelConfig[] =>
+    unavailable.size === 0 ? models : models.filter(model => !unavailable.has(model.id))
   const read = (route: RouteConfig): ModelConfig[] => {
-    if (catalogFile === undefined) return route.models
+    if (catalogFile === undefined) return visible(route.models)
     const derived = readAgyCatalogFile(catalogFile)
     if (derived === undefined) {
       if (!reportedFallback) {
         reportedFallback = true
         ctx.logger.warn(`harness-engine-acp "${resolved.engine}": ${catalogFile} has no usable agy models; using configured models`)
       }
-      return route.models
+      return visible(route.models)
     }
     reportedFallback = false
-    return withPolicy(derived, route.models)
+    return visible(withPolicy(derived, route.models))
   }
   const spec: AcpConversationSpec = {
     displayName: resolved.displayName,

@@ -51,6 +51,7 @@ The row needs `ctx.harness` from [`dsh-harness`](../harness/README.md) and `ctx.
 | `preset` | required | Agent preset whose Sessions this engine serves |
 | `command`, `args` | required, `[]` | Agent executable and its arguments |
 | `modelCatalogFile` | auto for `antigravity` | Antigravity `config.json` containing `models.list` and `models.defaultModelId`. An explicit path wins. When omitted, `antigravity` resolves `config/config.json` under CC Switch's `agyConfigDir` from `~/.cc-switch/settings.json`, or under the default `~/.gemini` profile. Only derived model metadata is cached (never credentials); unreadable or model-less files fall back to `routes`, and file changes refresh the catalog without restarting the CLI |
+| `unavailableModels` | none | Model ids excluded from both the derived and static catalog, for example `[gemini-4-argon]`. Keep at least one model per route. Excluded models are absent from `listModels`, `resolveModelInfo`, default selections, and engine rosters; a Session targeting one fails before starting an engine process |
 | `modelArgs` | none | Arguments inserted into `args` at `insertAt`; `{model}` and `{effort}` take the Session's model and effort, and effort arguments are omitted without an effort |
 | `configOptions` | none | ACP session configuration options that receive the model id (`model`) and the effort (`effort`). Grok 2.x ignores the startup `--reasoning-effort` flag, so map effort to its runtime `reasoning_effort` option |
 | `authenticate` | none | Authentication method used once when the agent answers `auth_required` |
@@ -66,7 +67,9 @@ The row needs `ctx.harness` from [`dsh-harness`](../harness/README.md) and `ctx.
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-harness-engine-acp) lists every accepted field.
 
-For `antigravity`, the catalog reader collapses `models.list` variants such as `gemini-4-hydrogen-low` and `gemini-4-hydrogen-high` into one model family with ordered `efforts`, and derives each family's context window, input modalities, default flag, and default effort from `models.list` and `models.defaultModelId`. The ACP-only `gemini-pro-orchestrator` built-in is filtered out; the four CC Switch families are listed. The route's `models` stay as the static fallback when the file is missing or unreadable. The engine's default model follows the derived catalog and is recalculated when the file changes.
+For `antigravity`, the catalog reader collapses `models.list` variants such as `gemini-4-hydrogen-low` and `gemini-4-hydrogen-high` into one model family with ordered `efforts`, and derives each family's context window, input modalities, default flag, and default effort from `models.list` and `models.defaultModelId`. The ACP-only `gemini-pro-orchestrator` built-in is filtered out; the four CC Switch families are listed. The route's `models` stay as the static fallback when the file is missing or unreadable. `unavailableModels` filters both sources after derivation; excluding the configured default promotes the first remaining family. The engine's default model follows the derived catalog and is recalculated when the file changes.
+
+The bundle excludes deprecated `gemini-4-argon` by default while retaining all four families in its static fallback. A profile row that overrides `harness-engine-antigravity` replaces the whole bundle `config` object; it does not inherit fields by merge. Repeat `unavailableModels: [gemini-4-argon]` in that profile config to apply the exclusion there.
 
 ### What a Session gets
 

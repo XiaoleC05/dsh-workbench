@@ -379,6 +379,109 @@ describe('harness ACP engine', () => {
     expect((await ctx.llm.listModels('mock')).map(row => row.id)).toEqual(['m1'])
   })
 
+  it('filters unavailableModels from derived catalogs, moves the default, and rejects stale turns before starting ACP', { timeout: TIMEOUT }, async () => {
+    const dir = directory('dsh-acp-unavailable-')
+    const file = join(dir, 'config.json')
+    const list = [
+      ...['low', 'medium', 'high', 'xhigh'].map(effort => ({ modelId: `gemini-4-hydrogen-${effort}`, maxTokens: 1048576, supportsImages: true })),
+      ...['low', 'medium', 'high', 'xhigh'].map(effort => ({ modelId: `gemini-4-neon-${effort}`, maxTokens: 1048576, supportsImages: true })),
+      ...['low', 'medium', 'high'].map(effort => ({ modelId: `gemini-4-carbon-${effort}`, maxTokens: 1048576, supportsImages: true })),
+      ...['low', 'medium', 'high'].map(effort => ({ modelId: `gemini-4-argon-${effort}`, maxTokens: 1048576, supportsImages: true })),
+    ]
+    writeFileSync(file, JSON.stringify({ models: { defaultModelId: 'gemini-4-hydrogen-medium', list } }))
+    const { ctx, create, starts, state } = await rig({
+      engine: { modelCatalogFile: file, unavailableModels: [' gemini-4-argon '], configOptions: { model: 'model', effort: 'thought_level' } },
+    })
+    expect((await ctx.llm.listModels('mock')).map(row => row.id)).toEqual(['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'])
+    await expect(ctx.llm.resolveModelInfo('mock', 'gemini-4-argon')).rejects.toThrow(/lists no model/)
+    await expect(ctx.llm.resolveCallConfig({ provider: 'mock', model: 'gemini-4-argon' })).rejects.toThrow(/lists no model/)
+    const createWith = (id: string, model: string) => ctx.agents.create({
+      sessionId: brandString<SessionId>(id),
+      agentOptions: { provider: 'mock', model },
+      meta: { cwd: state, agentPreset: 'harness-mock' },
+      setup: async (agentCtx: Context) => { await ctx.agentPresets.mount(agentCtx, 'harness-mock') },
+    })
+    const { agent: rosterAgent } = await create('acp-excluded-roster')
+    const roster = () => ctx.sessionProjections.getProjections(rosterAgent.session).values.harnessEngines?.engines.find(engine => engine.id === 'mock')
+    expect(roster()).toMatchObject({ model: 'gemini-4-hydrogen', reasoningEffort: 'medium' })
+    let updates = 0
+    ctx.on('llm/models-updated', (provider: string) => { if (provider === 'mock') updates++ })
+    writeFileSync(file, JSON.stringify({ models: { defaultModelId: 'gemini-4-neon-high', list } }))
+    for (let attempt = 0; attempt < 50 && updates === 0; attempt++) await sleep(100)
+    expect(updates).toBeGreaterThan(0)
+    expect((await ctx.llm.listModels('mock')).map(row => row.id)).toEqual(['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'])
+    expect(roster()).toMatchObject({ model: 'gemini-4-neon', reasoningEffort: 'high' })
+    const { agent: stale } = await createWith('acp-excluded-stale', 'gemini-4-argon')
+    await expect(ctx.harness.lockSelection(stale)).rejects.toThrow('invalid')
+    expect(ctx.harness.bindingOf(stale.session)).toBeNull()
+    await send(stale, 'hello')
+    expect(starts()).toEqual([])
+    expect(await lastTurnEnd(stale)).toMatchObject({ reason: { kind: 'error' } })
+    expect(assistants(stale)).toHaveLength(0)
+  })
+
+  it('promotes the first remaining family when an excluded model was the configured default', { timeout: TIMEOUT }, async () => {
+    const dir = directory('dsh-acp-unavailable-default-')
+    const file = join(dir, 'config.json')
+    writeFileSync(file, JSON.stringify({ models: { defaultModelId: 'gemini-4-hydrogen-medium', list: [
+      { modelId: 'gemini-4-hydrogen-low' }, { modelId: 'gemini-4-hydrogen-medium' },
+      { modelId: 'gemini-4-neon-low' }, { modelId: 'gemini-4-neon-medium' },
+      { modelId: 'gemini-4-argon-low' },
+    ] } }))
+    const { ctx, create } = await rig({
+      engine: { modelCatalogFile: file, unavailableModels: ['gemini-4-hydrogen', 'gemini-4-argon'] },
+    })
+    expect((await ctx.llm.listModels('mock')).map(row => row.id)).toEqual(['gemini-4-neon'])
+    const { agent } = await create('acp-excluded-default')
+    const roster = ctx.sessionProjections.getProjections(agent.session).values.harnessEngines?.engines.find(engine => engine.id === 'mock')
+    expect(roster).toMatchObject({ model: 'gemini-4-neon', reasoningEffort: 'medium' })
+  })
+
+  it('rejects a bound Session after its model leaves the catalog without starting ACP', { timeout: TIMEOUT }, async () => {
+    const dir = directory('dsh-acp-excluded-bound-')
+    const file = join(dir, 'config.json')
+    const doc = (withArgon: boolean) => ({ models: { defaultModelId: 'gemini-4-hydrogen-medium', list: [
+      { modelId: 'gemini-4-hydrogen-medium' }, { modelId: 'gemini-4-neon-medium' },
+      ...withArgon ? [{ modelId: 'gemini-4-argon-medium' }] : [],
+    ] } })
+    writeFileSync(file, JSON.stringify(doc(true)))
+    const { ctx, starts, state } = await rig({ engine: { modelCatalogFile: file } })
+    let updates = 0
+    ctx.on('llm/models-updated', (provider: string) => { if (provider === 'mock') updates++ })
+    const { agent } = await ctx.agents.create({
+      sessionId: brandString<SessionId>('acp-excluded-bound'),
+      agentOptions: { provider: 'mock', model: 'gemini-4-argon' },
+      meta: { cwd: state, agentPreset: 'harness-mock' },
+      setup: async (agentCtx: Context) => { await ctx.agentPresets.mount(agentCtx, 'harness-mock') },
+    })
+    await ctx.harness.lockSelection(agent)
+    expect(ctx.harness.bindingOf(agent.session)).toMatchObject({ provider: 'mock', model: 'gemini-4-argon' })
+    writeFileSync(file, JSON.stringify(doc(false)))
+    for (let attempt = 0; attempt < 50 && updates === 0; attempt++) await sleep(100)
+    expect(updates).toBeGreaterThan(0)
+    expect((await ctx.llm.listModels('mock')).map(row => row.id)).toEqual(['gemini-4-hydrogen', 'gemini-4-neon'])
+    await send(agent, 'hello')
+    expect(starts()).toEqual([])
+    expect(await lastTurnEnd(agent)).toMatchObject({ reason: { kind: 'error' } })
+    expect(assistants(agent)).toHaveLength(0)
+  })
+
+  it('applies unavailableModels to static route fallbacks too', { timeout: TIMEOUT }, async () => {
+    const dir = directory('dsh-acp-unavailable-static-')
+    const { ctx } = await rig({
+      engine: {
+        modelCatalogFile: join(dir, 'missing.json'),
+        unavailableModels: ['m2'],
+        routes: { mock: { displayName: 'Mock ACP', models: [
+          { id: 'm1', name: 'Mock 1', efforts: ['low', 'high'] },
+          { id: 'm2', name: 'Mock 2', efforts: ['low', 'high'] },
+        ] } },
+      },
+    })
+    expect((await ctx.llm.listModels('mock')).map(row => row.id)).toEqual(['m1'])
+    await expect(ctx.llm.resolveModelInfo('mock', 'm2')).rejects.toThrow(/lists no model/)
+  })
+
   it('passes the model and effort as process arguments', { timeout: TIMEOUT }, async () => {
     const { create } = await rig({
       engine: {

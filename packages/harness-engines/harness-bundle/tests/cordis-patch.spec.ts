@@ -45,6 +45,13 @@ describe('harness bundle routes', () => {
     expect(patch).not.toContain('gemini-4-hydrogen@effort')
   })
 
+  it('excludes deprecated argon by default while keeping it in the static fallback', () => {
+    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+    const antigravity = patch.split(/^ {4}- id: harness-engine-grok-build\s*$/mu)[0]!
+    expect(antigravity).toMatch(/^ {8}unavailableModels: \[gemini-4-argon\]\s*$/mu)
+    expect(antigravity).toMatch(/^ {14}- id: gemini-4-argon\s*$/mu)
+  })
+
   it('sets a positive context window on every engine model', () => {
     const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
     expect(engineModelWindows(patch)).toEqual({
