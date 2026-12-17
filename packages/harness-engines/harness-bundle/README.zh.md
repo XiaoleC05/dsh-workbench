@@ -40,6 +40,8 @@ kind: "package-bundle"
 
 引擎行从 `PATH` 启动 `agy`、`grok`、`claude`、`codex`、`pi`、`opencode` 与 `kimi`。以行 id 为键的 profile 补丁可以替换某行的配置，例如指定可执行文件的绝对路径、其他模型，或源码开发时指向已构建的 `lib/index.js`。在每个 CLI 的第一个会话之前先用该 CLI 登录。Grok Build 在运行 `grok login` 前会返回 `auth_required`；OpenCode 需要先运行 `opencode auth login`，恢复会话使用其声明的 `load`。Kimi Code 的 ACP 初始化可用，但未运行 `kimi login` 或 `kimi acp --login` 时 `session/new` 会返回需要认证；恢复会话使用 `load`。
 
+OpenCode 权限：bundle 的 `routes.opencode.env.OPENCODE_CONFIG_CONTENT` 把 OpenCode 自身的 `permission` 策略中 `edit`、`write`、`bash`、`webfetch` 设为 `ask`，`read` 保持默认允许。把该值放在 route 的 env 里，作为 OpenCode 子进程的字面环境项注入，不依赖外部 shell 的同名值，也不影响其他引擎行。这些 ask 会让 OpenCode 发出 ACP `session/request_permission`；现有 ACP 处理器按会话权限预设应答：`workspace-write` 询问、`danger-full-access` 允许、兜底拒绝。这是 OpenCode 的工具权限策略，不是它的 build/plan mode。
+
 会话标题、压缩、时间线与插件的辅助模型调用不会发给这些外部 CLI。它们优先使用引擎行的 `auxiliaryRoute: { provider, model }`；未配置时由 Harness 选用宿主当前的原生默认模型。因此无需在 bundle 中写入账号、提供方或模型 ID。
 
 在新会话中，在第一条消息之前打开模型选择器，分别选择**引擎**、**模型**或**推理强度**。选择引擎会记录该引擎的默认模型；在引擎的模型列表里选一项会在引擎行上选中对应引擎。引擎面板展示当前引擎、模型与推理档位（已选择/未选择），可点「锁定当前选择」提前锁定；锁定后引擎列表每一项只读显示锁图标与「已锁定」。agent preset 仍为你选定的模式（例如 Standard）。第一条消息之后，会话同样保持该 Harness 与模型。

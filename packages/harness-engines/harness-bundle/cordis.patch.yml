@@ -181,6 +181,9 @@
         routes:
           opencode:
             displayName: OpenCode
+            # OpenCode's own permission policy, not build/plan mode: ask before edit/write/bash/webfetch; read stays allowed.
+            env:
+              OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"ask","write":"ask","bash":"ask","webfetch":"ask"}}'
             models:
               - id: opencode/big-pickle
                 name: Big Pickle
