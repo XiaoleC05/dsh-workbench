@@ -276,3 +276,273 @@
                 efforts: [low, high, max]
                 defaultEffort: max
                 inputModalities: [text, image]
+    - id: harness-engine-oh-my-pi
+      name: 'dsh-harness-engine-acp'
+      config:
+        engine: oh-my-pi
+        displayName: Oh My Pi
+        preset: harness-oh-my-pi
+        command: omp
+        args: [--mode, acp]
+        configOptions:
+          model: model
+          effort: thinking
+        resume: [load]
+        routes:
+          oh-my-pi:
+            displayName: Oh My Pi
+            models:
+              - id: cc-switch-aicode-with/gpt-6.2-sol
+                name: GPT-6.2 Sol
+                default: true
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-6-sol
+                name: GPT-6 Sol
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-6-astra
+                name: GPT-6 Astra
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/claude-fable-5
+                name: claude-fable-5
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/claude-fable-5-1
+                name: claude-fable-5-1
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/claude-fable-5-2
+                name: claude-fable-5-2
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/claude-haiku-4-5-20251001
+                name: claude-haiku-4-5-20251001
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/claude-haiku-5-5
+                name: claude-haiku-5-5
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/claude-opus-4-6
+                name: claude-opus-4-6
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/claude-opus-4-7
+                name: claude-opus-4-7
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/claude-opus-4-8
+                name: claude-opus-4-8
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/claude-opus-5
+                name: claude-opus-5
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/claude-opus-5-5
+                name: claude-opus-5-5
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/claude-sonnet-4-6
+                name: claude-sonnet-4-6
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/claude-sonnet-5
+                name: claude-sonnet-5
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/claude-sonnet-5-5
+                name: claude-sonnet-5-5
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gemini-3-flash-preview
+                name: gemini-3-flash-preview
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gemini-3.8-flash
+                name: gemini-3.8-flash
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gemini-4-argon
+                name: gemini-4-argon
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gemini-4-carbon
+                name: gemini-4-carbon
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gemini-4-hydrogen
+                name: gemini-4-hydrogen
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gemini-4-neon
+                name: gemini-4-neon
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gemini-decision-1
+                name: gemini-decision-1
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-5.6-sol
+                name: gpt-5.6-sol
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-5.6-terra
+                name: gpt-5.6-terra
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-6.1-sol
+                name: gpt-6.1-sol
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-6.1-terra
+                name: gpt-6.1-terra
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-6.2-astra
+                name: gpt-6.2-astra
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-6.3-astra
+                name: gpt-6.3-astra
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-image-2
+                name: gpt-image-2
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-image-2-beta
+                name: gpt-image-2-beta
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-image-2.5-flare
+                name: gpt-image-2.5-flare
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-image-2.5-sunburst
+                name: gpt-image-2.5-sunburst
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-image-2.6-flare
+                name: gpt-image-2.6-flare
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-image-2.6-flare-beta
+                name: gpt-image-2.6-flare-beta
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-image-2.6-sunburst
+                name: gpt-image-2.6-sunburst
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/gpt-image-2.6-sunburst-beta
+                name: gpt-image-2.6-sunburst-beta
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/grok-4.5
+                name: grok-4.5
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/grok-4.6
+                name: grok-4.6
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/grok-4.7
+                name: grok-4.7
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/grok-4.7-build-fast
+                name: grok-4.7-build-fast
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+              - id: cc-switch-aicode-with/grok-imagine-image-2.0
+                name: grok-imagine-image-2.0
+                efforts: [off, auto, low, medium, high, xhigh, max]
+                defaultEffort: high
+                inputModalities: [text, image]
+    - id: harness-engine-minimax-code
+      name: 'dsh-harness-engine-acp'
+      config:
+        engine: minimax-code
+        displayName: MiniMax Code
+        preset: harness-minimax-code
+        command: node
+        # ACP engine spawn cannot run a .cmd shim; launch the CLI JS entry with node.
+        args: ['D:/01_DevTools/dsh-engine-clis/minimax-code/node_modules/@minimax-ai/code/cli.js', acp]
+        configOptions:
+          model: model
+          effort: thinkingEffort
+        resume: [load]
+        routes:
+          minimax-code:
+            displayName: MiniMax Code
+            models:
+              - id: minimax/MiniMax-M4
+                name: M4
+                efforts: [default, low, medium, high, xhigh, max]
+                defaultEffort: default
+                inputModalities: [text, image]
+              - id: minimax/DeepSeek-Flash
+                name: DeepSeek-Flash-1214
+                efforts: [default, low, medium, high, xhigh, max]
+                defaultEffort: default
+                inputModalities: [text, image]
+              - id: minimax/MiniMax-M3.1-Flash
+                name: M3.1-Flash
+                default: true
+                efforts: [default, low, medium, high, xhigh, max]
+                defaultEffort: default
+                inputModalities: [text, image]
+              - id: minimax/MiniMax-M3#none-thinking
+                name: M3
+                efforts: [default, low, medium, high, xhigh, max]
+                defaultEffort: default
+                inputModalities: [text, image]
+              - id: minimax/MiniMax-M3#thinking
+                name: M3 · thinking
+                efforts: [default, low, medium, high, xhigh, max]
+                defaultEffort: default
+                inputModalities: [text, image]
