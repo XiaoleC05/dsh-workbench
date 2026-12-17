@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import * as fs from 'node:fs'
 import { join } from 'node:path'
-import { isMode } from './policy.js'
+import { normalizeMode } from './policy.js'
 import { resolveDshHome } from '../kit.js'
 
 export function defaultModeDirectory(env = process.env) {
@@ -24,8 +24,9 @@ export function createModeStore(directory = defaultModeDirectory(), io = fs) {
       const path = pathFor(sessionId)
       if (io.statSync(path).size > 2048) throw new Error('oversized state')
       const value = JSON.parse(io.readFileSync(path, 'utf8'))
-      if (value?.version !== 1 || value.sessionId !== sessionId || !isMode(value.mode)) throw new Error('invalid state')
-      return value.mode
+      const mode = normalizeMode(value?.mode)
+      if (value?.version !== 1 || value.sessionId !== sessionId || mode === null) throw new Error('invalid state')
+      return mode
     } catch (error) {
       if (error.code === 'ENOENT') return null
       throw new ModeStateError('MODE_STATE_UNAVAILABLE', '无法读取回答模式。为避免丢失只读限制，工具调用已暂停。')
@@ -33,12 +34,13 @@ export function createModeStore(directory = defaultModeDirectory(), io = fs) {
   }
 
   function write(sessionId, mode) {
-    if (!isMode(mode)) throw new ModeStateError('INVALID_MODE', '无效的回答模式。')
+    const normalized = normalizeMode(mode)
+    if (normalized === null) throw new ModeStateError('INVALID_MODE', '无效的回答模式。')
     let temporary
     try {
       io.mkdirSync(directory, { recursive: true })
       temporary = join(directory, '.' + randomUUID() + '.tmp')
-      io.writeFileSync(temporary, JSON.stringify({ version: 1, sessionId, mode }), { encoding: 'utf8', flag: 'wx', mode: 0o600 })
+      io.writeFileSync(temporary, JSON.stringify({ version: 1, sessionId, mode: normalized }), { encoding: 'utf8', flag: 'wx', mode: 0o600 })
       io.renameSync(temporary, pathFor(sessionId))
     } catch {
       throw new ModeStateError('MODE_SAVE_FAILED', '回答模式保存失败，请重试。')

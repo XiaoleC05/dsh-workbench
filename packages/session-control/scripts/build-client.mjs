@@ -22,6 +22,7 @@ if (packageName !== 'dsh-session-control') throw new Error('unexpected package n
 
 /** Shared browser source; inlined below so the packed tarball stays self-contained. */
 const sharedTooltipSource = readFileSync(join(root, '..', '..', 'shared', 'ui', 'tooltip', 'tooltip.js'), 'utf8')
+  .replace(/\r\n?/gu, '\n')
   .replace(/^export\s+/gmu, '')
   .trim()
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { MODE_PATH } from '../src/answer-mode/index.js'
@@ -23,8 +23,12 @@ test('mode state files remain sha256(sessionId).json with the version-1 payload'
     store.write('abc:session', 'plan')
     const name = createHash('sha256').update('abc:session').digest('hex') + '.json'
     assert.deepEqual(readdirSync(dir), [name])
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, name), 'utf8')), { version: 1, sessionId: 'abc:session', mode: 'chat' })
+    assert.equal(createModeStore(dir).read('abc:session'), 'chat')
+    // A legacy file written by the four-mode version stays untouched and reads as its canonical mode.
+    writeFileSync(join(dir, name), JSON.stringify({ version: 1, sessionId: 'abc:session', mode: 'plan' }))
+    assert.equal(createModeStore(dir).read('abc:session'), 'chat')
     assert.deepEqual(JSON.parse(readFileSync(join(dir, name), 'utf8')), { version: 1, sessionId: 'abc:session', mode: 'plan' })
-    assert.equal(createModeStore(dir).read('abc:session'), 'plan')
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 

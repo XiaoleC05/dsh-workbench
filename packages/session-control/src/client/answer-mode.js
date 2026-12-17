@@ -21,11 +21,11 @@ window.__ModuleLoader__.load({
     const NOT_READY_DELAY_MS = 250
     const IDLE_POLL_MS = 1000
     const MODES = [
-      { id: 'chat', label: 'Chat', description: '只对话与阅读，不改本机文件。' },
-      { id: 'plan', label: 'Plan', description: '先澄清需求，再输出可执行计划。' },
-      { id: 'debug', label: 'Debug', description: '复现问题、定位根因并验证。' },
-      { id: 'agent', label: 'Agent', description: '保留智能体的全部工具。' },
+      { id: 'chat', label: '讨论', description: '只读：阅读、搜索与提问，不改文件、不执行命令。' },
+      { id: 'agent', label: '执行', description: '保留智能体的全部工具。' },
     ]
+    const MODE_ALIASES = { chat: 'chat', plan: 'chat', debug: 'agent', agent: 'agent' }
+    const normalizeMode = value => typeof value === 'string' && Object.hasOwn(MODE_ALIASES, value) ? MODE_ALIASES[value] : null
     const modeIds = new Set(MODES.map(mode => mode.id))
     const isSession = id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id) && id !== 'new' && id !== 'undefined'
 
@@ -58,14 +58,18 @@ window.__ModuleLoader__.load({
             throw failure
           }
           const value = payload.data
-          if (!value || (value.mode !== null && !modeIds.has(value.mode)) || typeof value.canSwitch !== 'boolean') {
+          const mode = value?.mode === null ? null : normalizeMode(value?.mode)
+          if (!value || (value.mode !== null && mode === null) || typeof value.canSwitch !== 'boolean') {
             throw new Error('回答模式状态无效，请刷新重试。')
           }
+          const suppliedModes = Array.isArray(value.modes) ? value.modes : []
+          const twoModeCatalog = suppliedModes.length === 2
+            && suppliedModes.every(entry => entry?.id === 'chat' || entry?.id === 'agent')
           const modes = MODES.map(mode => {
-            const supplied = Array.isArray(value.modes) ? value.modes.find(entry => entry?.id === mode.id) : null
+            const supplied = twoModeCatalog ? suppliedModes.find(entry => entry?.id === mode.id) : null
             return supplied && typeof supplied.label === 'string' && typeof supplied.description === 'string' ? { ...mode, label: supplied.label, description: supplied.description } : mode
           })
-          return { mode: value.mode, canSwitch: value.canSwitch, modes, reason: typeof value.reason === 'string' ? value.reason : '' }
+          return { mode, canSwitch: value.canSwitch, modes, reason: typeof value.reason === 'string' ? value.reason : '' }
         }
         async function load(force = false) {
           if (!isSession(id)) {
@@ -100,13 +104,14 @@ window.__ModuleLoader__.load({
           return loading
         }
         async function select(mode) {
-          if (!modeIds.has(mode) || state.saving || state.status !== 'ready' || !state.canSwitch) return false
+          const target = normalizeMode(mode)
+          if (target === null || !modeIds.has(target) || state.saving || state.status !== 'ready' || !state.canSwitch) return false
           const current = ++generation
           pending = 0
           loading = null
           publish({ saving: true, error: null })
           try {
-            const value = await request({ mode })
+            const value = await request({ mode: target })
             if (current === generation) publish({ ...value, status: 'ready', saving: false, error: null })
             return current === generation
           } catch (error) {
@@ -135,8 +140,6 @@ window.__ModuleLoader__.load({
     function ModeGlyph({ mode }) {
       const common = { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true }
       const stroke = { stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }
-      if (mode === 'plan') return h('svg', common, h('path', { d: 'M5 4h7M5 8h7M5 12h4M2.5 4h.01M2.5 8h.01M2.5 12h.01', ...stroke }))
-      if (mode === 'debug') return h('svg', common, h('path', { d: 'M8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6ZM5.4 7H3M13 7h-2.4M5.8 9.4 4 11.2M10.2 9.4 12 11.2M5 5.2 6.3 6.4M11 5.2 9.7 6.4', ...stroke }))
       if (mode === 'agent') return h('svg', common, h('path', { d: 'M9.2 1.8 3.5 9h3.2L6.3 14.2 12.5 7H9.2V1.8Z', ...stroke }))
       return h('svg', common, h('path', { d: 'M3 3.5h10a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z', ...stroke }))
     }

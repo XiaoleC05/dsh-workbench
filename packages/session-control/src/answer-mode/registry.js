@@ -1,4 +1,4 @@
-import { isReadOnlyTool } from './policy.js'
+import { isReadOnlyTool, normalizeMode } from './policy.js'
 import { safeGet } from '../kit.js'
 
 const CACHE_KEY = Symbol.for('dsh-assist-suite.answer-mode.registries.v1')
@@ -59,8 +59,8 @@ export function installModeRegistry(agent, getMode) {
   }
 
   function entries(scope) {
-    const selected = mode()
-    if (selected === null || !['chat', 'plan', 'agent', 'debug'].includes(selected)) return []
+    const selected = normalizeMode(mode())
+    if (selected === null) return []
     const current = registrations(scope)
     if (!ptc) {
       // Entries owned directly by the former root have no live registration source.
@@ -68,7 +68,7 @@ export function installModeRegistry(agent, getMode) {
         if (!inheritedAtInstall?.has(definition.name) && !current.has(definition.name)) current.set(definition.name, definition)
       }
     }
-    if (selected === 'chat' || selected === 'plan') {
+    if (selected === 'chat') {
       return [...current.values()].filter(definition => isReadOnlyTool(definition.name))
     }
     if (ptc) return original

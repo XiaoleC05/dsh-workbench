@@ -201,8 +201,8 @@ test('the Workbench summary registers flat primitives and reflects mode, team an
   // The summary asks the shared answer-mode store to warm the current session.
   await new Promise(resolve => setTimeout(resolve, 10))
   const second = entry.read()
-  assert.equal(second.answerModeCurrent, 'plan')
-  assert.match(second.headline, /回答模式 Plan/)
+  assert.equal(second.answerModeCurrent, 'chat')
+  assert.match(second.headline, /回答模式 讨论/)
 
   features.features = [{ id: 'answerMode', enabled: false }, { id: 'grilling', enabled: true }]
   const disabled = entry.read()

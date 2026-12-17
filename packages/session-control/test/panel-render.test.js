@@ -53,10 +53,8 @@ function renderCollect(props) {
 }
 
 const MODES = [
-  { id: 'chat', label: 'Chat', description: '只对话与阅读，不改本机文件。' },
-  { id: 'plan', label: 'Plan', description: '先澄清需求，再输出可执行计划。' },
-  { id: 'debug', label: 'Debug', description: '复现问题、定位根因并验证。' },
-  { id: 'agent', label: 'Agent', description: '保留智能体的全部工具。' },
+  { id: 'chat', label: '讨论', description: '只读：阅读、搜索与提问，不改文件、不执行命令。' },
+  { id: 'agent', label: '执行', description: '保留智能体的全部工具。' },
 ]
 
 function fixture() {
@@ -130,16 +128,16 @@ test('the main panel shows the three blocks, current session, preset, mode and t
   assert.match(text, /Harness/)
 
   const radios = findAll(tree, node => node.props?.role === 'radio')
-  assert.equal(radios.length, 6, 'four mode choices plus two collaboration choices')
-  const chat = radios.find(node => textOf(node).includes('Chat'))
-  const agent = radios.find(node => textOf(node).includes('Agent'))
+  assert.equal(radios.length, 4, 'two mode choices plus two collaboration choices')
+  const chat = radios.find(node => textOf(node).startsWith('讨论'))
+  const agent = radios.find(node => textOf(node).startsWith('执行'))
   assert.equal(chat.props['aria-checked'], false)
   assert.equal(agent.props['aria-checked'], true)
   chat.props.onClick()
   await Promise.resolve()
   assert.deepEqual(f.selected, ['chat'])
   const again = render(props)
-  assert.equal(findAll(again, node => node.props?.role === 'radio' && textOf(node).includes('Chat'))[0].props['aria-checked'], true)
+  assert.equal(findAll(again, node => node.props?.role === 'radio' && textOf(node).includes('讨论'))[0].props['aria-checked'], true)
 })
 
 test('mode choices disable while the session runs, and a child or missing team API is explained read-only', async () => {
@@ -157,7 +155,7 @@ test('mode choices disable while the session runs, and a child or missing team A
   f.list.byId.s1.running = true
   let tree = render(props, true)
   let radios = findAll(tree, node => node.props?.role === 'radio')
-  assert.ok(radios.filter(node => ['Chat', 'Plan', 'Debug', 'Agent'].some(label => textOf(node).startsWith(label) || textOf(node).includes(label))).every(node => node.props.disabled === true))
+  assert.ok(radios.filter(node => ['讨论', '执行'].some(label => textOf(node).startsWith(label) || textOf(node).includes(label))).every(node => node.props.disabled === true))
   assert.match(textOf(tree), /等待本轮及子任务完成或停止回答后再切换模式/)
   f.list.byId.s1.running = false
 
@@ -193,12 +191,12 @@ test('disabled mode radios use default cursor while enabled radios stay clickabl
     toggle: async () => ({ ok: true }), ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),
   }
   const props = { api: f.api, store: f.store, navigation: f.navigation, defaults: f.defaults, fallbackT: t, t, useSessions: select => select(f.list) }
-  const modeLabels = ['Chat', 'Plan', 'Debug', 'Agent']
+  const modeLabels = ['讨论', '执行']
   const modeRadios = tree => findAll(tree, node => node.props?.role === 'radio'
     && modeLabels.some(label => textOf(node).includes(label)))
   const assertCursors = (tree, disabled) => {
     const radios = modeRadios(tree)
-    assert.equal(radios.length, 4)
+    assert.equal(radios.length, 2)
     assert.ok(radios.every(node => node.props.disabled === disabled))
     if (disabled) {
       assert.ok(radios.every(node => node.props.style?.cursor === 'default'))

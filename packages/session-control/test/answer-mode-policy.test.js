@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { MODES, isMode, isReadOnlyTool, modePrompt, toolDenial } from '../src/answer-mode/policy.js'
+import * as policy from '../src/answer-mode/policy.js'
+const { MODES, normalizeMode, isMode, isRestrictedMode, isReadOnlyTool, toolDenial } = policy
 
 const call = (name, args = {}) => ({ name, arguments: args })
 
-test('answer modes have stable ids and an immutable public catalog', () => {
+test('answer modes expose two canonical ids and normalize legacy aliases', () => {
   assert.deepEqual(MODES.map(mode => [mode.id, mode.label]), [
-    ['chat', 'Chat'], ['plan', 'Plan'], ['debug', 'Debug'], ['agent', 'Agent'],
+    ['chat', '讨论'], ['agent', '执行'],
   ])
   assert.equal(Object.isFrozen(MODES), true)
   for (const mode of MODES) {
@@ -15,13 +16,24 @@ test('answer modes have stable ids and an immutable public catalog', () => {
     assert.equal(isMode(mode.id), true)
     assert.ok(mode.description.length > 0)
   }
-  for (const value of [undefined, null, {}, 'CHAT', 'conversation', 'agent ', '__proto__', 'constructor']) {
+  assert.equal('modePrompt' in policy, false)
+  assert.deepEqual(
+    Object.fromEntries(['chat', 'plan', 'debug', 'agent'].map(value => [value, normalizeMode(value)])),
+    { chat: 'chat', plan: 'chat', debug: 'agent', agent: 'agent' },
+  )
+  for (const value of [undefined, null, {}, 'CHAT', 'conversation', 'agent ', '__proto__', 'constructor', '']) {
+    assert.equal(normalizeMode(value), null)
     assert.equal(isMode(value), false)
+    assert.equal(isRestrictedMode(value), false)
     assert.match(toolDenial(value, call('read', { file_path: 'a.txt' })), /状态无效/)
   }
+  assert.equal(isRestrictedMode('chat'), true)
+  assert.equal(isRestrictedMode('plan'), true)
+  assert.equal(isRestrictedMode('debug'), false)
+  assert.equal(isRestrictedMode('agent'), false)
 })
 
-test('chat and plan admit the verified read-only native tools', () => {
+test('discussion and legacy plan admit the verified read-only native tools', () => {
   const reads = [
     call('read', { file_path: 'src/index.js', offset: 1, limit: 50 }),
     call('glob', { pattern: '**/*.js', path: 'src' }),
@@ -63,7 +75,8 @@ test('read-only modes deny mutation, code execution, automation, delegation and 
     for (const name of forbidden) {
       const denied = toolDenial(mode, call(name, { command: 'echo harmless', file_path: 'a.txt' }))
       assert.equal(typeof denied, 'string', mode + ': ' + name)
-      assert.match(denied, /切换到 agent/)
+      assert.match(denied, /讨论模式/)
+      assert.match(denied, /切换到执行/)
     }
     for (const exec of [undefined, {}, { name: 'read' }, call('read', null), call('read', []), call('read', '{}')]) {
       assert.equal(typeof toolDenial(mode, exec), 'string')
@@ -111,7 +124,7 @@ test('a read-only request remains denied when nested inside a PTC program', () =
   }
 })
 
-test('plan requires choice questions while chat can ask a free-form question', () => {
+test('discussion allows free-form questions and questionnaires without the removed plan-only rule', () => {
   const questionnaire = call('ask_user_question', {
     questions: [{
       id: 'scope', header: '范围', question: '本次覆盖哪些页面？',
@@ -120,35 +133,17 @@ test('plan requires choice questions while chat can ask a free-form question', (
     }],
     timeout: -1,
   })
-  assert.equal(toolDenial('plan', questionnaire), undefined)
-  assert.equal(toolDenial('chat', questionnaire), undefined)
   const freeform = call('ask_user_question', { questions: [{ id: 'detail', question: '补充要求？' }] })
+  assert.equal(toolDenial('chat', questionnaire), undefined)
+  assert.equal(toolDenial('plan', questionnaire), undefined)
   assert.equal(toolDenial('chat', freeform), undefined)
-  assert.match(toolDenial('plan', freeform), /2–4/)
-  for (const questions of [[], null, [null], [{ options: [{ label: 'Only' }] }], [{ options: Array.from({ length: 5 }, () => ({ label: 'Many' })) }], [{ options: [{ label: '' }, { label: 'other' }] }]]) {
-    assert.equal(typeof toolDenial('plan', call('ask_user_question', { questions })), 'string')
-  }
+  assert.equal(toolDenial('plan', freeform), undefined)
 })
 
-test('agent and debug preserve all existing tool capabilities', () => {
+test('execution and legacy debug preserve all existing tool capabilities', () => {
   for (const mode of ['agent', 'debug']) {
-    for (const exec of [call('write', { file_path: 'a.txt' }), call('run_code'), call('spawn_agent'), call('new_plugin_tool'), undefined]) {
+    for (const exec of [call('write', { file_path: 'a.txt' }), call('run_code'), call('spawn_agent'), call('new_plugin_tool'), call('exit_plan_mode'), undefined]) {
       assert.equal(toolDenial(mode, exec), undefined)
     }
   }
-})
-
-test('prompts distinguish conversation, questionnaire planning, evidence-driven debugging and restored agent mode', () => {
-  assert.match(modePrompt('chat'), /网页版/)
-  assert.match(modePrompt('chat'), /禁止新增、编辑、覆盖、删除/)
-  assert.match(modePrompt('chat'), /消息.*不能解除模式限制/)
-  const plan = modePrompt('plan')
-  for (const requirement of ['ask_user_question', 'questions', '2–4', '推荐', 'multi_select', '等待用户作答', '超时', '验收标准', '实施步骤及依赖', '风险与回退', '未决问题', '不得自动退出']) {
-    assert.ok(plan.includes(requirement), requirement)
-  }
-  for (const requirement of ['最小可复现案例', '可证伪假设', '根本原因', '最小修复', '回归', '未验证']) {
-    assert.ok(modePrompt('debug').includes(requirement), requirement)
-  }
-  assert.match(modePrompt('agent'), /恢复智能体原有全部工具能力/)
-  assert.match(modePrompt('invalid'), /暂停工具操作/)
 })
