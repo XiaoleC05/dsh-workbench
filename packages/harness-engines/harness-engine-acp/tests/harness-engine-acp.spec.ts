@@ -353,7 +353,7 @@ describe('harness ACP engine', () => {
       ] },
     })
     writeFileSync(file, JSON.stringify(doc('gemini-4-hydrogen-medium')))
-    const { ctx, create } = await rig({ engine: { modelCatalogFile: file, configOptions: { model: 'model', effort: 'thought_level' } } })
+    const { ctx, create } = await rig({ engine: { modelCatalogFile: file, unavailableModels: [], configOptions: { model: 'model', effort: 'thought_level' } } })
     const rows = await ctx.llm.listModels('mock')
     expect(rows.map(row => row.id)).toEqual(['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-argon'])
     expect(rows.map(row => row.name)).toEqual(['Gemini 4 Hydrogen', 'Gemini 4 Neon', 'Gemini 4 Carbon', 'Gemini 4 Argon'])
@@ -445,7 +445,7 @@ describe('harness ACP engine', () => {
       ...withArgon ? [{ modelId: 'gemini-4-argon-medium' }] : [],
     ] } })
     writeFileSync(file, JSON.stringify(doc(true)))
-    const { ctx, starts, state } = await rig({ engine: { modelCatalogFile: file } })
+    const { ctx, starts, state } = await rig({ engine: { modelCatalogFile: file, unavailableModels: [] } })
     let updates = 0
     ctx.on('llm/models-updated', (provider: string) => { if (provider === 'mock') updates++ })
     const { agent } = await ctx.agents.create({
@@ -480,6 +480,22 @@ describe('harness ACP engine', () => {
     })
     expect((await ctx.llm.listModels('mock')).map(row => row.id)).toEqual(['m1'])
     await expect(ctx.llm.resolveModelInfo('mock', 'm2')).rejects.toThrow(/lists no model/)
+  })
+
+  it('excludes argon by default and restores it with an explicit empty unavailableModels', { timeout: TIMEOUT }, async () => {
+    const dir = directory('dsh-acp-unavailable-defaults-')
+    const file = join(dir, 'config.json')
+    const list = [
+      { modelId: 'gemini-4-hydrogen-medium' }, { modelId: 'gemini-4-neon-medium' },
+      { modelId: 'gemini-4-carbon-medium' }, { modelId: 'gemini-4-argon-medium' },
+    ]
+    writeFileSync(file, JSON.stringify({ models: { defaultModelId: 'gemini-4-hydrogen-medium', list } }))
+    const defaults = await rig({ engine: { modelCatalogFile: file } })
+    expect((await defaults.ctx.llm.listModels('mock')).map(row => row.id)).toEqual(['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'])
+    await expect(defaults.ctx.llm.resolveModelInfo('mock', 'gemini-4-argon')).rejects.toThrow(/lists no model/)
+    const restored = await rig({ engine: { modelCatalogFile: file, unavailableModels: [] } })
+    expect((await restored.ctx.llm.listModels('mock')).map(row => row.id)).toEqual(['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-argon'])
+    expect((await restored.ctx.llm.resolveModelInfo('mock', 'gemini-4-argon')).id).toBe('gemini-4-argon')
   })
 
   it('passes the model and effort as process arguments', { timeout: TIMEOUT }, async () => {

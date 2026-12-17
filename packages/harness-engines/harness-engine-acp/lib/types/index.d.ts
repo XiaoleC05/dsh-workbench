@@ -91,7 +91,7 @@ export interface Config {
      * CC Switch's `agyConfigDir` or `~/.gemini`. Route models are the fallback when the file is unavailable.
      */
     modelCatalogFile?: string;
-    /** Model ids excluded from the derived and static catalog. At least one model must remain per route. */
+    /** Model ids excluded from the derived and static catalog. Defaults to `[gemini-4-argon]`; pass `[]` to restore it. Keep at least one model per route. */
     unavailableModels?: string[];
     /** Arguments of the executable. */
     args?: string[];
