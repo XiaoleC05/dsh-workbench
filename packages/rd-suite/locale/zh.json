@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "研发工作台",
-    "description": "选择「研发模式」制定方案、运行验证并按 Issue 优先流程交付。打开「研发工作台」查看状态和工具耗时。GitHub 工具由独立插件「GitHub 交付」提供。",
-    "detail": "docs/GUIDE.zh.md"
-  }
-}

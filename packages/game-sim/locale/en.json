@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Multi-model collaboration",
-    "description": "Compare models on one prompt, assign tasks by explicit rules, or relay reviews through Harness subagents. Cascade setup, evaluation and history stay available on the same stored data."
-  }
-}

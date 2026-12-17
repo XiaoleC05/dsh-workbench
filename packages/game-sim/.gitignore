@@ -1,7 +1,0 @@
-.cascade/
-.game-sim/
-node_modules/
-panel.out
-*.log
-scratch-*.mjs
-/local-dsh-game-sim-*.tgz

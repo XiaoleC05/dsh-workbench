@@ -1,8 +1,0 @@
-# dsh-github-workflow — GitHub 交付流程的独立 Host bundle。
-#
-# 一行：注册 github_workflow 工具（8 个动作）与 github:issue-first-workflow 提示词 section；
-# 没有浏览器模块或主面板。行 id 固定为 github-workflow，供 profile 覆盖定位。
-- insert:
-    - id: github-workflow
-      name: 'dsh-github-workflow'
-      config: {}

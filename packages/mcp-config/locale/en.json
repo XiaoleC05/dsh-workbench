@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "MCP server configuration",
-    "description": "Adds three MCP servers as independent configuration rows: context7 documentation lookup is enabled by default; Playwright browser and codebase-memory code graph are disabled by default. Tools appear as mcp__context7__<tool>, mcp__playwright__<tool>, or mcp__codebase-memory__<tool> after a new session. Requires npx and network access; existing row-level overrides by id still apply.",
-    "detail": "docs/DETAIL.md"
-  }
-}

@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "MCP 服务器配置",
-    "description": "以独立配置行接入三个 MCP 服务器：context7 文档检索默认启用，Playwright 浏览器与 codebase-memory 代码图谱默认禁用。新会话中工具分别以 mcp__context7__<tool>、mcp__playwright__<tool>、mcp__codebase-memory__<tool> 出现。需要本机 npx 与网络；已有按行 id 的 profile 覆盖继续生效。",
-    "detail": "docs/DETAIL.md"
-  }
-}

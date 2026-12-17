@@ -1,6 +1,0 @@
-- insert:
-    - id: workbench
-      name: 'dsh-workbench'
-      config:
-        repository: XiaoleC05/dsh-workbench
-        checkTimeoutMs: 20000

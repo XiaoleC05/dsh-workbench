@@ -1,14 +1,55 @@
 {
-  "name": "dsh-workbench-root",
+  "name": "dsh-workbench",
+  "version": "0.3.0",
   "private": true,
-  "version": "0.1.0",
   "type": "module",
-  "description": "Unified workspace for self-developed DeepSeek Harness plugins",
+  "author": "XiaoleC05",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "description": "自研 DSH 插件工作台：统一入口、版本、开关、更新。",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/XiaoleC05/dsh-workbench.git"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "lib",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "test": "node scripts/test-all.mjs",
-    "check": "node scripts/check-all.mjs"
+    "test": "node --test test/*.test.mjs"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22",
+    "dsh": "^0.3.0-rc.3"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
   }
 }

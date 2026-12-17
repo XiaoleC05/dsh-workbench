@@ -1,48 +1,101 @@
 # dsh-workbench
 
-自研 DSH 插件的统一工作区：一个 Workbench 管理器和八个功能插件。`XiaoleC05/dsh-workbench` 是这些插件的唯一开发、文档与 Release 发布源。目标架构见 [架构说明](docs/ARCHITECTURE.md)，迁移步骤见 [迁移指南](docs/MIGRATION.md)。
+自研 DSH 插件的统一入口和管理器：一个管理器和八个功能插件从这里打开、安装、启停和更新。
 
-## 插件
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.3.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
 
-| 模块 | 包目录 | bundle | 入口 |
-|---|---|---|---|
-| 工作台 | `packages/workbench` | `dsh-workbench` | 侧栏「工作台」 |
-| 快捷提问 | `packages/input-studio` | `dsh-input-studio` | 主面板 `input-studio`、每条已完成回答下方快捷提问 |
-| 个性化 | `packages/personalization` | `dsh-personalization` | 主面板 `personalization` |
-| 会话控制 | `packages/session-control` | `dsh-session-control` | 主面板 `session-control`、模式胶囊 |
-| 研发模式 | `packages/rd-suite` | `dsh-rd-suite` | 主面板 `rd-hub`、`rd` 预设 |
-| GitHub 交付 | `packages/github-workflow` | `dsh-github-workflow` | Host 工具 `github_workflow` |
-| 多模型协作 | `packages/game-sim` | `@local/dsh-game-sim` | 主面板 `cascade`、Cascade 推演 |
-| 像素办公室 | `packages/work-pets` | `dsh-work-pets` | 右侧栏 `work-pets-office` |
-| 引擎与模型 | `packages/harness-engines` | `dsh-harness-bundle` 及成员包 | 主面板 `harness-engines`、输入框模型控件 |
+## 安装与升级
 
-另有一个支撑包：
+Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是本仓库的 GitHub Releases：tag `workbench-v0.3.0`，资产 `dsh-workbench-0.3.0.tgz`；在 DSH「插件 → 添加插件」选择资产，或开发时选择本目录。已有 0.1.x / 0.2.x 安装可直接升级到 0.3.0；不保留旧版本，也不提供回退。
 
-- `packages/mcp-config`：配置型 bundle `dsh-mcp-config`，承载 Context7、Playwright、codebase-memory 三条 MCP 行；无自研界面，由 DSH profile/plugin manager 管理。
+## 功能
 
-## 安装来源
+- **首页**：分为常用功能、更多功能、多模型协作、可选扩展四组，并显示各自是否已安装/启用。
+- **运行概览**：通过宿主 Cordis 服务 `dshWorkbenchSummaries` 汇总各插件主动提供的运行摘要，隔离单个插件的异常与超时。
+- **插件管理**：版本、来源、检查更新、单插件/全部更新、启停、安装未安装插件。
+- **应用管理**：DSH 运行时与 Workbench 版本，桌面重启与桌面更新检查（按 `window.dshDesktop` 可用性展示；当前宿主没有重启桥时提示从托盘菜单选择“重启应用与 Host”，或退出后重新打开）。
+- **运行诊断**：受管插件健康状态、错误与摘要来源列表。
 
-所有模块统一从本仓库的 [GitHub Releases](https://github.com/XiaoleC05/dsh-workbench/releases) 安装；旧拆分仓库和旧 `dsh-assist-suite` / `dsh-rd-mode` 不再作为安装来源，也不要与新包同时启用。Workbench 管理的八个功能插件（input-studio、personalization、session-control、rd、github-workflow、game-sim、work-pets、engines）在 Workbench 的插件管理中检查更新、安装或一次性升级；Workbench 自身和不在管理目录的 `mcp-config` 由 DSH 插件管理安装对应 Release 资产。
+## 开关与激活状态
 
-每个 Release 的 tag 前缀与资产名见 [docs/RELEASE.md](docs/RELEASE.md)。版本变化必须同步 `package.json` 与模块 CHANGELOG 后再发布；合并到 main 只代表代码进入 GitHub，不等于 Workbench 已能看到或安装新版。
+- 开关调用宿主 `pluginManager.setBundleEnabled(bundleName, enabled)`，不改用私有接口。`applied` 与 `restart-required` 属于成功；`overridden`（被 profile 更高层设置覆盖）与 `cancelled` 分别显示提示，`failed` 才显示失败原因。
+- `listPlugins()` 抛错或返回非数组时，已安装且启用的插件显示“状态未知”，不再伪装成“部分启用 (0/N)”。
+- 行的 `fiberPhase`：`pending` 与无 phase 的启用行显示“待生效”，`loading`/`unloading` 显示“生效中”，`failed` 显示“启动失败”；只有部分行已激活、其余行停用时才显示“部分启用”。`/state` 的 `stateUnknown`、`activationPhase` 与行级 `state` 携带这些区分，健康状态不会把待生效或生效中报成 `ok`。
+- `readOnlyReason`（`management-required`、`unaddressable`）会透出到 item：Workbench 禁用该开关并显示原因。
+- 插件卡在部分启用、状态未知、待生效、生效中、启动失败、错误或只读时，如果官方公开的 `pluginNavigation.openBundle(packageName)` 服务可用，显示“在插件管理中查看”；该服务可选读取（`ctx.get`），不写进 `inject`，不可用则不显示。
 
-## 开发
+## 配置
 
-先 `pnpm install`，再在仓库根目录运行：
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `repository` | 未设置 | 可选：把所有受管模块的 GitHub 仓库统一覆盖为此值（测试/镜像）；正常使用每个插件自己的仓库，通常无需设置 |
+| `checkTimeoutMs` | `20000` | 单次 Releases/资产请求超时 |
 
-- `node scripts/test-all.mjs`：各包测试。
-- `node scripts/check-all.mjs`：入口与客户端语法检查。
+下载缓存位于 `<DSH_HOME>/storages/dsh-workbench/downloads`（`DSH_HOME` 为空时为 `~/.dsh`）。
 
-管理器插件在 `packages/workbench`。各包保留自己的测试、构建与文档命令；旧 `docs/migration/` 只存历史包与旧 stash。
+## 入口与导航
 
-## 更新与发布
+左侧栏只保留一个 `workbench` 入口。各功能插件提供主面板与导航服务；Workbench 打开某项能力时先选择面板，再调用对应的 `*Navigation.open(view)`。没有导航服务时退回打开该插件主面板。
 
-本地工作区只用于开发。已安装版本由 Workbench 对照 GitHub Release 检查；更新只从 Release 资产下载并安装，不保留旧版本，不做回退。更新保留插件原有的启用/停用状态；未安装的受管插件下载完成后可一键安装。
+### 返回工作台与右栏
 
-Workbench 只读取非 draft Release 的全部分页，要求 tag 严格等于模块前缀加 bare semver、资产名精确匹配，并校验资产大小与 SHA-256；engines 的六个资产逐项校验。缺失或非法摘要不会进入安装流程。
+- 打开主面板条目或右侧栏条目时，Workbench 记录来源视图与滚动位置，并通过公开的 `shell.overlay` 插槽显示“返回工作台”。
+- 右栏跳转还会记录目标 tab kind、当前 tab id 与挂起时的会话；返回入口只在目标仍是右栏当前 active tab、右栏展开且主面板位于会话时显示。用户手动切换 tab、折叠右栏、切换会话或选择其他主面板后，返回状态自动清除，不修改用户的新状态；点击返回时还会再次核对，避免用过期按钮抢占切换结果。
+- DSH 0.3.0-rc.3 的公开 `sidebarRight` 提供同步读取的 `active()`、`isExpanded()`，以及可订阅的 `mounted`（当前会话）与 `openTabs`（tab 成员）。宿主没有公开 active/expanded 的变更事件，因此 Workbench 只在右栏返回挂起期间订阅上述公开 observable，并以约 200ms 的轻量检查补足手动切换 tab/折叠；不引用宿主内部 UI 组件或私有 DOM。若宿主不提供 `active()` / `isExpanded()`，则不显示右栏返回入口，主面板返回行为不受影响。
 
-发布前缀见 [docs/RELEASE.md](docs/RELEASE.md)，当前验证与未完成项见 [docs/STATUS.md](docs/STATUS.md)，迁移指南见 [docs/MIGRATION.md](docs/MIGRATION.md)。
+## 更新与安装
 
-## 许可
+管理器只从 GitHub Releases 读取：每个受管插件读取它自己的仓库（见下表）上按模块前缀命名的 Release 与 `.tgz` 资产。检查后：
 
-各包均为 MIT 许可，见各包目录的 `LICENSE`；版权归 XiaoleC05。
+| 模块 | GitHub 仓库 |
+|---|---|
+| 快捷提问 | `XiaoleC05/dsh-input-studio` |
+| 个性化 | `XiaoleC05/dsh-personalization` |
+| 会话控制 | `XiaoleC05/dsh-session-control` |
+| 研发模式 | `XiaoleC05/dsh-rd-suite` |
+| GitHub 交付 | `XiaoleC05/dsh-github-workflow` |
+| 多模型协作 | `XiaoleC05/dsh-game-sim` |
+| 像素办公室 | `XiaoleC05/dsh-work-pets` |
+| 引擎与模型 | `XiaoleC05/dsh-harness-engines` |
+
+- 已安装且落后：下载后更新；更新透传当前 `enabled`，不会重新启用已停用插件。
+- 未安装：下载后显示安装，调用 `/dsh-workbench/api/install`，成功后启用。
+- 不保留旧版本，不提供回退。
+
+校验规则：
+
+- Releases API 按 `per_page=100&page=N` 读取全部分页。
+- tag 必须严格等于 `<tagPrefix><bare semver>`，拒绝重复 `v`、空白或不规范版本；draft 被忽略。
+- 资产名精确匹配 `<assetPrefix><version>.tgz`；engines 的 `dsh-harness-bundle` 与五个成员包逐项匹配 `<成员包名>-<version>.tgz`。
+- 每个资产必须有正整数 `size` 与 `sha256` digest；下载时流式计算摘要，缓存命中前核对路径、大小与 SHA-256。不匹配就清理缓存并报错，失败不会调用 `installBundle`；缺失摘要的旧资产不提供未校验回退。详见 [docs/DETAIL.md](docs/DETAIL.md)。
+
+## 摘要契约
+
+其他 Host 插件可选消费服务：`ctx.inject(['dshWorkbenchSummaries'], scope => scope.dshWorkbenchSummaries.register('id', () => summary))`。摘要优先返回扁平顶层原始字段（string/number/boolean/短数组），最多约 8 项；Workbench 不硬依赖任何插件。
+
+## 独立模式
+
+不安装或停用 workbench 时，各插件保留自己的侧栏入口。workbench 启用时通过 `dsh-workbench:presence` 事件与 `__DSH_WORKBENCH_ACTIVE__` 标记请求它们收起独立图标；像素办公室继续打开右栏标签 `work-pets-office`。
+
+## 兼容性
+
+已在 DSH 0.3.0-rc.3、Node.js 22 上验证。本版本依赖宿主提供插件管理、WebServer 与 Cordis 服务；不适用于 DSH 0.2.x。
+
+## 开发与验证
+
+在仓库根目录运行 `pnpm install` 后：
+
+```powershell
+cd packages/workbench
+node --test test/*.test.mjs
+cd ../..
+node scripts/check-all.mjs
+```
+
+本地源码仅用于开发，不会自动变为已安装版本；未发布的新插件没有 Release 时，Workbench 会显示未找到发布版。
+
+## 变更与许可
+
+- [CHANGELOG.md](CHANGELOG.md)
+- [MIT LICENSE](LICENSE)
+- 发布 tag `workbench-v<version>`，资产 `dsh-workbench-<version>.tgz`。

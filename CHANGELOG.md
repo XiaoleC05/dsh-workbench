@@ -1,0 +1,53 @@
+# 变更日志
+
+## 0.3.0 — 2026-12-18
+
+- 仓库恢复为独立的 Workbench 插件；受管插件分别从自己的 GitHub 仓库（dsh-input-studio、dsh-personalization、dsh-session-control、dsh-rd-suite、dsh-github-workflow、dsh-game-sim、dsh-work-pets、dsh-harness-engines）读取 Releases。
+- 每个受管插件目录项新增 repository；单仓库 repository 配置仅保留为可选覆盖。
+- 版本改为 0.3.0，仓库元数据不再指向 monorepo 的 packages/workbench 子目录。
+
+## 0.2.5 — 2026-12-17
+
+- 插件开关处理 `applied / restart-required / overridden / cancelled / failed` 结果并回传 application，不再把覆盖/取消当普通失败。
+- `listPlugins` 失败显示“状态未知”而非部分启用；row `pending` 显示待生效、`loading/unloading` 显示生效中、`failed` 显示启动失败。
+- `readOnlyReason` 透出并禁用开关；可选通过宿主公开 `pluginNavigation.openBundle` 打开官方插件管理页。
+
+## 0.2.4 — 2026-12-17
+
+- 首页启用比的分母改为全部受管插件（`enabledCount / items.length`），不再只除以已安装数量；未安装与已停用插件分开提示。
+- 去掉首页与插件管理中重复的运行时/版本展示；摘要卡片只在错误时显示徽标，清理死键与重复的诊断 hint。
+- 桌面重启入口不可用时明确提示：从托盘菜单选择“重启应用与 Host”，或退出后重新打开。
+
+## 0.2.3 — 2026-12-17
+
+- 首页回答模式功能说明改为讨论（只读）/ 执行（全工具），同步中英文客户端文案，并补文案守卫测试；旧四模式列表不再出现。
+
+## 0.2.2 — 2026-12-17
+
+- 右栏条目返回：从工作台打开像素办公室等右栏条目时记录来源视图、滚动位置、目标 tab 与当前会话；在目标仍为右栏 active tab 且右栏展开时显示“返回工作台”，用户手动切换 tab、折叠右栏、切换会话或切到其他主面板后清除，不抢占用户的新状态。
+- 首页快捷提问卡片改名与文案更新：“输入增强”改为“快捷提问”，描述改为在每条已完成的正式回答下方显示快捷提问，点击引用该回答后再发送。
+
+## 0.2.1 — 2026-12-17
+
+- 输入增强卡片移除已下线的语音文案与麦克风图标，改为提示词优化与每条回答的快捷提问。
+
+## 0.2.0 — 2026-12-17
+
+### 新增
+
+- 插件管理支持从 monorepo GitHub Release 发现并安装尚未安装的受管插件，安装/更新时保留启用或停用状态。
+- 首页按任务分组；新增运行概览、应用管理、运行诊断视图，并支持从功能面板返回工作台与滚动位置。
+- 运行概览汇总插件注册的 `dshWorkbenchSummaries` 摘要，单个摘要源异常或超时不影响其他卡片。
+- 接入拆分后功能插件的主面板导航；Workbench 启用时收起独立侧栏入口，停用后仍保留独立入口。
+
+### 修复
+
+- 插件启用状态与官方 plugin-manager 事件同步，合并 bundle 行与实时插件条目，显示部分启用和待重启原因。
+- `fiberPhase` 纳入健康与部分启用判断；运行概览过滤 id、title、version 等元字段。
+- 下载缓存按版本精确路径校验；更新/安装的待重启标记不会再被后续检查清除。
+
+### 发布与校验
+
+- Releases API 按页读取全部 Release；tag 必须是 `tagPrefix + bare semver`，排除 `draft`。
+- 资产名精确匹配，校验正整数 `size` 与 `sha256` digest；下载时流式计算摘要，缓存命中同样核对大小与 SHA-256，不匹配就清理且不调用 `installBundle`；engines 六个资产逐项校验。
+- 缺失或非法的摘要属于错误，不提供未校验回退。详见 [docs/DETAIL.md](docs/DETAIL.md)。

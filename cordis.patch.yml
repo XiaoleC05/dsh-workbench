@@ -1,0 +1,5 @@
+- insert:
+    - id: workbench
+      name: 'dsh-workbench'
+      config:
+        checkTimeoutMs: 20000

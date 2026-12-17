@@ -1,1 +1,0 @@
-![Office preview](preview.svg)

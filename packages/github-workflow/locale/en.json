@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "GitHub delivery",
-    "description": "Adds the github_workflow tool and Issue-first prompt section for GitHub repositories: preflight, one issue per module, branch, pull request, checks, squash merge, issue closure, and releases through the authenticated gh CLI.",
-    "detail": "docs/DETAIL.md"
-  }
-}
