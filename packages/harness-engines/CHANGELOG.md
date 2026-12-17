@@ -2,6 +2,13 @@
 
 六个发布包（`dsh-harness-bundle`、`dsh-harness` 与四个 `dsh-harness-engine-*`）保持同一版本。发布入口为 `harness-bundle`，其 [专用 CHANGELOG](harness-bundle/CHANGELOG.md) 与发布工具读取的版本标题同步。
 
+## 0.3.0-alpha.11 — 2026-12-18
+
+- 六个发布包统一到 `0.3.0-alpha.11`（版本与发布资产同步；兼容声明与许可保持）。
+- 新增 `harness-engine-kimi-code` 运行行：`engine: kimi-code`、`displayName: Kimi Code`、`preset: harness-kimi-code`、`command: kimi`、`args: [acp]`、`modelArgs: { insertAt: 0, model: ['-m', '{model}'] }`、`resume: [load]`；不声明 `configOptions`、`efforts` 或 `authenticate`。`routes.kimi-code` 按本地配置列出 3 个模型：`kimi-code/k3`（默认）、`kimi-code/kimi-for-coding`、`kimi-code/kimi-for-coding-highspeed`；`contextWindow: 1048576`、`inputModalities: [text, image]`、不声明 efforts。
+- 引擎中心 Kimi Code 改为 integrated（`checkName: Kimi Code`），配置/检测/实测入口启用；安装指引含官方脚本、`kimi --version`、`kimi login`，文案说明未登录时 `session/new` 要求认证，先运行 `kimi login` 或 `kimi acp --login`，并注明 3 个模型由根级 `-m` 预选。Oh My Pi 与 MiniMax Code 仍为 catalog-only，但新增真实官方安装/验证/登录引导；ZCode 仍为 catalog-only；OpenCode 行为不变。
+- 说明：本轮未登录，未验证登录后的 `session/new`、真实模型调用，以及 Kimi ACP 是否实际接受根级 `-m`；这些需登录后验证。
+
 ## 0.3.0-alpha.10 — 2026-12-18
 
 - 六个发布包统一到 `0.3.0-alpha.10`（版本与发布资产同步；兼容声明与许可保持）。
