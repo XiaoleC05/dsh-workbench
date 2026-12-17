@@ -38,7 +38,7 @@ DSH 宿主（profile 全局，所有模式共享）
   可选：若宿主另外安装 confluence 插件，confluence_* 才会出现在工具/SDK 中
         ▲ 宿主工具与钩子对所有预设可见
 dsh-rd-suite bundle
-  preset rd        宪章 persona（prefix 4522 字符，约 4.5k + 交付自检 suffix 254 字符）
+  preset rd        宪章 persona（prefix 4281 字符，约 4.3k + 交付自检 suffix 254 字符）
                    执行方式：PTC，tool-registry-ptc（默认只有 run_code 可直接调用；讨论模式只读时例外）
                    工具：pwsh/bash · 文件 · 搜索 · 后台任务 · 网页 · 待办 · 提问
                          目标 · 计划模式 · 交付 · 定时任务 · Office · 插件管理
@@ -70,6 +70,9 @@ Agent 预设设置项只由宿主官方插件注册；研发包不再 vendored �
 关卡：**S5 验证**（每条 AC 要有本会话真实运行过的证据，跑不起来写「未验证：原因」）与 **S6 独立验收**（`review_agent` 不带作者上下文、亲自重跑、首行 VERDICT；L3 必做）。
 
 写作类交付（README、文档、公告、邮件、PR 描述、CHANGELOG）沿用项目既有文风：结论要有依据，删掉换个说法也成立的空话，第一段能看出作者视角。文案 AIGC 打分与查重质检已下线，不再设分数门禁。
+
+宪章裁剪：S3 的计划审批指向宿主 `plan-mode`（`plan:policy`）与 PTC `tools.exit_plan_mode`；§7 只保留 G0–G7 锚点、`Closes` 与 precheck 停止短语，完整步骤由宿主注入的 `github:issue-first-workflow` 提供；§8 审批清单仅适用于执行模式。
+
 ## 4 执行方式：为什么用 PTC
 
 现状：`preset-rd` 使用 DSH 0.3.0-rc.3 官方 ptc 预设同款 `@deepseek-ai/dsh-tool-registry-ptc`（`maxSubCallsPerMinute: 512`、`maxParallelSubCalls: 8`），模型只直接调用 `run_code`，其余工具成为程序内的 SDK 绑定。`tool-registry-ptc` 的收益与代价：
@@ -105,7 +108,7 @@ Agent 预设设置项只由宿主官方插件注册；研发包不再 vendored �
 
 | 杠杆 | 取值 | 依据 |
 |---|---|---|
-| 宪章 prefix | 实测 4522 字符（Issue #130 后；规则要点保留） | 常驻成本的主项，只能靠压缩措辞与服务 P4 |
+| 宪章 prefix | 实测 4281 字符（Issue #161 后；仍保留规则要点） | 常驻成本的主项，只能靠压缩措辞与服务 P4 |
 | 提前压缩 | `thresholdRatio 0.19`（约 199k）、`retainTokens 40000`、摘要 32000 | 默认阈值约 727k 几乎不触发 |
 | 工具结果剪裁 | 超过 6144 字符的结果剪成头 3072 + 尾 768 | 超长输出仍是上下文膨胀的主因 |
 | 单次读取 | `readMaxBytes 32768` | 超限以截断提示结束，用 offset 续读 |
