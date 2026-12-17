@@ -7,13 +7,18 @@ import { zh } from '../src/client/locales.ts'
 
 afterEach(cleanup)
 
-function props(options: { enabled?: boolean; locked?: boolean; subagent?: boolean; listed?: boolean; hidden?: boolean; setTeamMode?: CollaborationToggleProps['setTeamMode'] } = {}): CollaborationToggleProps {
+function props(options: { enabled?: boolean; locked?: boolean; lockPending?: boolean; subagent?: boolean; listed?: boolean; hidden?: boolean; setTeamMode?: CollaborationToggleProps['setTeamMode'] } = {}): CollaborationToggleProps {
   const select = (options.subagent || options.listed) ? { subagent: options.subagent ? {} : null } : null
   return {
     sessionId: 'root',
-    useProjection: (key: string) => key === 'agentTeam'
-      ? options.hidden === true ? undefined : { enabled: options.enabled === true, tasks: [] }
-      : key === 'modelSelectionLock' && options.locked === true ? { selection: { provider: 'alpha', model: 'a' } } : null,
+    useProjection: (key: string) => {
+      if (key === 'agentTeam') return options.hidden === true ? undefined : { enabled: options.enabled === true, tasks: [] }
+      if (key === 'modelSelectionLock') {
+        if (options.lockPending === true) return undefined
+        return options.locked === true ? { selection: { provider: 'alpha', model: 'a' } } : null
+      }
+      return undefined
+    },
     useSession: (pick: (value: { subagent: object | null }) => unknown) => pick({ subagent: select?.subagent ?? null }),
     useSessions: (pick: (value: { byId: { root?: { origin?: string } } }) => unknown) => pick({
       byId: options.listed === true ? { root: { origin: 'subagent' } } : {},
@@ -69,6 +74,21 @@ it('renders a stable placeholder while the teamwork projection is unavailable', 
   expect(placeholder.closest('[data-team-state]')?.getAttribute('data-team-state')).toBe('loading')
   expect(screen.queryByRole('switch')).toBeNull()
   expect(screen.queryByRole('button')).toBeNull()
+})
+
+it('waits without writing an unknown lock into the last valid state', () => {
+  const setTeamMode = vi.fn(async () => null as string | null)
+  const view = render(<CollaborationToggle {...props({ enabled: true, lockPending: true, setTeamMode })} />)
+  expect(screen.getByRole('status', { name: '正在读取协作状态' })).toBeTruthy()
+  expect(screen.queryByRole('switch')).toBeNull()
+  expect(document.querySelector('[data-team-state]')?.getAttribute('data-team-state')).toBe('loading')
+  view.rerender(<CollaborationToggle {...props({ hidden: true, lockPending: true, setTeamMode })} />)
+  expect(screen.getByRole('status', { name: '正在读取协作状态' })).toBeTruthy()
+  expect(screen.queryByRole('switch')).toBeNull()
+  view.rerender(<CollaborationToggle {...props({ enabled: false, setTeamMode })} />)
+  const off = screen.getByRole('switch', { name: '协作模式：关闭' }) as HTMLButtonElement
+  expect(off.disabled).toBe(false)
+  expect(setTeamMode).not.toHaveBeenCalled()
 })
 
 it('keeps the last valid teamwork state when the projection temporarily disappears', async () => {

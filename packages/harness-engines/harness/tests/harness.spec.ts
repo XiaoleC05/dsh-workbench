@@ -363,7 +363,7 @@ describe('harness binding', () => {
     const lock = await ctx.harness.lockSelection(agent, { provider: 'alpha', model: 'a' })
     expect(lock).toEqual({ selection: { provider: 'alpha', model: 'a' } })
     expect(ctx.harness.bindingOf(agent.session)).toEqual({
-      engine: 'deepseek-harness', preset: 'standard', provider: 'alpha', model: 'a',
+      engine: 'deepseek-harness', preset: 'standard', provider: 'alpha', model: 'a', collaboration: true,
     })
     expect(ctx.sessionProjections.getProjections(agent.session).values.modelSelectionLock).toEqual(lock)
     expect(await ctx.harness.lockSelection(agent)).toEqual(lock)
@@ -442,6 +442,33 @@ describe('harness binding', () => {
     expect(teams.isEnabled(agent)).toBe(true)
     await teams.setEnabled(agent, true)
     expect(calls).toHaveLength(before + 1)
+    expect(ctx.harness.bindingOf(agent.session)).toMatchObject({ collaboration: true })
+  })
+
+  it('records the teamwork snapshot and fails closed when teamwork drifts after binding', async () => {
+    const { ctx, nativeRequests } = await harness()
+    const modes = new WeakMap<Agent, boolean>()
+    const teams = {
+      isEnabled: (agent: Agent) => modes.get(agent) === true,
+      async setEnabled(agent: Agent, enabled: boolean) { modes.set(agent, enabled) },
+    }
+    ctx.provide('agentTeams' as never, teams as never)
+    await tick()
+    const agent = await agentOn(ctx, 'team-drift', 'standard', 'alpha', 'a')
+    await teams.setEnabled(agent, true)
+    await send(agent, 'hello')
+    expect(ctx.harness.bindingOf(agent.session)).toMatchObject({ collaboration: true })
+    const requests = nativeRequests.length
+    // Simulate a direct team/mode write that bypasses the guarded service.
+    modes.set(agent, false)
+    await expect(teams.setEnabled(agent, true)).rejects.toMatchObject({ code: 'HARNESS_CONFIG_LOCKED' })
+    await send(agent, 'blocked by drift')
+    const ended = (await events(agent, 'turn/end')).at(-1)
+    expect(ended?.data).toMatchObject({
+      reason: { kind: 'error', error: { code: 'HARNESS_CONFIG_LOCKED' } },
+    })
+    expect(nativeRequests).toHaveLength(requests)
+    expect(assistantTexts(agent)).toEqual(['alpha/a: hello'])
   })
 
   it('applies new-session defaults as the initial selection and binds at the first model step', async () => {
@@ -471,7 +498,7 @@ describe('harness binding', () => {
     expect(nativeRequests.at(-1)).toMatchObject({ provider: 'beta', model: 'b' })
     expect(assistantTexts(agent)).toEqual(['beta/b: hello'])
     expect(ctx.harness.bindingOf(agent.session)).toEqual({
-      engine: 'deepseek-harness', preset: 'standard', provider: 'beta', model: 'b',
+      engine: 'deepseek-harness', preset: 'standard', provider: 'beta', model: 'b', collaboration: true,
     })
     expect(() => agent.model.select({ provider: 'alpha', model: 'a' })).toThrow('已锁定')
     await expect(teams.setEnabled(agent, false)).rejects.toMatchObject({ code: 'HARNESS_CONFIG_LOCKED' })
@@ -503,7 +530,7 @@ describe('harness binding', () => {
     expect(open.model.current()).toMatchObject({ provider: 'alpha', model: 'a' })
   })
 
-  it('applies saved defaults to existing blank Sessions but leaves started Sessions alone', async () => {
+  it('applies saved defaults only to Sessions created later and leaves existing blank choices alone', async () => {
     const { ctx } = await harness()
     const modes = new WeakMap<Agent, boolean>()
     const teams = {
@@ -512,20 +539,36 @@ describe('harness binding', () => {
     }
     ctx.provide('agentTeams' as never, teams as never)
     await tick()
-    const blank = await agentOn(ctx, 'defaults-reconcile', 'standard', 'alpha', 'a')
-    const started = await agentOn(ctx, 'defaults-started', 'standard', 'alpha', 'a')
-    await send(started, 'hello')
-    await ctx.harness.reconcileSessionDefaults({
-      selection: { provider: 'beta', model: 'b' }, collaboration: true,
-    })
+    const blank = await agentOn(ctx, 'defaults-existing-blank', 'standard', 'alpha', 'a')
+    blank.model.select({ provider: 'beta', model: 'b' })
+    await teams.setEnabled(blank, true)
+    const defaults = { selection: { provider: 'alpha', model: 'a' }, collaboration: false }
+    const config = ctx.harness.config as unknown as { sessionDefaults: { get(): typeof defaults } }
+    config.sessionDefaults = { get: () => defaults }
+    expect('reconcileSessionDefaults' in ctx.harness).toBe(false)
     expect(ctx.harness.bindingOf(blank.session)).toBeNull()
     expect(blank.model.current()).toMatchObject({ provider: 'beta', model: 'b' })
     expect(teams.isEnabled(blank)).toBe(true)
-    expect(ctx.harness.bindingOf(started.session)).toMatchObject({ provider: 'alpha', model: 'a' })
-    expect(started.model.current()).toMatchObject({ provider: 'alpha', model: 'a' })
-    expect(teams.isEnabled(started)).toBe(false)
-    await send(blank, 'hello')
-    expect(ctx.harness.bindingOf(blank.session)).toMatchObject({ provider: 'beta', model: 'b' })
+    const future = await agentOn(ctx, 'defaults-future', 'standard', 'beta', 'b')
+    expect(future.model.current()).toMatchObject({ provider: 'alpha', model: 'a' })
+    expect(teams.isEnabled(future)).toBe(false)
+  })
+
+  it('validates the model default before changing teamwork', async () => {
+    const configured = await harness({ config: { sessionDefaults: {
+      selection: { provider: 'missing', model: 'none' }, collaboration: true,
+    } } })
+    const modes = new WeakMap<Agent, boolean>()
+    const teams = {
+      isEnabled: (agent: Agent) => modes.get(agent) === true,
+      async setEnabled(agent: Agent, enabled: boolean) { modes.set(agent, enabled) },
+    }
+    configured.ctx.provide('agentTeams' as never, teams as never)
+    await tick()
+    const open = await agentOn(configured.ctx, 'defaults-invalid-team', 'standard', 'alpha', 'a')
+    expect(configured.ctx.harness.bindingOf(open.session)).toBeNull()
+    expect(open.model.current()).toMatchObject({ provider: 'alpha', model: 'a' })
+    expect(teams.isEnabled(open)).toBe(false)
   })
 })
 

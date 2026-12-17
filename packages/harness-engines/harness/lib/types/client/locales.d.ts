@@ -9,6 +9,8 @@ export declare const zh: {
     'engine.ariaSelected': string;
     'engine.ariaUnselected': string;
     'engine.ariaLocked': string;
+    'engine.ariaPending': string;
+    'engine.lockPending': string;
     'engine.current': string;
     'engine.field.engine': string;
     'engine.field.model': string;
@@ -228,6 +230,8 @@ export declare const en: {
     'engine.ariaSelected': string;
     'engine.ariaUnselected': string;
     'engine.ariaLocked': string;
+    'engine.ariaPending': string;
+    'engine.lockPending': string;
     'engine.current': string;
     'engine.field.engine': string;
     'engine.field.model': string;

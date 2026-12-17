@@ -53,14 +53,17 @@ export function EngineRow({ useProjection, useCatalog, locked: hostLocked, openP
   const lock = useProjection('modelSelectionLock')
   const catalog = useCatalog(value => value)
   const engines = catalog?.engines ?? roster?.engines ?? []
+  const lockPending = lock === undefined
   const sessionLocked = lock?.selection != null
   // A blank Session inherits the Host default without a model/selection record.
   const selection = lock?.selection ?? recorded ?? catalog?.default ?? null
   const active = activeEngine(engines, selection?.provider)
   if (engines.length === 0 || active === undefined) return null
-  const state = sessionLocked ? 'locked' : selection !== null ? 'selected' : 'unselected'
-  const aria = sessionLocked
-    ? t('engine.ariaLocked', { engine: active.name })
+  const state = lockPending ? 'pending' : sessionLocked ? 'locked' : selection !== null ? 'selected' : 'unselected'
+  const aria = lockPending
+    ? t('engine.ariaPending', { engine: active.name })
+    : sessionLocked
+      ? t('engine.ariaLocked', { engine: active.name })
     : selection !== null
       ? t('engine.ariaSelected', { engine: active.name })
       : t('engine.ariaUnselected', { engine: active.name })
@@ -71,14 +74,16 @@ export function EngineRow({ useProjection, useCatalog, locked: hostLocked, openP
       className={css.summary}
       data-model-menu-pane={ENGINE_PANE_KEY}
       data-engine-state={state}
-      disabled={hostLocked}
-      title={sessionLocked ? t('panel.locked') : t('engine.lockHint')}
+      disabled={hostLocked || lockPending}
+      title={lockPending ? t('engine.lockPending') : sessionLocked ? t('panel.locked') : t('engine.lockHint')}
       aria-label={aria}
       onClick={() => { openPane({ key: ENGINE_PANE_KEY, title: t('engine.menu') }) }}
     >
       <span className={css.label}>{t('engine.menu')}</span>
       <span className={css.value}>{active.name}</span>
-      {sessionLocked ? (
+      {lockPending ? (
+        <span className={css.state} aria-busy="true">{t('engine.lockPending')}</span>
+      ) : sessionLocked ? (
         <span className={css.locked}><LockMark />{t('engine.locked')}</span>
       ) : (
         <>
@@ -103,20 +108,41 @@ export function EnginePane({
   const recorded = useProjection('modelSelection')?.next ?? null
   const lock = useProjection('modelSelectionLock')
   const catalog = useCatalog(value => value)
+  const lockPending = lock === undefined
   const sessionLocked = lock?.selection != null
-  const selection = lock?.selection ?? recorded ?? catalog?.default ?? null
+  const selection = lockPending ? null : lock?.selection ?? recorded ?? catalog?.default ?? null
   const engines = catalog?.engines ?? roster?.engines ?? []
   const groups = catalog?.groups ?? []
   const details = routeDetails({ engines, selection, groups })
   const active = activeEngine(engines, selection?.provider)
   const [pending, setPending] = useState<'select' | 'lock' | null>(null)
   if (engines.length === 0 && selection === null) return null
+  if (lockPending) {
+    return (
+      <div className={css.pane} data-engine-state="pending">
+        <div className={css.paneHead}>
+          <span className={css.currentLabel}>{t('engine.current')}</span>
+          <span className={css.state} role="status" aria-busy="true">{t('engine.lockPending')}</span>
+        </div>
+        {engines.length > 0 ? (
+          <div className={css.list} role="menu" aria-label={t('engine.menu')}>
+            {engines.map(engine => (
+              <button key={engine.id} type="button" role="menuitemradio" aria-checked={false}
+                className={css.option} disabled>
+                <span className={css.name}>{engine.name}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    )
+  }
   const engineName = details?.engine ?? selection?.provider
   const modelName = details?.model ?? selection?.model
   const effortName = details?.effort ?? t('engine.effortDefault')
   const choose = (id: string): void => {
     const engine = engines.find(entry => entry.id === id)
-    if (engine === undefined || pending !== null || hostLocked || sessionLocked) return
+    if (engine === undefined || pending !== null || hostLocked || lockPending || sessionLocked) return
     const pick = pickEngine(engine, engines, selection, groups)
     if (pick.action === 'close') {
       dismiss()
@@ -132,7 +158,7 @@ export function EnginePane({
     }).finally(() => { setPending(null) })
   }
   const lockNow = (): void => {
-    if (pending !== null || hostLocked || sessionLocked || selection === null) return
+    if (pending !== null || hostLocked || lockPending || sessionLocked || selection === null) return
     setPending('lock')
     void lockSelection(selection).then((failure) => {
       if (failure !== null) reportFailure(t('error.lock', { message: failure }))

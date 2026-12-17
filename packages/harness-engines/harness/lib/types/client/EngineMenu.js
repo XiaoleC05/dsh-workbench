@@ -19,19 +19,22 @@ export function EngineRow({ useProjection, useCatalog, locked: hostLocked, openP
     const lock = useProjection('modelSelectionLock');
     const catalog = useCatalog(value => value);
     const engines = catalog?.engines ?? roster?.engines ?? [];
+    const lockPending = lock === undefined;
     const sessionLocked = lock?.selection != null;
     // A blank Session inherits the Host default without a model/selection record.
     const selection = lock?.selection ?? recorded ?? catalog?.default ?? null;
     const active = activeEngine(engines, selection?.provider);
     if (engines.length === 0 || active === undefined)
         return null;
-    const state = sessionLocked ? 'locked' : selection !== null ? 'selected' : 'unselected';
-    const aria = sessionLocked
-        ? t('engine.ariaLocked', { engine: active.name })
-        : selection !== null
-            ? t('engine.ariaSelected', { engine: active.name })
-            : t('engine.ariaUnselected', { engine: active.name });
-    return (_jsxs("button", { type: "button", role: "menuitem", className: css.summary, "data-model-menu-pane": ENGINE_PANE_KEY, "data-engine-state": state, disabled: hostLocked, title: sessionLocked ? t('panel.locked') : t('engine.lockHint'), "aria-label": aria, onClick: () => { openPane({ key: ENGINE_PANE_KEY, title: t('engine.menu') }); }, children: [_jsx("span", { className: css.label, children: t('engine.menu') }), _jsx("span", { className: css.value, children: active.name }), sessionLocked ? (_jsxs("span", { className: css.locked, children: [_jsx(LockMark, {}), t('engine.locked')] })) : (_jsxs(_Fragment, { children: [_jsx("span", { className: css.state, children: selection !== null ? t('engine.selected') : t('engine.unselected') }), _jsx(IconChevronRightOutlineRegular, { className: css.chevron, "aria-hidden": "true" })] }))] }));
+    const state = lockPending ? 'pending' : sessionLocked ? 'locked' : selection !== null ? 'selected' : 'unselected';
+    const aria = lockPending
+        ? t('engine.ariaPending', { engine: active.name })
+        : sessionLocked
+            ? t('engine.ariaLocked', { engine: active.name })
+            : selection !== null
+                ? t('engine.ariaSelected', { engine: active.name })
+                : t('engine.ariaUnselected', { engine: active.name });
+    return (_jsxs("button", { type: "button", role: "menuitem", className: css.summary, "data-model-menu-pane": ENGINE_PANE_KEY, "data-engine-state": state, disabled: hostLocked || lockPending, title: lockPending ? t('engine.lockPending') : sessionLocked ? t('panel.locked') : t('engine.lockHint'), "aria-label": aria, onClick: () => { openPane({ key: ENGINE_PANE_KEY, title: t('engine.menu') }); }, children: [_jsx("span", { className: css.label, children: t('engine.menu') }), _jsx("span", { className: css.value, children: active.name }), lockPending ? (_jsx("span", { className: css.state, "aria-busy": "true", children: t('engine.lockPending') })) : sessionLocked ? (_jsxs("span", { className: css.locked, children: [_jsx(LockMark, {}), t('engine.locked')] })) : (_jsxs(_Fragment, { children: [_jsx("span", { className: css.state, children: selection !== null ? t('engine.selected') : t('engine.unselected') }), _jsx(IconChevronRightOutlineRegular, { className: css.chevron, "aria-hidden": "true" })] }))] }));
 }
 /**
  * List engines, record the chosen engine's model, and explicitly lock the displayed route.
@@ -44,8 +47,9 @@ export function EnginePane({ useProjection, useCatalog, locked: hostLocked, dism
     const recorded = useProjection('modelSelection')?.next ?? null;
     const lock = useProjection('modelSelectionLock');
     const catalog = useCatalog(value => value);
+    const lockPending = lock === undefined;
     const sessionLocked = lock?.selection != null;
-    const selection = lock?.selection ?? recorded ?? catalog?.default ?? null;
+    const selection = lockPending ? null : lock?.selection ?? recorded ?? catalog?.default ?? null;
     const engines = catalog?.engines ?? roster?.engines ?? [];
     const groups = catalog?.groups ?? [];
     const details = routeDetails({ engines, selection, groups });
@@ -53,12 +57,15 @@ export function EnginePane({ useProjection, useCatalog, locked: hostLocked, dism
     const [pending, setPending] = useState(null);
     if (engines.length === 0 && selection === null)
         return null;
+    if (lockPending) {
+        return (_jsxs("div", { className: css.pane, "data-engine-state": "pending", children: [_jsxs("div", { className: css.paneHead, children: [_jsx("span", { className: css.currentLabel, children: t('engine.current') }), _jsx("span", { className: css.state, role: "status", "aria-busy": "true", children: t('engine.lockPending') })] }), engines.length > 0 ? (_jsx("div", { className: css.list, role: "menu", "aria-label": t('engine.menu'), children: engines.map(engine => (_jsx("button", { type: "button", role: "menuitemradio", "aria-checked": false, className: css.option, disabled: true, children: _jsx("span", { className: css.name, children: engine.name }) }, engine.id))) })) : null] }));
+    }
     const engineName = details?.engine ?? selection?.provider;
     const modelName = details?.model ?? selection?.model;
     const effortName = details?.effort ?? t('engine.effortDefault');
     const choose = (id) => {
         const engine = engines.find(entry => entry.id === id);
-        if (engine === undefined || pending !== null || hostLocked || sessionLocked)
+        if (engine === undefined || pending !== null || hostLocked || lockPending || sessionLocked)
             return;
         const pick = pickEngine(engine, engines, selection, groups);
         if (pick.action === 'close') {
@@ -77,7 +84,7 @@ export function EnginePane({ useProjection, useCatalog, locked: hostLocked, dism
         }).finally(() => { setPending(null); });
     };
     const lockNow = () => {
-        if (pending !== null || hostLocked || sessionLocked || selection === null)
+        if (pending !== null || hostLocked || lockPending || sessionLocked || selection === null)
             return;
         setPending('lock');
         void lockSelection(selection).then((failure) => {

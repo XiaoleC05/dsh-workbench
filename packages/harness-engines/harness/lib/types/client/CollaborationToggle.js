@@ -14,12 +14,14 @@ export function CollaborationToggle({ sessionId, useProjection, useSession, useS
     const listed = useSessions(state => state.byId[sessionId]?.origin === 'subagent');
     const [pending, setPending] = useState(false);
     const [failure, setFailure] = useState();
-    // 暂时缺投影时保留上一次有效状态。
+    // 缺协作投影时保留上一次有效状态；锁投影未知时只能等待，不能当作未锁定。
     const lastValid = useRef(undefined);
-    if (team !== undefined)
+    if (team !== undefined && lock !== undefined)
         lastValid.current = { enabled: team.enabled === true, locked: lock?.selection != null };
-    const stale = team === undefined && lastValid.current !== undefined;
-    const current = team === undefined ? lastValid.current : { enabled: team.enabled === true, locked: lock?.selection != null };
+    const stale = team === undefined && lock !== undefined && lastValid.current !== undefined;
+    const current = lock === undefined
+        ? undefined
+        : team === undefined ? lastValid.current : { enabled: team.enabled === true, locked: lock?.selection != null };
     if (addressed || listed)
         return null;
     if (current === undefined) {
