@@ -1,6 +1,17 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 23:00（Asia/Shanghai）。
+时间：2026-12-17 23:20（Asia/Shanghai）。
+
+## 修订版第五轮开发记录（2026-12-17，已发布）
+
+- 引擎中心配置导航（PR #159）：已注册六引擎的“配置引擎”恢复可用，先 `closePage()` 关闭插件页详情，再通过注入的宿主公开 `layout.selectPanel(PANEL_ID)` 打开现有 Harness 引擎/模型控制台；本页不写 profile、不触发 check、不发模型请求，检测结果保留；未接入五个引擎仍禁用，实测模型仍禁用。
+- Workbench 清理（PR #162）：五区域结构原本已齐；本轮首页启用比分母改为全部受管插件，按 installed 区分未安装/已停用及对应提示；去掉插件管理摘要重复的 DSH/Workbench 版本，诊断 hint 只渲染一次；摘要正常时不再显示“没有插件错误”且正常摘要卡不挂徽标；清理未使用文案键；无重启桥时说明可从托盘菜单“重启应用与 Host”或退出重开。重启按钮本身仍依赖宿主公开接口。
+- RD 宪章裁剪（PR #163）：§7 GitHub 流程改为指向宿主注入的 `github:issue-first-workflow` 并存 G 锚点；S3 压缩为讨论模式交付计划并提示切执行、其余指向宿主 plan-mode/PTC；§8 改执行模式审批清单；§1 去模式括号；prefix 4522→4281 字符，suffix 254 不变，338 tests。
+- 三个 Release 已由 `github_workflow release` 发布并回读校验（非 draft，tag 均指向 `c98e6708907e7b54f7a5594cd14f7737ced33f0a`）：`workbench-v0.2.4`（dsh-workbench-0.2.4.tgz 34708）、`rd-v2.1.4`（dsh-rd-suite-2.1.4.tgz 138524）、`engines-v0.3.0-alpha.8`（6 个资产）。已安装并重载 workbench 0.2.4、rd-suite 2.1.4、harness alpha.8。
+- 全量 `node scripts/test-all.mjs`：11 组，**1277 通过 / 6 跳过**（workbench 34、input-studio 41、session-control 97、rd-suite 338、harness 279/5 等）；`check-all` 通过；`plugin_manager` 284 行 / 254 active / 0 diagnostic。
+- 恢复说明：本轮开发中途会话被打断，恢复后按用户“继续”完成遗留工作树测试/提交/PR/发布；Goal 在宿主中显示 paused，`update_goal resume` 被工具拒绝（需用户恢复），不影响已完成代码与发布。
+- 只读审计结论：个性化已压到约 400 字符，不再单独立项压缩；Workbench 五区域已具备且“返回对话”不存在，剩余开关语义（overridden/cancelled、listPlugins 异常、外部 pending/loading）尚未实现；正式应用内重启仍缺宿主公开接口，插件侧保持禁用说明。
+- 未验证：未实机点击“配置引擎”验证宿主面板切换；RD 新 prompt 未在真实会话重载后核对；Workbench 清理未实机 UI 复测；其余引擎环境检测与模型实测仍未实机。
 
 ## 修订版第四轮开发记录（2026-12-17，已发布）
 
