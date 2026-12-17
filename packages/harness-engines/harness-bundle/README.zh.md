@@ -34,7 +34,7 @@ kind: "package-bundle"
 | `harness-engine-grok-build` | `dsh-harness-engine-acp` | `grok agent stdio`；模型用 `-m`，推理强度通过运行时 ACP 选项 `reasoning_effort` 设置，登录方式为 `grok.com` |
 | `harness-engine-opencode` | `dsh-harness-engine-acp` | `opencode acp`；仅通过 ACP 的 `model` 选项选模，用 `opencode auth login` 登录，恢复使用 `load` |
 | `harness-engine-kimi-code` | `dsh-harness-engine-acp` | `kimi acp`；通过根级 `-m` 选模，不映射 configOptions/efforts，用 `kimi login` 或 `kimi acp --login` 登录，恢复使用 `load` |
-| `harness-engine-zcode` | `dsh-harness-engine-acp` | `node` 运行另行安装的第三方 Apache-2.0 `acp-extension-zcode` 0.91.0 适配器，驱动 ZCode Desktop 4.0.0 的 `zcode.cjs`；ACP `model`/`thought` 映射模型/推理强度，用 `zcode login` 登录，恢复使用 `load` |
+| `harness-engine-zcode` | `dsh-harness-engine-acp` | `node` 运行另行安装的第三方 Apache-2.0 `acp-extension-zcode` 0.91.0 适配器，驱动从 ZCode 4.0.0 桌面安装包抽出的独立 `zcode-cli`（`zcode.cjs` 0.18.0）；ACP `model`/`thought` 映射模型/推理强度，用 `zcode login` 登录，恢复使用 `load` |
 | `harness-engine-claude-code` | `dsh-harness-engine-claude` | `claude -p` stream-json；模型与推理强度通过 `--model` 与 `--effort` 传入 |
 | `harness-engine-codex` | `dsh-harness-engine-codex` | `codex app-server --stdio`；模型写在线程上，推理强度写在 `turn/start` |
 | `harness-engine-pi` | `dsh-harness-engine-pi` | `pi --mode rpc --offline`；从 Pi 的 agent 目录和配置的路由读取模型 |
@@ -43,7 +43,7 @@ CLI 引擎行从 `PATH` 启动 `agy`、`grok`、`claude`、`codex`、`pi`、`ope
 
 OpenCode 权限：bundle 的 `routes.opencode.env.OPENCODE_CONFIG_CONTENT` 把 OpenCode 自身的 `permission` 策略中 `edit`、`write`、`bash`、`webfetch` 设为 `ask`，`read` 保持默认允许。把该值放在 route 的 env 里，作为 OpenCode 子进程的字面环境项注入，不依赖外部 shell 的同名值，也不影响其他引擎行。这些 ask 会让 OpenCode 发出 ACP `session/request_permission`；现有 ACP 处理器按会话权限预设应答：`workspace-write` 询问、`danger-full-access` 允许、兜底拒绝。这是 OpenCode 的工具权限策略，不是它的 build/plan mode。
 
-ZCode 使用独立的第三方 ACP 适配器，不是 ZCode 官方 ACP：该行用 `node` 直接运行 `acp-extension-zcode` 0.91.0 的绝对路径 `dist/cli.js`（不是 `.cmd` 包装器），route env 中 `ZCODE_BIN` 指向 ZCode Desktop 4.0.0 自带的 `resources/glm/zcode.cjs`，`ZCODE_NODE` 指向 Node.js 22+，`ZCODE_BUILTIN_PROVIDER_CONFIG_FILE` 指向桌面版内置 provider JSON。先安装 ZCode Desktop 4.0.0 与 `npm install -g acp-extension-zcode`，再用 `zcode login` 登录（已有会话 credentials 时可自动复用）。该行实测仅列出 `account:bigmodel-individual-coding-plan\GLM-5.3` 一个模型（GLM-5.3，推理强度 low/high/max，默认 max，text/image）。桌面程序和裸 TUI 都不是本引擎入口。登录前的 DSH 冒烟能到 initialize / session/new，但适配器因没有 provider registry snapshot 而拒绝选模；使用前先登录。登录后的 prompt 与权限行为尚未验证。
+ZCode 使用独立的第三方 ACP 适配器，不是 ZCode 官方 ACP：该行用 `node` 直接运行 `acp-extension-zcode` 0.91.0 的绝对路径 `dist/cli.js`（不是 `.cmd` 包装器），route env 中 `ZCODE_BIN` 指向独立的 `zcode-cli/glm/zcode.cjs`，`ZCODE_NODE` 指向 Node.js 22+，`ZCODE_BUILTIN_PROVIDER_CONFIG_FILE` 指向 `zcode-cli/config/provider/zcode-builtin.json`。这些文件是从 ZCode 4.0.0 桌面安装包抽出的独立 headless CLI（`zcode.cjs` 0.18.0）及配套 config provider JSON，放在独立的 `zcode-cli` 目录（默认 `D:/01_DevTools/dsh-engine-clis/zcode-cli`）。安装 `npm install -g acp-extension-zcode`，再用 `zcode login` 登录（已有会话 credentials 时可自动复用）。无需安装 ZCode 桌面程序或 TUI；本行只使用抽出的 headless CLI。该行实测仅列出 `account:bigmodel-individual-coding-plan\GLM-5.3` 一个模型（GLM-5.3，推理强度 low/high/max，默认 max，text/image）。登录前的 DSH 冒烟能到 initialize / session/new，但适配器因没有 provider registry snapshot 而拒绝选模；使用前先登录。登录后的 prompt 与权限行为尚未验证。
 
 会话标题、压缩、时间线与插件的辅助模型调用不会发给这些外部 CLI。它们优先使用引擎行的 `auxiliaryRoute: { provider, model }`；未配置时由 Harness 选用宿主当前的原生默认模型。因此无需在 bundle 中写入账号、提供方或模型 ID。
 
