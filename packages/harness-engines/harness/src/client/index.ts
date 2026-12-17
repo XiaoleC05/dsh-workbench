@@ -20,7 +20,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { EnginePane, EngineRow, type EnginePaneInjected } from './EngineMenu.tsx'
-import { EngineCenter } from './EngineCenter.tsx'
+import { EngineCenter, type EngineCenterInjected } from './EngineCenter.tsx'
 import { EnginePanelBody, EnginePanelFrame, EnginePanelIcon, PANEL_ID, type EnginePanelInjected } from './EnginePanel.tsx'
 import { CollaborationToggle, type CollaborationToggleInjected } from './CollaborationToggle.tsx'
 import { SessionRouteLabel, type SessionStatusInjected } from './SessionRouteLabel.tsx'
@@ -168,6 +168,7 @@ export function apply(ctx: Context): void {
     order: 10,
     label: engineCenterLabel,
     locale: NS,
+    inject: (): EngineCenterInjected => ({ request: actions.request }),
   }, EngineCenter))
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',

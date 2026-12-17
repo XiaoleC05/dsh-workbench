@@ -150,6 +150,7 @@ export function apply(ctx) {
         order: 10,
         label: engineCenterLabel,
         locale: NS,
+        inject: () => ({ request: actions.request }),
     }, EngineCenter));
     ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',

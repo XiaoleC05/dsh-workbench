@@ -1,9 +1,21 @@
-/** Plugins-page tab: a read-only catalog of eleven engines with native page navigation. */
+/** Plugins-page tab: information and explicit diagnostics for the eleven engine catalog entries. */
 import { type ReactNode } from 'react';
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
+import type { CheckRow, EngineActions } from '../preferences.ts';
 import type { NS } from './locales.ts';
-export type EngineCenterProps = PropsRuntime<'plugins.tab'> & PropsLocale<typeof NS>;
-/** Render the engine list or one engine introduction from the public plugins.tab owner props. */
-export declare function EngineCenter({ page, openPage, closePage, t }: EngineCenterProps): ReactNode;
+export interface EngineCenterInjected {
+    /** Existing Harness actions request; the page only ever calls the `check` diagnostic through it. */
+    readonly request?: NonNullable<EngineActions['request']> | undefined;
+}
+export type EngineCenterProps = PropsRuntime<'plugins.tab'> & PropsLocale<typeof NS> & InjectFace<EngineCenterInjected>;
+export type EngineCenterDetectionStatus = 'unchecked' | 'checking' | 'checked' | 'error' | 'cancelled' | 'missing';
+export interface EngineCenterDetection {
+    readonly status: EngineCenterDetectionStatus;
+    readonly row?: CheckRow;
+    readonly checkedAt?: number;
+    readonly error?: string;
+}
+/** Render the engine list or one engine detail page from the public plugins.tab owner props. */
+export declare function EngineCenter({ page, openPage, closePage, request, t }: EngineCenterProps): ReactNode;
 export default EngineCenter;
 //# sourceMappingURL=EngineCenter.d.ts.map
