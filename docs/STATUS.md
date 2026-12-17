@@ -2,6 +2,13 @@
 
 时间：2026-12-18 04:10（Asia/Shanghai）。
 
+## ZCode 桌面/TUI 清理（2026-12-18，已发布）
+
+- 用户要求删除 ZCode TUI 版本后，已运行官方卸载器卸载 ZCode Desktop 4.0.0，并删除其开始菜单/桌面快捷方式。仅保留从安装包抽出的 headless CLI 文件到 `D:\01_DevTools\dsh-engine-clis\zcode-cli`（`glm/` + `config/`，71 MB）；不再需要也不存在 `D:\01_DevTools\ZCode` 桌面程序目录。
+- `zcode.cmd` 指向 `...\zcode-cli\glm\zcode.cjs`，provider env 指向 `...\zcode-cli\config\provider\zcode-builtin.json`，不再启动任何桌面/TUI；`zcode --version` 0.18.0。
+- `harness-engine-zcode` 的 route env 同步切到 `zcode-cli` 路径（PR #215/Issue #214）；引擎中心文案改为“从 ZCode 4.0.0 安装包抽出的独立 headless CLI”，不再写依赖 ZCode Desktop 安装。已发布 `engines-v0.3.0-alpha.14`（commit `2baff54`）并重载；1307/6 测试通过，插件 287/257/0。
+- 未登录验证仍未变：ZCode 需要 `zcode login`；无 Desktop credential config 时真实 open 止于 `set_config_option`。
+
 ## 修订版第十轮开发记录（2026-12-18，ZCode ACP 接入，已发布）
 
 - 用户纠正：要的是引擎用无界面 CLI，不是桌面/TUI。ZCode 官方公开渠道只有桌面版 4.0.0（GitHub Release `ZCode-4.0.0-win-x64.exe`，SHA256 与 `SHA256SUMS` 匹配），未公开独立 Windows CLI 分发包。已安装到 `D:\01_DevTools\ZCode`。
