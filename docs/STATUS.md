@@ -1,6 +1,14 @@
 # 实施状态与验证记录
 
-时间：2026-12-18 05:20（Asia/Shanghai）。
+时间：2026-12-18 05:30（Asia/Shanghai）。
+
+## 第 18 轮真实验证（2026-12-18，OMP/MiniMax 的 resume 与 cancel）
+
+- OMP：用真实 prompt 会话 ID 在新进程调用 `session/load`，返回 `-32002 Resource not found`；调用其广告的 `session/resume` 同样失败。对照：未 prompt 的空 `session/new` 会话 `session/load` 成功，说明不是完全不支持 load。另建独立数据目录（复制 Pi 的模型/凭据配置并设 `PI_CODING_AGENT_DIR`）复测：42 个模型仍可见、default prompt 返回 OK，但 prompt 后 `session/load` 仍 `-32002 Resource not found`；临时数据目录已删除。
+- OMP 的 42 个模型来自继承的 `PI_CODING_AGENT_DIR=D:\01_DevTools\piagent-data\agent`；将其清空后握手只有 mode/thinking、没有 model 选项，确认 OMP 当前沿用 Pi 数据目录的模型配置，测试后未改其 route env。
+- MiniMax：用真实 prompt 会话 ID 调用 `session/load` 与广告的 `session/resume`，均返回 `-32602 Invalid params`（`sessionId: expected string, received undefined`）；调试脚本确认实际发送了 `{"sessionId":"mvs_...","cwd":"D:\01_DevTools\dsh-engine-clis\acp-probe","mcpServers":[]}`，请求中的 sessionId 未丢失。未定位到服务端内部原因，未改 bundle 配置。
+- `session/cancel` 计时测试：OMP 返回 `stopReason=cancelled`、`cancelRequested=true`、updates=3、chatLen=0；MiniMax 返回 `stopReason=cancelled`、`cancelRequested=true`、updates=5、chatLen=0。
+- 结论：OpenCode 的 session/load 已验证成功；OMP 与 MiniMax 的 `resume: [load]` 在真实 prompt 会话上仍不可用，需要上游修复或替代恢复方式。本轮只记录证据，未改代码或版本。
 
 ## 修订版第十一轮开发记录（2026-12-18，OMP/MiniMax 接入，已发布）
 
