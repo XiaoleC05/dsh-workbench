@@ -1,5 +1,5 @@
 ---
-description: "面向把 Antigravity、Grok Build、OpenCode、Kimi Code、ZCode 等 ACP Agent CLI 作为会话 Harness 运行的用户和维护者的通用 ACP 引擎：每个会话保持一个持久的 Agent 对话。"
+description: "面向把 Antigravity、Grok Build、OpenCode、Oh My Pi、Kimi Code、MiniMax Code、ZCode 等 ACP Agent CLI 作为会话 Harness 运行的用户和维护者的通用 ACP 引擎：每个会话保持一个持久的 Agent 对话。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-每个作为会话 Harness 运行的 ACP Agent CLI 挂载本插件的一行，例如 Antigravity（`agy acp`）、Grok Build（`grok agent stdio`）、OpenCode（`opencode acp`）、Kimi Code（`kimi acp`），或经第三方 `acp-extension-zcode` 适配器接入的 ZCode。使用该行提供方路由的会话保持一个 Agent 进程和一个 ACP 会话。每个模型步骤都是一轮 `session/prompt`，因此 Agent 在消息之间保留自己的上下文，并在重启或空闲释放之后恢复已记录的会话。CLI 保留自己的登录与工具；该行选择命令、模型以及对权限请求的应答。
+每个作为会话 Harness 运行的 ACP Agent CLI 挂载本插件的一行，例如 Antigravity（`agy acp`）、Grok Build（`grok agent stdio`）、OpenCode（`opencode acp`）、Oh My Pi（`omp --mode acp`）、Kimi Code（`kimi acp`）、MiniMax Code（`node .../@minimax-ai/code/cli.js acp`），或经第三方 `acp-extension-zcode` 适配器接入的 ZCode。使用该行提供方路由的会话保持一个 Agent 进程和一个 ACP 会话。每个模型步骤都是一轮 `session/prompt`，因此 Agent 在消息之间保留自己的上下文，并在重启或空闲释放之后恢复已记录的会话。CLI 保留自己的登录与工具；该行选择命令、模型以及对权限请求的应答。
 
 ## 目录
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-该行需要 [`dsh-harness`](../harness/README.zh.md) 提供的 `ctx.harness` 以及 `ctx.subprocess`。[`dsh-harness-bundle`](../harness-bundle/README.zh.md) 会插入 Antigravity、Grok Build、OpenCode、Kimi Code 与 ZCode 的行及其 preset。profile 补丁可以替换某行的配置，指向另一个可执行文件，例如不在 `PATH` 上的 CLI：
+该行需要 [`dsh-harness`](../harness/README.zh.md) 提供的 `ctx.harness` 以及 `ctx.subprocess`。[`dsh-harness-bundle`](../harness-bundle/README.zh.md) 会插入 Antigravity、Grok Build、OpenCode、Oh My Pi、Kimi Code、MiniMax Code 与 ZCode 的行及其 preset。profile 补丁可以替换某行的配置，指向另一个可执行文件，例如不在 `PATH` 上的 CLI：
 
 ```yaml
 - id: harness-engine-grok-build
@@ -75,6 +75,10 @@ OpenCode 由 bundle 配置为 `command: opencode`、`args: [acp]`、`resume: [lo
 
 Kimi Code 由 bundle 配置为 `command: kimi`、`args: [acp]`、`modelArgs: { insertAt: 0, model: ['-m', '{model}'] }`、`resume: [load]`。它的 3 个模型来自本地 Kimi Code provider 列表（上下文窗口 1048576，text/image 输入）；由于 ACP 选项映射与登录尚未实测，不声明 `configOptions`、`efforts` 或 `authenticate`。ACP 初始化成功，但未运行 `kimi login` 或 `kimi acp --login` 前，`session/new` 会要求认证。ACP 是否实际接受根级 `-m` 预选，需登录后验证。
 
+Oh My Pi（OMP 19.7.1）由 bundle 配置为 `command: omp`、`args: [--mode, acp]`、`configOptions: { model: model, effort: thinking }`、`resume: [load]`。42 个模型来自本地 OMP 广告目录（默认 `cc-switch-aicode-with/gpt-6.2-sol`）；每个模型声明 text/image 输入，thinking 提供 `off/auto/low/medium/high/xhigh/max`，默认 effort 为 `high`。现有本地凭据经 `authMethods` id `agent` 自动复用（无需额外登录步骤）。默认模型真实 ACP prompt 返回 `end_turn`；其他模型/thinking 组合、`resume: [load]` 与工具权限审批未逐一实测，广告的 `mode` 选项未映射。
+
+MiniMax Code（0.8.9）由 bundle 配置为 `command: node`、`args: ['D:/01_DevTools/dsh-engine-clis/minimax-code/node_modules/@minimax-ai/code/cli.js', acp]`（直接运行 CLI JS 入口，不是 `mcode.cmd`）、`configOptions: { model: model, effort: thinkingEffort }`、`resume: [load]`。5 个模型默认 `minimax/MiniMax-M3.1-Flash`；每个模型声明 text/image 输入，thinkingEffort 提供 `default/low/medium/high/xhigh/max`，默认 effort 为 `default`。握手不广告 `authMethods`；默认模型真实 prompt 返回 `end_turn`。其他模型/thinking 组合、`resume: [load]` 与工具权限审批未逐一实测。`permissionMode`（`default/auto/bypassPermissions`，当前 `auto`）是 MiniMax 自己的 configOption，不由 DSH 权限预设控制。广告的 `contextWindow` 选项未映射，因此不声明模型窗口；`mode` 选项也未映射。
+
 ZCode 由 bundle 通过独立的第三方 Apache-2.0 适配器 `acp-extension-zcode` 0.91.0 接入：`command: node`、`args: ['D:/01_DevTools/dsh-engine-clis/zcode-acp/node_modules/acp-extension-zcode/dist/cli.js']`（直接运行其绝对路径 `dist/cli.js`，不是 `.cmd` 包装器）、`configOptions: { model: model, effort: thought }`、`resume: [load]`。其 route env 将 `ZCODE_BIN` 设为独立的 `zcode-cli/glm/zcode.cjs`，`ZCODE_NODE` 设为 Node.js 22+，`ZCODE_BUILTIN_PROVIDER_CONFIG_FILE` 设为 `zcode-cli/config/provider/zcode-builtin.json`。这些文件是从 ZCode 4.0.0 桌面安装包抽出的独立 headless CLI（`zcode.cjs` 0.18.0）及配套 config provider JSON，放在独立的 `zcode-cli` 目录（默认 `D:/01_DevTools/dsh-engine-clis/zcode-cli`），无需安装或运行 ZCode 桌面程序/TUI。当前仅实测到 `account:bigmodel-individual-coding-plan\GLM-5.3` 一个模型（GLM-5.3，efforts low/high/max，默认 max，text/image）。安装 `npm install -g acp-extension-zcode`，再运行 `zcode login`；已有会话 credentials 时可自动复用。这不是 ZCode 官方 ACP。登录前的 DSH 冒烟能到 initialize / session/new，但适配器没有 provider registry snapshot，选模阶段失败；使用前先登录。登录后的 prompt 与权限尚未验证。
 
 选模对 ACP 配置选项采用 fail-closed。创建、恢复或加载会话时，引擎要求已广告的 select `model` 选项包含精确目标族或变体（若配置了独立 effort 选项且未命中模型变体，还要求已广告的 select effort 选项包含目标值）。每次 `session/set_config_option` 返回的完整 `configOptions` 都必须包含目标选项且 `currentValue` 精确匹配；同时设置 model 与 effort 时，最终返回快照必须同时满足两者。选项缺失、值未广告、返回为空/缺少目标选项或回读值不一致，都会在任何 `session/prompt` 之前以 `HARNESS_ENGINE_START_FAILED` 失败并释放进程。会话通过 `modelReceipt` 暴露 `accepted` 与 `completed` 阶段回执（可选 `onModelReceipt` 观察器）；`upstreamConfirmed` 保持 `false`，因为 ACP RPC 回显不能独立证明上游模型。旧式 `models.currentModelId` 不直接与族 ID 比较。
@@ -121,7 +125,7 @@ Agent 通过 `ctx.subprocess` 启动，在清理过的父环境之上叠加路�
 ## 进一步探索
 
 - [Harness 绑定](../harness/README.zh.md)——引擎注册、轮次输入与锁定。
-- [Harness bundle](../harness-bundle/README.zh.md)——随附的 Antigravity、Grok Build、OpenCode、Kimi Code 与 ZCode 行。
+- [Harness bundle](../harness-bundle/README.zh.md)——随附的 Antigravity、Grok Build、OpenCode、Oh My Pi、Kimi Code、MiniMax Code 与 ZCode 行。
 - [ACP 子代理](../../subagent/subagent-acp/README.zh.md)——一次性的 ACP 委派后端。
 - [子进程接缝](../../subprocess/subprocess/README.zh.md)——进程环境清理与终止。
 

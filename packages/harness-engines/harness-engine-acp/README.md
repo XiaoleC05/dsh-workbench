@@ -1,5 +1,5 @@
 ---
-description: "The generic ACP engine for users and maintainers who run an ACP agent CLI, such as Antigravity, Grok Build, OpenCode, Kimi Code, or ZCode, as a Session harness with one persistent agent conversation per Session."
+description: "The generic ACP engine for users and maintainers who run an ACP agent CLI, such as Antigravity, Grok Build, OpenCode, Oh My Pi, Kimi Code, MiniMax Code, or ZCode, as a Session harness with one persistent agent conversation per Session."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Mount one row per ACP agent CLI that runs as a Session harness, such as Antigravity (`agy acp`), Grok Build (`grok agent stdio`), OpenCode (`opencode acp`), Kimi Code (`kimi acp`), or ZCode through the third-party `acp-extension-zcode` adapter. A Session using one of that row's provider routes keeps one agent process and one ACP session. Each model step is one `session/prompt` turn, so the agent keeps its context between messages and resumes the recorded session after a restart or an idle release. The CLI keeps its own sign-in and tools; the row chooses the command, model, and permission answers.
+Mount one row per ACP agent CLI that runs as a Session harness, such as Antigravity (`agy acp`), Grok Build (`grok agent stdio`), OpenCode (`opencode acp`), Oh My Pi (`omp --mode acp`), Kimi Code (`kimi acp`), MiniMax Code (`node .../@minimax-ai/code/cli.js acp`), or ZCode through the third-party `acp-extension-zcode` adapter. A Session using one of that row's provider routes keeps one agent process and one ACP session. Each model step is one `session/prompt` turn, so the agent keeps its context between messages and resumes the recorded session after a restart or an idle release. The CLI keeps its own sign-in and tools; the row chooses the command, model, and permission answers.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ Mount one row per ACP agent CLI that runs as a Session harness, such as Antigrav
 <a id="use-this-package"></a>
 ## Use this package
 
-The row needs `ctx.harness` from [`dsh-harness`](../harness/README.md) and `ctx.subprocess`. [`dsh-harness-bundle`](../harness-bundle/README.md) inserts rows for Antigravity, Grok Build, OpenCode, Kimi Code, and ZCode with their presets. A profile patch replaces a row's config to point at another executable, such as a CLI outside `PATH`:
+The row needs `ctx.harness` from [`dsh-harness`](../harness/README.md) and `ctx.subprocess`. [`dsh-harness-bundle`](../harness-bundle/README.md) inserts rows for Antigravity, Grok Build, OpenCode, Oh My Pi, Kimi Code, MiniMax Code, and ZCode with their presets. A profile patch replaces a row's config to point at another executable, such as a CLI outside `PATH`:
 
 ```yaml
 - id: harness-engine-grok-build
@@ -75,6 +75,10 @@ OpenCode is configured by the bundle with `command: opencode`, `args: [acp]`, `r
 
 Kimi Code is configured by the bundle with `command: kimi`, `args: [acp]`, `modelArgs: { insertAt: 0, model: ['-m', '{model}'] }`, and `resume: [load]`. Its three models come from the local Kimi Code provider list (context window 1048576, text/image input); `configOptions`, `efforts`, and `authenticate` are omitted because ACP option mapping and sign-in are not verified yet. ACP initialization succeeds, but `session/new` requires authentication until `kimi login` or `kimi acp --login` is run. Whether ACP actually accepts root-level `-m` preselection remains unverified until sign-in.
 
+Oh My Pi (OMP 19.7.1) is configured by the bundle with `command: omp`, `args: [--mode, acp]`, `configOptions: { model: model, effort: thinking }`, and `resume: [load]`. Its 42 models are the locally advertised OMP catalog (default `cc-switch-aicode-with/gpt-6.2-sol`); each declares text/image input, thinking offers `off/auto/low/medium/high/xhigh/max`, and the default effort is `high`. Existing local credentials are reused through `authMethods` id `agent` (no extra sign-in step). A real default-model ACP prompt returned `end_turn`; other model/thinking combinations, `resume: [load]`, and tool permission approvals are not individually tested, and the advertised `mode` option is not mapped.
+
+MiniMax Code (0.8.9) is configured by the bundle with `command: node`, `args: ['D:/01_DevTools/dsh-engine-clis/minimax-code/node_modules/@minimax-ai/code/cli.js', acp]` (directly running the CLI JS entry, not `mcode.cmd`), `configOptions: { model: model, effort: thinkingEffort }`, and `resume: [load]`. Its five models default to `minimax/MiniMax-M3.1-Flash`; each declares text/image input, thinkingEffort offers `default/low/medium/high/xhigh/max`, and the default effort is `default`. The handshake advertises no `authMethods`; a real default-model prompt returned `end_turn`. Other model/thinking combinations, `resume: [load]`, and tool permission approvals are not individually tested. `permissionMode` (`default/auto/bypassPermissions`, currently `auto`) is MiniMax's own configOption and is not controlled by DSH permission presets. Its advertised `contextWindow` option is not mapped, so no model window is declared; the `mode` option is not mapped either.
+
 ZCode is configured by the bundle through the separate third-party Apache-2.0 adapter `acp-extension-zcode` 0.91.0: `command: node`, `args: ['D:/01_DevTools/dsh-engine-clis/zcode-acp/node_modules/acp-extension-zcode/dist/cli.js']` (its absolute `dist/cli.js`, not a `.cmd` shim), `configOptions: { model: model, effort: thought }`, and `resume: [load]`. Its route env sets `ZCODE_BIN` to the standalone `zcode-cli/glm/zcode.cjs`, `ZCODE_NODE` to Node.js 22+, and `ZCODE_BUILTIN_PROVIDER_CONFIG_FILE` to `zcode-cli/config/provider/zcode-builtin.json`. These files are the standalone headless CLI extracted from the ZCode 4.0.0 desktop installer (`zcode.cjs` 0.18.0) plus its config provider JSON; keep them in the standalone `zcode-cli` directory (default `D:/01_DevTools/dsh-engine-clis/zcode-cli`), with no ZCode desktop app or TUI required. The one observed model is `account:bigmodel-individual-coding-plan\GLM-5.3` (GLM-5.3, efforts low/high/max, default max, text/image). Install `npm install -g acp-extension-zcode`, then run `zcode login`; existing Session credentials can be reused automatically. This is not an official ZCode ACP. A pre-login DSH smoke reached initialize/session new but failed at model selection because the adapter had no provider-registry snapshot; sign in before using this row. Login-dependent prompts and permissions are unverified.
 
 Model selection is fail-closed for ACP config options. On create, resume, or load, the engine requires an advertised select `model` option containing the exact target family or variant (and an advertised select effort option containing the target when a separate effort option is configured and no model variant applies). Each `session/set_config_option` response must include the full `configOptions` with the expected `currentValue`; when both model and effort are set, the final response must still match both. A missing option, unadvertised value, empty/partial return, or mismatched echo fails startup with `HARNESS_ENGINE_START_FAILED` before any `session/prompt` and releases the process. The conversation exposes `modelReceipt` with `accepted` and `completed` stages (and an optional `onModelReceipt` observer); `upstreamConfirmed` remains `false` because an ACP RPC echo is not independent evidence of the upstream model. Legacy `models.currentModelId` fields are not compared directly with family IDs.
@@ -121,7 +125,7 @@ The agent starts through `ctx.subprocess` with the route's `env` and resolved cr
 ## Further Exploration
 
 - [Harness binding](../harness/README.md) — engine registration, turn input, and the lock.
-- [Harness bundle](../harness-bundle/README.md) — the shipped Antigravity, Grok Build, OpenCode, Kimi Code, and ZCode rows.
+- [Harness bundle](../harness-bundle/README.md) — the shipped Antigravity, Grok Build, OpenCode, Oh My Pi, Kimi Code, MiniMax Code, and ZCode rows.
 - [ACP subagent](../../subagent/subagent-acp/README.md) — the one-shot ACP delegation backend.
 - [Subprocess seam](../../subprocess/subprocess/README.md) — process environment scrubbing and teardown.
 

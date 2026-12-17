@@ -192,4 +192,52 @@ describe('harness bundle routes', () => {
     expect(patch.match(/ZCODE_NODE:/gmu)).toHaveLength(1)
     expect(patch.match(/ZCODE_BUILTIN_PROVIDER_CONFIG_FILE:/gmu)).toHaveLength(1)
   })
+
+  it('adds Oh My Pi as an ACP engine with all 42 advertised models and thinking configOptions', () => {
+    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+    const row = patch.split(/^ {4}- id: harness-engine-oh-my-pi\s*$/mu)[1]!.split(/^ {4}- id: /mu)[0]!
+    expect(row).toMatch(/^ {6}name: 'dsh-harness-engine-acp'\s*$/mu)
+    for (const line of ['engine: oh-my-pi', 'displayName: Oh My Pi', 'preset: harness-oh-my-pi', 'command: omp', 'args: [--mode, acp]', 'resume: [load]']) {
+      expect(row).toMatch(new RegExp(`^ {8}${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'mu'))
+    }
+    expect(row).toMatch(/^ {8}configOptions:\s*\r?\n {10}model: model\s*\r?\n {10}effort: thinking\s*$/mu)
+    expect(row).not.toMatch(/^\s+modelArgs:/mu)
+    expect(row).not.toMatch(/^\s+env:/mu)
+    const ids = [...row.matchAll(/^ {14}- id: (\S+)\s*$/gmu)].map(match => match[1])
+    expect(ids).toEqual(['cc-switch-aicode-with/gpt-6.2-sol', 'cc-switch-aicode-with/gpt-6-sol', 'cc-switch-aicode-with/gpt-6-astra', 'cc-switch-aicode-with/claude-fable-5', 'cc-switch-aicode-with/claude-fable-5-1', 'cc-switch-aicode-with/claude-fable-5-2', 'cc-switch-aicode-with/claude-haiku-4-5-20251001', 'cc-switch-aicode-with/claude-haiku-5-5', 'cc-switch-aicode-with/claude-opus-4-6', 'cc-switch-aicode-with/claude-opus-4-7', 'cc-switch-aicode-with/claude-opus-4-8', 'cc-switch-aicode-with/claude-opus-5', 'cc-switch-aicode-with/claude-opus-5-5', 'cc-switch-aicode-with/claude-sonnet-4-6', 'cc-switch-aicode-with/claude-sonnet-5', 'cc-switch-aicode-with/claude-sonnet-5-5', 'cc-switch-aicode-with/gemini-3-flash-preview', 'cc-switch-aicode-with/gemini-3.8-flash', 'cc-switch-aicode-with/gemini-4-argon', 'cc-switch-aicode-with/gemini-4-carbon', 'cc-switch-aicode-with/gemini-4-hydrogen', 'cc-switch-aicode-with/gemini-4-neon', 'cc-switch-aicode-with/gemini-decision-1', 'cc-switch-aicode-with/gpt-5.6-sol', 'cc-switch-aicode-with/gpt-5.6-terra', 'cc-switch-aicode-with/gpt-6.1-sol', 'cc-switch-aicode-with/gpt-6.1-terra', 'cc-switch-aicode-with/gpt-6.2-astra', 'cc-switch-aicode-with/gpt-6.3-astra', 'cc-switch-aicode-with/gpt-image-2', 'cc-switch-aicode-with/gpt-image-2-beta', 'cc-switch-aicode-with/gpt-image-2.5-flare', 'cc-switch-aicode-with/gpt-image-2.5-sunburst', 'cc-switch-aicode-with/gpt-image-2.6-flare', 'cc-switch-aicode-with/gpt-image-2.6-flare-beta', 'cc-switch-aicode-with/gpt-image-2.6-sunburst', 'cc-switch-aicode-with/gpt-image-2.6-sunburst-beta', 'cc-switch-aicode-with/grok-4.5', 'cc-switch-aicode-with/grok-4.6', 'cc-switch-aicode-with/grok-4.7', 'cc-switch-aicode-with/grok-4.7-build-fast', 'cc-switch-aicode-with/grok-imagine-image-2.0'])
+    const names = [...row.matchAll(/^ {16}name: ([^\r\n]+?)\s*$/gmu)].map(match => match[1])
+    expect(names).toEqual(['GPT-6.2 Sol', 'GPT-6 Sol', 'GPT-6 Astra', 'claude-fable-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-haiku-4-5-20251001', 'claude-haiku-5-5', 'claude-opus-4-6', 'claude-opus-4-7', 'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5-5', 'claude-sonnet-4-6', 'claude-sonnet-5', 'claude-sonnet-5-5', 'gemini-3-flash-preview', 'gemini-3.8-flash', 'gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-decision-1', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.3-astra', 'gpt-image-2', 'gpt-image-2-beta', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst', 'gpt-image-2.6-flare', 'gpt-image-2.6-flare-beta', 'gpt-image-2.6-sunburst', 'gpt-image-2.6-sunburst-beta', 'grok-4.5', 'grok-4.6', 'grok-4.7', 'grok-4.7-build-fast', 'grok-imagine-image-2.0'])
+    expect([...row.matchAll(/^ {16}efforts: \[off, auto, low, medium, high, xhigh, max\]\s*$/gmu)]).toHaveLength(42)
+    expect([...row.matchAll(/^ {16}defaultEffort: high\s*$/gmu)]).toHaveLength(42)
+    expect([...row.matchAll(/^ {16}inputModalities: \[text, image\]\s*$/gmu)]).toHaveLength(42)
+    expect(row).not.toMatch(/^\s+contextWindow:/mu)
+    expect([...row.matchAll(/^ {16}default: true\s*$/gmu)]).toHaveLength(1)
+    expect(row.split(/^ {14}- id: cc-switch-aicode-with\/gpt-6\.2-sol\s*$/mu)[1]!.split(/^ {14}- id: /mu)[0]!)
+      .toMatch(/^ {16}default: true\s*$/mu)
+  })
+
+  it('adds MiniMax Code as a node-launched ACP engine with all five advertised models and thinkingEffort configOptions', () => {
+    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+    const rows = patch.split(/^ {4}- id: /mu).slice(1)
+    const row = rows.find(item => /^harness-engine-minimax-code\s*\r?\n/u.test(item))!
+    expect(row).toMatch(/^ {6}name: 'dsh-harness-engine-acp'\s*$/mu)
+    for (const line of ['engine: minimax-code', 'displayName: MiniMax Code', 'preset: harness-minimax-code', 'command: node', 'resume: [load]']) {
+      expect(row).toMatch(new RegExp(`^ {8}${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'mu'))
+    }
+    expect(row).toContain("args: ['D:/01_DevTools/dsh-engine-clis/minimax-code/node_modules/@minimax-ai/code/cli.js', acp]")
+    expect(row).not.toContain('mcode.cmd')
+    expect(row).toMatch(/^ {8}configOptions:\s*\r?\n {10}model: model\s*\r?\n {10}effort: thinkingEffort\s*$/mu)
+    expect(row).not.toMatch(/^\s+modelArgs:/mu)
+    const ids = [...row.matchAll(/^ {14}- id: (\S+)\s*$/gmu)].map(match => match[1])
+    expect(ids).toEqual(['minimax/MiniMax-M4', 'minimax/DeepSeek-Flash', 'minimax/MiniMax-M3.1-Flash', 'minimax/MiniMax-M3#none-thinking', 'minimax/MiniMax-M3#thinking'])
+    const names = [...row.matchAll(/^ {16}name: ([^\r\n]+?)\s*$/gmu)].map(match => match[1])
+    expect(names).toEqual(['M4', 'DeepSeek-Flash-1214', 'M3.1-Flash', 'M3', 'M3 · thinking'])
+    expect([...row.matchAll(/^ {16}efforts: \[default, low, medium, high, xhigh, max\]\s*$/gmu)]).toHaveLength(5)
+    expect([...row.matchAll(/^ {16}defaultEffort: default\s*$/gmu)]).toHaveLength(5)
+    expect([...row.matchAll(/^ {16}inputModalities: \[text, image\]\s*$/gmu)]).toHaveLength(5)
+    expect(row).not.toMatch(/^\s+contextWindow:/mu)
+    expect([...row.matchAll(/^ {16}default: true\s*$/gmu)]).toHaveLength(1)
+    expect(row.split(/^ {14}- id: minimax\/MiniMax-M3\.1-Flash\s*$/mu)[1]!.split(/^ {14}- id: /mu)[0]!)
+      .toMatch(/^ {16}default: true\s*$/mu)
+  })
 })

@@ -34,16 +34,16 @@ export const ENGINE_CENTER_ENTRIES = [
         install: { kind: 'command', commands: ['npm install -g @opencode/cli', 'opencode --version'] }, checkName: 'OpenCode',
     },
     {
-        id: 'oh-my-pi', name: 'Oh My Pi', integration: 'catalog',
-        install: { kind: 'command', commands: ['irm https://omp.sh/install.ps1 | iex', 'omp --version', 'omp login'] },
+        id: 'oh-my-pi', name: 'Oh My Pi', integration: 'integrated',
+        install: { kind: 'command', commands: ['irm https://omp.sh/install.ps1 | iex', 'omp --version', 'omp login'] }, checkName: 'Oh My Pi',
     },
     {
         id: 'kimi-code-cli', name: 'Kimi Code CLI', integration: 'integrated',
         install: { kind: 'command', commands: ['irm https://code.kimi.com/kimi-code/install.ps1 | iex', 'kimi --version', 'kimi login'] }, checkName: 'Kimi Code',
     },
     {
-        id: 'minimax-code', name: 'MiniMax Code', integration: 'catalog',
-        install: { kind: 'command', commands: ['npm install -g @minimax-ai/code', 'mcode --version', 'mcode login'] },
+        id: 'minimax-code', name: 'MiniMax Code', integration: 'integrated',
+        install: { kind: 'command', commands: ['npm install -g @minimax-ai/code', 'mcode --version', 'mcode login'] }, checkName: 'MiniMax Code',
     },
     {
         id: 'zcode', name: 'ZCode', integration: 'integrated',

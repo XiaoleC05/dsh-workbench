@@ -35,7 +35,9 @@ const CATALOG: ModelCatalogSnapshot = {
     { id: 'claude-code', name: 'Claude Code', provider: 'claude', model: 'claude-fable-5-2', providers: ['claude'] },
     { id: 'codex', name: 'Codex', provider: 'openai', model: 'gpt-5-codex' },
     { id: 'opencode', name: 'OpenCode', provider: 'opencode', model: 'opencode/big-pickle', providers: ['opencode'] },
+    { id: 'oh-my-pi', name: 'Oh My Pi', provider: 'oh-my-pi', model: 'cc-switch-aicode-with/gpt-6.2-sol', providers: ['oh-my-pi'] },
     { id: 'kimi-code', name: 'Kimi Code', provider: 'kimi-code', model: 'kimi-code/k3', providers: ['kimi-code'] },
+    { id: 'minimax-code', name: 'MiniMax Code', provider: 'minimax-code', model: 'minimax/MiniMax-M3.1-Flash', providers: ['minimax-code'] },
     { id: 'zcode', name: 'ZCode', provider: 'zcode', model: 'account:bigmodel-individual-coding-plan\\GLM-5.3', providers: ['zcode'] },
   ],
   groups: [
@@ -43,7 +45,9 @@ const CATALOG: ModelCatalogSnapshot = {
     { id: 'claude', models: [{ id: 'claude-fable-5-2', name: 'Claude Fable' }, { id: 'claude-sonnet-4-5', name: 'Claude Sonnet' }] },
     { id: 'openai', models: [{ id: 'gpt-5-codex', name: 'GPT-5 Codex' }] },
     { id: 'opencode', models: [{ id: 'opencode/big-pickle', name: 'Big Pickle' }, { id: 'opencode/deepseek-v4.1-flash-free', name: 'DeepSeek V4.1 Flash 1214 Free' }] },
+    { id: 'oh-my-pi', models: [{ id: 'cc-switch-aicode-with/gpt-6.2-sol', name: 'GPT-6.2 Sol' }] },
     { id: 'kimi-code', models: [{ id: 'kimi-code/k3', name: 'K3' }, { id: 'kimi-code/kimi-for-coding', name: 'K2.7 Coding' }, { id: 'kimi-code/kimi-for-coding-highspeed', name: 'K2.7 Coding Highspeed' }] },
+    { id: 'minimax-code', models: [{ id: 'minimax/MiniMax-M3.1-Flash', name: 'M3.1-Flash' }, { id: 'minimax/MiniMax-M4', name: 'M4' }] },
     { id: 'zcode', models: [{ id: 'account:bigmodel-individual-coding-plan\\GLM-5.3', name: 'GLM-5.3' }] },
   ],
 }
@@ -95,7 +99,7 @@ describe('engine center', () => {
       'OpenCode', 'Oh My Pi', 'Kimi Code CLI', 'MiniMax Code', 'ZCode',
     ])
     expect(ENGINE_CENTER_ENTRIES.filter(isEngineCenterDetectable).map(entry => entry.name)).toEqual([
-      'DeepSeek Harness', 'Claude Code', 'Codex', 'Pi', 'Antigravity', 'Grok Build', 'OpenCode', 'Kimi Code CLI', 'ZCode',
+      'DeepSeek Harness', 'Claude Code', 'Codex', 'Pi', 'Antigravity', 'Grok Build', 'OpenCode', 'Oh My Pi', 'Kimi Code CLI', 'MiniMax Code', 'ZCode',
     ])
     const cards = screen.getAllByRole('button', { name: /^查看 .+ 介绍$/u })
     expect(cards).toHaveLength(11)
@@ -374,23 +378,6 @@ describe('engine center', () => {
     expect(container.textContent).toContain('opencode')
   })
 
-  it('keeps the remaining two catalog-only engines disabled after ZCode integration', () => {
-    for (const id of ['oh-my-pi', 'minimax-code'] as const) {
-      const { value, request, openConfig, closePage } = makeProps(id)
-      const { container } = render(<EngineCenter {...value} />)
-      for (const name of [zh['center.action.configure'], zh['center.action.detect'], zh['center.action.test']]) {
-        expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true)
-      }
-      expect(screen.queryByLabelText(zh['center.probe.session'])).toBeNull()
-      expect(screen.getByText(zh['center.action.testCatalog'])).toBeTruthy()
-      expect(container.querySelector('[data-engine-center="detail"]')?.getAttribute('data-engine-id')).toBe(id)
-      expect(request).not.toHaveBeenCalled()
-      expect(openConfig).not.toHaveBeenCalled()
-      expect(closePage).not.toHaveBeenCalled()
-      cleanup()
-    }
-  })
-
   it('enables Kimi Code configuration, environment detection, install guidance, and explicit model testing', async () => {
     const request = vi.fn(async (method: string) => {
       if (method === 'check') return [{ name: 'Kimi Code', installed: '已安装', auth: '需由引擎确认', network: '未配置服务地址', models: '已配置 kimi-code/k3' }]
@@ -425,26 +412,6 @@ describe('engine center', () => {
     expect(container.querySelector('[data-probe-result="attempt"]')).not.toBeNull()
   })
 
-  it('shows official install commands for OMP and MiniMax while keeping them catalog-only', () => {
-    for (const [id, commands] of [
-      ['oh-my-pi', ['irm https://omp.sh/install.ps1 | iex', 'omp --version', 'omp login']],
-      ['minimax-code', ['npm install -g @minimax-ai/code', 'mcode --version', 'mcode login']],
-    ] as const) {
-      const { value, request, openConfig, closePage } = makeProps(id)
-      render(<EngineCenter {...value} />)
-      for (const name of [zh['center.action.configure'], zh['center.action.detect'], zh['center.action.test']]) {
-        expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true)
-      }
-      fireEvent.click(screen.getByRole('button', { name: zh['center.action.installOpen'] }))
-      for (const command of commands) expect(screen.getByText(command)).toBeTruthy()
-      expect(screen.getByText(zh['center.action.installSafety'])).toBeTruthy()
-      expect(request).not.toHaveBeenCalled()
-      expect(openConfig).not.toHaveBeenCalled()
-      expect(closePage).not.toHaveBeenCalled()
-      cleanup()
-    }
-  })
-
   it('describes Kimi Code as integrated and points unauthenticated users at kimi login', () => {
     for (const dictionary of [zh, en]) {
       expect(dictionary['center.engine.kimi-code-cli.intro']).toContain('kimi login')
@@ -452,6 +419,108 @@ describe('engine center', () => {
     }
     expect(zh['center.engine.kimi-code-cli.intro']).not.toMatch(/尚未提供.*运行行|没有.*运行行/u)
     expect(en['center.engine.kimi-code-cli.intro']).not.toMatch(/no .*runtime row|does not yet provide/iu)
+  })
+
+  it('enables Oh My Pi configuration, environment detection, install guidance, and explicit model testing with the default model', async () => {
+    const modelId = 'cc-switch-aicode-with/gpt-6.2-sol'
+    const request = vi.fn(async (method: string) => {
+      if (method === 'check') return [{ name: 'Oh My Pi', installed: '已安装', auth: '需由引擎确认', network: '未配置服务地址', models: '已配置 ' + modelId }]
+      if (method === 'probe-receipt') return { accepted: true, completed: true, upstreamConfirmed: false, message: '模型已回复，用时 10 ms。' }
+      return null
+    })
+    const { value, request: requestSpy, openConfig, closePage } = makeProps('oh-my-pi', { request })
+    const { container } = render(<EngineCenter {...value} />)
+    expect(requestSpy).not.toHaveBeenCalled()
+    const configure = screen.getByRole('button', { name: zh['center.action.configure'] }) as HTMLButtonElement
+    const detect = screen.getByRole('button', { name: zh['center.action.detect'] }) as HTMLButtonElement
+    expect(configure.disabled).toBe(false)
+    expect(detect.disabled).toBe(false)
+    expect((screen.getByLabelText(zh['center.probe.engine']) as HTMLSelectElement).value).toBe('oh-my-pi')
+    expect((screen.getByLabelText(zh['center.probe.target']) as HTMLSelectElement).value).toBe(JSON.stringify(['oh-my-pi', modelId]))
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.installOpen'] }))
+    for (const command of ['irm https://omp.sh/install.ps1 | iex', 'omp --version', 'omp login']) {
+      expect(screen.getByText(command)).toBeTruthy()
+    }
+    fireEvent.click(configure)
+    expect(closePage).toHaveBeenCalledOnce()
+    expect(openConfig).toHaveBeenCalledOnce()
+    expect(requestSpy).not.toHaveBeenCalled()
+    fireEvent.click(detect)
+    await waitFor(() => expect(container.querySelector('[data-check-row="installed"]')?.textContent).toContain('已安装'))
+    expect(container.querySelector('[data-status="checked"]')).not.toBeNull()
+    fireEvent.change(screen.getByLabelText(zh['center.probe.session']), { target: { value: 'session-alpha' } })
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.test'] }))
+    await waitFor(() => expect(container.querySelector('[data-probe-result="last"]')).not.toBeNull())
+    expect(requestSpy.mock.calls.map(call => call[0])).toEqual(['check', 'probe-receipt'])
+    expect(requestSpy.mock.calls[1]![1]).toEqual({ sessionId: 'session-alpha', provider: 'oh-my-pi', model: modelId })
+    expect(container.querySelector('[data-probe-result="last"]')?.textContent).toContain('Oh My Pi')
+  })
+
+  it('enables MiniMax Code configuration, environment detection, install guidance, and explicit model testing with the default model', async () => {
+    const modelId = 'minimax/MiniMax-M3.1-Flash'
+    const request = vi.fn(async (method: string) => {
+      if (method === 'check') return [{ name: 'MiniMax Code', installed: '已安装', auth: '需由引擎确认', network: '未配置服务地址', models: '已配置 ' + modelId }]
+      if (method === 'probe-receipt') return { accepted: true, completed: true, upstreamConfirmed: false, message: '模型已回复，用时 10 ms。' }
+      return null
+    })
+    const { value, request: requestSpy, openConfig, closePage } = makeProps('minimax-code', { request })
+    const { container } = render(<EngineCenter {...value} />)
+    expect(requestSpy).not.toHaveBeenCalled()
+    const configure = screen.getByRole('button', { name: zh['center.action.configure'] }) as HTMLButtonElement
+    const detect = screen.getByRole('button', { name: zh['center.action.detect'] }) as HTMLButtonElement
+    expect(configure.disabled).toBe(false)
+    expect(detect.disabled).toBe(false)
+    expect((screen.getByLabelText(zh['center.probe.engine']) as HTMLSelectElement).value).toBe('minimax-code')
+    expect((screen.getByLabelText(zh['center.probe.target']) as HTMLSelectElement).value).toBe(JSON.stringify(['minimax-code', modelId]))
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.installOpen'] }))
+    for (const command of ['npm install -g @minimax-ai/code', 'mcode --version', 'mcode login']) {
+      expect(screen.getByText(command)).toBeTruthy()
+    }
+    fireEvent.click(configure)
+    expect(closePage).toHaveBeenCalledOnce()
+    expect(openConfig).toHaveBeenCalledOnce()
+    expect(requestSpy).not.toHaveBeenCalled()
+    fireEvent.click(detect)
+    await waitFor(() => expect(container.querySelector('[data-check-row="installed"]')?.textContent).toContain('已安装'))
+    expect(container.querySelector('[data-status="checked"]')).not.toBeNull()
+    fireEvent.change(screen.getByLabelText(zh['center.probe.session']), { target: { value: 'session-alpha' } })
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.test'] }))
+    await waitFor(() => expect(container.querySelector('[data-probe-result="last"]')).not.toBeNull())
+    expect(requestSpy.mock.calls.map(call => call[0])).toEqual(['check', 'probe-receipt'])
+    expect(requestSpy.mock.calls[1]![1]).toEqual({ sessionId: 'session-alpha', provider: 'minimax-code', model: modelId })
+    expect(container.querySelector('[data-probe-result="last"]')?.textContent).toContain('MiniMax Code')
+  })
+
+  it('describes Oh My Pi as an integrated ACP engine with 42 models and thinking configOptions', () => {
+    for (const dictionary of [zh, en]) {
+      expect(dictionary['center.engine.oh-my-pi.intro']).toContain('omp --mode acp')
+      expect(dictionary['center.engine.oh-my-pi.intro']).toContain('19.7.1')
+      expect(dictionary['center.engine.oh-my-pi.feature.2']).toContain('42')
+      expect(dictionary['center.engine.oh-my-pi.feature.2']).toContain('cc-switch-aicode-with/gpt-6.2-sol')
+      expect(dictionary['center.engine.oh-my-pi.feature.2']).toContain('thinking')
+      expect(dictionary['center.engine.oh-my-pi.feature.3']).toContain('end_turn')
+      expect(dictionary['center.engine.oh-my-pi.limit.2']).toContain('resume [load]')
+    }
+    expect(zh['center.engine.oh-my-pi.intro']).not.toMatch(/尚未接入|仅介绍|没有 Harness 运行行/u)
+    expect(en['center.engine.oh-my-pi.intro']).not.toMatch(/no Harness runtime row|not integrated yet|no runtime row/iu)
+  })
+
+  it('describes MiniMax Code as integrated and states its permissionMode and contextWindow limits', () => {
+    for (const dictionary of [zh, en]) {
+      expect(dictionary['center.engine.minimax-code.intro']).toContain('cli.js acp')
+      expect(dictionary['center.engine.minimax-code.intro']).toContain('0.8.9')
+      expect(dictionary['center.engine.minimax-code.intro']).toContain('permissionMode')
+      expect(dictionary['center.engine.minimax-code.intro']).toMatch(/DSH/u)
+      expect(dictionary['center.engine.minimax-code.feature.2']).toContain('minimax/MiniMax-M3.1-Flash')
+      expect(dictionary['center.engine.minimax-code.feature.2']).toContain('thinkingEffort')
+      expect(dictionary['center.engine.minimax-code.feature.3']).toContain('end_turn')
+      expect(dictionary['center.engine.minimax-code.limit.1']).toContain('permissionMode')
+      expect(dictionary['center.engine.minimax-code.limit.1']).toContain('auto')
+      expect(dictionary['center.engine.minimax-code.limit.2']).toContain('contextWindow')
+      expect(dictionary['center.engine.minimax-code.limit.2']).toContain('resume [load]')
+    }
+    expect(zh['center.engine.minimax-code.intro']).not.toMatch(/尚未接入|仅介绍|没有 Harness 运行行/u)
+    expect(en['center.engine.minimax-code.intro']).not.toMatch(/no Harness runtime row|not integrated yet|no runtime row/iu)
   })
 
   it('enables ZCode configuration, detection, install guidance, and explicit model testing with the backslash model id', async () => {
@@ -614,34 +683,6 @@ describe('engine center', () => {
     await Promise.resolve()
     expect(screen.queryByText('已安装')).toBeNull()
     expect(screen.getByText(zh['center.detect.cancelled'])).toBeTruthy()
-  })
-
-  it('disables detection, configuration and model testing for catalog-only engines and explains that they are not integrated', () => {
-    const { value, install, request, openConfig, closePage } = makeProps('oh-my-pi')
-    render(<EngineCenter {...value} />)
-    const detect = screen.getByRole('button', { name: zh['center.action.detect'] }) as HTMLButtonElement
-    expect(detect.disabled).toBe(true)
-    const configure = screen.getByRole('button', { name: zh['center.action.configure'] }) as HTMLButtonElement
-    expect(configure.disabled).toBe(true)
-    const test = screen.getByRole('button', { name: zh['center.action.test'] }) as HTMLButtonElement
-    expect(test.disabled).toBe(true)
-    expect(screen.getByText(zh['center.action.testCatalog'])).toBeTruthy()
-    expect(screen.queryByLabelText(zh['center.probe.session'])).toBeNull()
-    expect(screen.queryByLabelText(zh['center.probe.engine'])).toBeNull()
-    expect(screen.queryByLabelText(zh['center.probe.target'])).toBeNull()
-    expect(screen.getByText(zh['center.action.configureCatalog'])).toBeTruthy()
-    expect(screen.getByText(zh['center.action.configureCatalog']).textContent).toContain('尚未接入')
-    expect(screen.getByText(zh['center.detect.catalog'])).toBeTruthy()
-    expect(screen.getByText(zh['center.detect.catalog']).textContent).toContain('尚未接入')
-    expect(screen.queryByText(zh['center.detect.notRun'])).toBeNull()
-    expect(screen.getByText(zh['center.badge.catalog'])).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: zh['center.action.installOpen'] }))
-    expect(screen.getByText('omp login')).toBeTruthy()
-    expect(screen.queryByText('npm install -g acp-extension-zcode')).toBeNull()
-    expect(install).not.toHaveBeenCalled()
-    expect(request).not.toHaveBeenCalled()
-    expect(openConfig).not.toHaveBeenCalled()
-    expect(closePage).not.toHaveBeenCalled()
   })
 
   it('disables detection with a reason when the Host exposes no diagnostic request', () => {
