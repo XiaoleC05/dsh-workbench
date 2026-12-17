@@ -151,8 +151,8 @@ test('session state and delayed requests never cross between conversations', asy
   await b.load()
   pending.resolve(success('debug'))
   await loading
-  assert.equal(a.getSnapshot().mode, 'debug')
-  assert.equal(b.getSnapshot().mode, 'plan')
+  assert.equal(a.getSnapshot().mode, 'agent')
+  assert.equal(b.getSnapshot().mode, 'chat')
 })
 
 test('invalid sessions and malformed responses remain disabled with a retryable error', async () => {
@@ -168,7 +168,7 @@ test('invalid sessions and malformed responses remain disabled with a retryable 
   assert.equal(session.getSnapshot().canSwitch, false)
 })
 
-test('the component opens the four radio choices and disables while the session is running', async () => {
+test('the component opens the two mode choices and disables while the session is running', async () => {
   const store = createStore(async () => success('agent'))
   await store.forSession('a').load()
   const props = { store, sessionId: 'a', useSession: select => select({ running: false }), useInput: select => select({ phase: 'plain' }) }
@@ -180,8 +180,8 @@ test('the component opens the four radio choices and disables while the session 
   const menu = find(tree, node => node.props.role === 'menu')
   assert.ok(menu)
   const options = menu.children[0]
-  assert.equal(options.length, 4)
-  assert.deepEqual(options.map(option => option.props['aria-checked']), [false, false, false, true])
+  assert.equal(options.length, 2)
+  assert.deepEqual(options.map(option => option.props['aria-checked']), [false, true])
   menu.props.onKeyDown({ key: 'Escape', preventDefault() {} })
   tree = render(props)
   assert.equal(find(tree, node => node.props.role === 'menu'), null)
@@ -191,15 +191,15 @@ test('the component opens the four radio choices and disables while the session 
   assert.equal(find(tree, node => node.props['aria-haspopup'] === 'menu').props.disabled, true)
 })
 
-test('the trigger shows one consistent English label with an icon and keeps disabled contrast', async () => {
+test('the trigger shows the two localized mode labels with an icon and keeps disabled contrast', async () => {
   const store = createStore(async () => success('agent'))
   await store.forSession('a').load()
   const props = { store, sessionId: 'a', useSession: select => select({ running: false }), useInput: select => select({ phase: 'plain' }) }
   const tree = render(props, true)
   const trigger = find(tree, node => node.props['aria-haspopup'] === 'menu')
-  assert.match(trigger.props['aria-label'], /回答模式：Agent/)
+  assert.match(trigger.props['aria-label'], /回答模式：执行/)
   const label = find(tree, node => node.props.className === 'am-label')
-  assert.equal(label.children[0], 'Agent')
+  assert.equal(label.children[0], '执行')
   assert.ok(find(trigger, node => node.props.className === 'am-glyph'))
   const disabledRule = plugin.__test.CSS.match(/\.am-trigger:disabled\{[^}]*\}/)
   assert.ok(disabledRule)
@@ -216,7 +216,32 @@ test('the trigger shows one consistent English label with an icon and keeps disa
     for (const child of node.children ?? []) for (const value of Array.isArray(child) ? child : [child]) collect(value)
   }
   collect(menu)
-  assert.deepEqual(labels, ['Chat', 'Plan', 'Debug', 'Agent'])
+  assert.deepEqual(labels, ['讨论', '执行'])
+})
+
+test('legacy host responses normalize plan and debug to the two canonical modes', async () => {
+  const calls = []
+  const legacyModes = [
+    { id: 'chat', label: 'Chat', description: '旧聊天' },
+    { id: 'plan', label: 'Plan', description: '旧计划' },
+    { id: 'debug', label: 'Debug', description: '旧调试' },
+    { id: 'agent', label: 'Agent', description: '旧代理' },
+  ]
+  const store = createStore(async (_url, options) => {
+    calls.push(options)
+    if (options.method === 'POST') return success('debug', { modes: legacyModes })
+    return success('plan', { modes: legacyModes })
+  })
+  const session = store.forSession('legacy')
+  assert.equal(await session.load(), true)
+  assert.equal(session.getSnapshot().mode, 'chat')
+  assert.deepEqual(session.getSnapshot().modes.map(mode => [mode.id, mode.label]), [['chat', '讨论'], ['agent', '执行']])
+  const props = { store, sessionId: 'legacy', useSession: select => select({ running: false }), useInput: select => select({ phase: 'plain' }) }
+  const tree = render(props, true)
+  assert.equal(find(tree, node => node.props.className === 'am-label').children[0], '讨论')
+  assert.equal(await session.select('debug'), true)
+  assert.deepEqual(JSON.parse(calls.at(-1).body), { sessionId: 'legacy', mode: 'agent' })
+  assert.equal(session.getSnapshot().mode, 'agent')
 })
 
 test('null mode permits explicit recovery and uses an honest abnormal-state label', async () => {

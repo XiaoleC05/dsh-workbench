@@ -12,8 +12,8 @@ export const FEATURES = Object.freeze([
   {
     id: 'answerMode', group: 'mode',
     zh: '回答模式', en: 'Answer mode',
-    zhDesc: '输入框的模式胶囊：Chat、Plan、Debug、Agent，以及只读工具限制。',
-    enDesc: 'Composer mode pill: Chat, Plan, Debug, Agent, with read-only tool enforcement.',
+    zhDesc: '输入框的模式胶囊：讨论、执行，以及只读工具限制。',
+    enDesc: 'Composer mode pill: Discuss, Execute, with read-only tool enforcement.',
   },
   {
     id: 'grilling', group: 'skills',

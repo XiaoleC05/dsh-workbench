@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     const FEATURE_STORE_KEY = '__SESSION_CONTROL_FEATURES__'
     const HARNESS_CHANNEL = '/harness-settings'
     const NAV_VIEWS = ['overview', 'answer-mode', 'team', 'defaults']
-    const MODE_LABELS = { chat: 'Chat', plan: 'Plan', debug: 'Debug', agent: 'Agent' }
+    const MODE_LABELS = { chat: '讨论', agent: '执行', plan: '讨论', debug: '执行' }
 
     const STRINGS = {
       zh: {
@@ -37,7 +37,7 @@ window.__ModuleLoader__.load({
         openRd: '打开研发面板',
         openRdFailed: '无法打开研发面板：{message}',
         modeTitle: '回答模式',
-        modeIntro: '回答模式决定当前会话能用哪些工具。Chat 与 Plan 只读，Debug 与 Agent 保留全部工具。',
+        modeIntro: '回答模式决定当前会话能用哪些工具。讨论只读，执行保留全部工具。',
         modeLoading: '正在读取回答模式…',
         modeSaving: '正在保存回答模式…',
         modeCurrent: '当前模式：{mode}',
@@ -104,7 +104,7 @@ window.__ModuleLoader__.load({
         openRd: 'Open R&D panel',
         openRdFailed: 'Could not open the R&D panel: {message}',
         modeTitle: 'Answer mode',
-        modeIntro: 'Answer mode decides which tools this session can use. Chat and Plan are read-only; Debug and Agent keep every tool.',
+        modeIntro: 'Answer mode decides which tools this session can use. Discuss is read-only; Execute keeps every tool.',
         modeLoading: 'Loading answer mode…',
         modeSaving: 'Saving answer mode…',
         modeCurrent: 'Current mode: {mode}',

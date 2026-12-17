@@ -1,4 +1,4 @@
-import { MODES, isMode, modePrompt, toolDenial } from './policy.js'
+import { MODES, isMode, isRestrictedMode, normalizeMode, toolDenial } from './policy.js'
 import { createModeStore, ModeStateError } from './store.js'
 import { installModeRegistry } from './registry.js'
 import { safeGet, createModuleLogger } from '../kit.js'
@@ -8,7 +8,6 @@ export const MODE_PATH = '/assist-suite/answer-mode'
 /** Cordis service name exposing the read-only effective answer mode to Host consumers. */
 export const ANSWER_MODE_SERVICE = 'answerMode'
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
-const restricted = mode => mode === 'chat' || mode === 'plan'
 /** How long a read waits for the Agent of a Session the page just opened. */
 const AGENT_WAIT_MS = 800
 const AGENT_POLL_MS = 50
@@ -43,7 +42,6 @@ export function createModeController(ctx, { store = createModeStore(), gate = ()
   const activeCalls = new Map()
   const transitions = new Set()
   let guardReady = false
-  let promptReady = false
   let disposed = false
 
   function remember(agent) {
@@ -58,7 +56,11 @@ export function createModeController(ctx, { store = createModeStore(), gate = ()
     if (visiting.has(id)) throw new ModeStateError('MODE_STATE_UNAVAILABLE', '回答模式的会话继承关系无效。')
     visiting.add(id)
     const stored = store.read(id)
-    if (stored !== null) return stored
+    if (stored !== null) {
+      const normalized = normalizeMode(stored)
+      if (normalized === null) throw new ModeStateError('MODE_STATE_UNAVAILABLE', '无法读取回答模式。为避免丢失只读限制，工具调用已暂停。')
+      return normalized
+    }
     const session = resolveAgent(id)?.session ?? safeGet(ctx, 'sessions')?.get?.(id)
     const parentId = session?.header?.parentSession
     // A delegated child may never relax a restricted parent's mode.
@@ -83,7 +85,7 @@ export function createModeController(ctx, { store = createModeStore(), gate = ()
       if (visited.has(parentId)) throw new ModeStateError('MODE_STATE_UNAVAILABLE', '回答模式的会话继承关系无效。')
       visited.add(parentId)
       const parentMode = ownMode(parentId, undefined, true)
-      if (restricted(parentMode)) return parentMode
+      if (isRestrictedMode(parentMode)) return 'chat'
       const parent = resolveAgent(parentId)?.session ?? safeGet(ctx, 'sessions')?.get?.(parentId)
       parentId = parent?.header?.parentSession
     }
@@ -96,7 +98,7 @@ export function createModeController(ctx, { store = createModeStore(), gate = ()
     const router = installModeRegistry(agent, () => {
       if (disposed) return 'agent'
       const mode = effectiveMode(agent)
-      return restricted(mode) && (!guardReady || !promptReady) ? null : mode
+      return isRestrictedMode(mode) && !guardReady ? null : mode
     })
     routers.set(agent, router)
   }
@@ -127,44 +129,45 @@ export function createModeController(ctx, { store = createModeStore(), gate = ()
 
   function view(agent) {
     if (!featureOn()) {
-      return { mode: 'agent', modes: MODES, canSwitch: false, reason: '回答模式已在对话助手中关闭。' }
+      return { mode: 'agent', modes: MODES, canSwitch: false, reason: '回答模式已在会话控制中关闭。' }
     }
     let mode
     let reason
     try {
       mode = effectiveMode(agent)
-      if (restricted(mode)) ensureRegistry(agent)
+      if (isRestrictedMode(mode)) ensureRegistry(agent)
     } catch (error) { reason = error.message; mode = null }
     const parentId = agent.session.header?.parentSession
     let inherited = false
     if (typeof parentId === 'string') {
       try {
         const parent = resolveAgent(parentId)
-        inherited = restricted(parent ? effectiveMode(parent) : ownMode(parentId, undefined, true))
+        inherited = isRestrictedMode(parent ? effectiveMode(parent) : ownMode(parentId, undefined, true))
       } catch { inherited = true }
     }
-    if (!guardReady || !promptReady) reason = '当前宿主缺少模式提示或工具拦截接口，无法安全切换回答模式。'
+    if (!guardReady) reason = '当前宿主缺少工具拦截接口，无法安全切换回答模式。'
     else if (inherited) reason = '此会话继承父会话的只读模式，请在父会话切换。'
     else if (treeBusy(agent)) reason = '请等待本轮及子任务完成或停止回答后再切换模式。'
-    return { mode, modes: MODES, canSwitch: guardReady && promptReady && !inherited && !treeBusy(agent), ...(reason ? { reason } : {}) }
+    return { mode, modes: MODES, canSwitch: guardReady && !inherited && !treeBusy(agent), ...(reason ? { reason } : {}) }
   }
 
   async function select(agent, mode) {
-    if (!isMode(mode)) throw new ModeStateError('INVALID_MODE', '请选择有效的回答模式。')
-    if (!featureOn()) throw new ModeStateError('MODE_UNAVAILABLE', '回答模式已在对话助手中关闭。')
-    if (!guardReady || !promptReady) throw new ModeStateError('MODE_UNAVAILABLE', '当前宿主不支持安全切换回答模式。')
+    const target = normalizeMode(mode)
+    if (!isMode(mode) || target === null) throw new ModeStateError('INVALID_MODE', '请选择有效的回答模式。')
+    if (!featureOn()) throw new ModeStateError('MODE_UNAVAILABLE', '回答模式已在会话控制中关闭。')
+    if (!guardReady) throw new ModeStateError('MODE_UNAVAILABLE', '当前宿主不支持安全切换回答模式。')
     if (treeBusy(agent)) throw new ModeStateError('SESSION_BUSY', '请等待本轮及子任务完成或停止回答后再切换模式。')
     remember(agent)
     const parentId = agent.session.header?.parentSession
     const parent = typeof parentId === 'string' ? resolveAgent(parentId) : null
-    if (typeof parentId === 'string' && restricted(parent ? effectiveMode(parent) : ownMode(parentId, undefined, true))) {
+    if (typeof parentId === 'string' && isRestrictedMode(parent ? effectiveMode(parent) : ownMode(parentId, undefined, true))) {
       throw new ModeStateError('PARENT_MODE_RESTRICTED', '子会话继承父会话的只读模式，请先在父会话切换模式。')
     }
     const id = agent.session.id
-    const affected = restricted(mode) ? [agent, ...descendants(agent)] : [agent]
+    const affected = isRestrictedMode(target) ? [agent, ...descendants(agent)] : [agent]
     for (const candidate of affected) transitions.add(candidate.session.id)
     try {
-      if (restricted(mode)) {
+      if (isRestrictedMode(target)) {
         for (const candidate of affected) {
           ensureRegistry(candidate)
           // Retained programs may own timers even after their tool call finished.
@@ -179,9 +182,9 @@ export function createModeController(ctx, { store = createModeStore(), gate = ()
         throw new ModeStateError('SESSION_BUSY', '会话已开始运行，请停止回答后再切换模式。')
       }
       // A failed commit leaves both the old policy and the visible choice intact.
-      store.write(id, mode)
+      store.write(id, target)
     } finally { for (const candidate of affected) transitions.delete(candidate.session.id) }
-    report({ kind: 'mode.select', ok: true, mode })
+    report({ kind: 'mode.select', ok: true, mode: target })
     return view(agent)
   }
 
@@ -199,30 +202,10 @@ export function createModeController(ctx, { store = createModeStore(), gate = ()
     guardReady = true
   }
 
-  const systemPrompt = safeGet(ctx, 'systemPrompt')
-  if (typeof systemPrompt?.section === 'function') {
-    ctx.effect(() => systemPrompt.section({
-      name: 'assist-suite:answer-mode', order: 950, interpolate: false,
-      text: context => {
-        if (!context?.agent) return ''
-        if (transitions.has(context.agent.session.id)) throw new Error('回答模式正在切换，请稍后重试。')
-        try {
-          const mode = effectiveMode(context.agent)
-          if (restricted(mode) && !guardReady) throw new ModeStateError('MODE_UNAVAILABLE', '当前宿主缺少工具拦截接口，已暂停受限模式。')
-          return modePrompt(mode)
-        } catch (error) {
-          if (error.code === 'MODE_UNAVAILABLE') throw error
-          return modePrompt(null)
-        }
-      },
-    }), 'assist-mode: session instructions')
-    promptReady = true
-  }
-
   if (typeof ctx.on === 'function') {
     ctx.effect(() => ctx.on('agent/created', ({ agent }) => {
       remember(agent)
-      try { if (restricted(effectiveMode(agent))) ensureRegistry(agent) } catch (error) {
+      try { if (isRestrictedMode(effectiveMode(agent))) ensureRegistry(agent) } catch (error) {
         log('warn', 'mode.restore-unavailable', { code: error.code ?? 'MODE_UNAVAILABLE' })
       }
     }), 'assist-mode: restore')
@@ -232,7 +215,7 @@ export function createModeController(ctx, { store = createModeStore(), gate = ()
       let denial
       try {
         const mode = effectiveMode(exec.agent)
-        denial = restricted(mode) && (!guardReady || !promptReady)
+        denial = isRestrictedMode(mode) && !guardReady
           ? '当前宿主缺少安全模式接口，已暂停受限模式的工具操作。'
           : transitions.has(id) ? '回答模式正在切换，暂时禁止工具操作。' : toolDenial(mode, exec)
       } catch { denial = '回答模式状态不可用，工具操作已暂停。' }
@@ -252,7 +235,7 @@ export function createModeController(ctx, { store = createModeStore(), gate = ()
 
   for (const agent of safeGet(ctx, 'agents')?.list?.() ?? []) {
     remember(agent)
-    try { if (restricted(effectiveMode(agent))) ensureRegistry(agent) } catch (error) {
+    try { if (isRestrictedMode(effectiveMode(agent))) ensureRegistry(agent) } catch (error) {
       log('warn', 'mode.restore-unavailable', { code: error.code ?? 'MODE_UNAVAILABLE' })
     }
   }

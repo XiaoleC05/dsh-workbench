@@ -11,7 +11,7 @@
 ## 功能
 
 - **工作预设**：说明标准与研发两种用法，只读显示当前 agentPreset（列表摘要或 `agentPreset` 投影可读时），并打开研发面板（主面板 key `rd-hub`）。不写入预设。
-- **回答模式**：读取/切换当前会话的 Chat、Plan、Debug、Agent；复用迁入的 `src/client/answer-mode.js` store 与 `/assist-suite/answer-mode` 路由。
+- **回答模式**：读取/切换当前会话的讨论（`chat`，只读）与执行（`agent`，全部工具）；旧值 `plan` 归一化为 `chat`、`debug` 归一化为 `agent`。复用 `src/client/answer-mode.js` store 与 `/assist-suite/answer-mode` 路由。
 - **协作方式**：读取 `agentTeam` 与 `modelSelectionLock` 投影，调用 `ctx.remote.agentTeams.setEnabled(sessionId, enabled)` 切换根会话的单智能体/团队协作；子代理会话与已锁定引擎/模型的会话只读并展示原因。原输入框下方协作开关保持不变。
 - **新会话默认**：通过 Harness 的 `/harness-settings` RPC `load` / `save-session-defaults` 读取默认模型与默认协作，可在可写且 revision 有效时切换默认协作；保存后用于新建会话，当前未绑定的空白会话也会立即应用。响应不符合预期时保持只读。
 - **功能开关**：`answerMode` 与 `grilling` 默认开启；面板底部可翻转并尽量写回 loader 行。新客户端使用 `window.__SESSION_CONTROL_FEATURES__`，不读取 `__ASSIST_SUITE_FEATURES__`。
@@ -39,25 +39,26 @@ Loader 行 id 为 `session-control`，name 为 `dsh-session-control`：
 
 - 已在 DSH 0.3.0-rc.3、Node.js 22 上验证。
 - 回答模式路由保持 `/assist-suite/answer-mode`，响应体与错误码保持 assist-suite 语义。
-- 状态目录保持 `<DSH_HOME>/storages/assist-suite/answer-modes`；文件名为 `sha256(sessionId).json`，内容为 `{ version: 1, sessionId, mode }`。
+- 状态目录保持 `<DSH_HOME>/storages/assist-suite/answer-modes`；文件名为 `sha256(sessionId).json`，内容为 `{ version: 1, sessionId, mode }`。旧文件中的 `plan`/`debug` 只在读取时归一化为 `chat`/`agent`，不批量改写；显式切换时才写入规范值。
 - 工具 registry 的全局缓存键保持 `Symbol.for("dsh-assist-suite.answer-mode.registries.v1")`。
 - 工具 guard、只读工具白名单、忙碌禁切、父子会话继承和 fail-closed 行为随 `src/answer-mode` 原样迁入。
 - 旧 `dsh-assist-suite` 已从本仓库移除，不要重新启用旧包；当前只由本包注册 `grilling` / `grill-me` 技能。若历史 profile 仍有旧包或旧技能行，升级前先移除，避免同名技能按宿主 first-wins 规则互相遮蔽。
 
 ## Host 服务
 
-`apply()` 通过 `ctx.provide('answerMode', service)` 可选提供只读服务；宿主没有 `ctx.provide` 或没有消费者时，路由、工具 guard、提示词与功能开关保持原有行为。
+`apply()` 通过 `ctx.provide('answerMode', service)` 可选提供只读服务；宿主没有 `ctx.provide` 或没有消费者时，路由、工具 guard 与功能开关保持原有行为。
 
 ```js
 const service = ctx.get('answerMode')
 if (service !== undefined) {
-  const mode = service.effectiveMode(agent) // 'agent' | 'debug' | 'chat' | 'plan'
+  const mode = service.effectiveMode(agent) // 'agent' | 'chat'
 }
 ```
 
-- `effectiveMode(agent)` 返回当前会话的 effective answer mode，包含父子会话继承与 `features.answerMode` 开关；开关关闭时返回 `agent`。
+- `effectiveMode(agent)` 返回当前会话的 effective answer mode（规范值 `'chat'` 或 `'agent'`），包含父子会话继承与 `features.answerMode` 开关；开关关闭时返回 `agent`。旧存储和服务边界接受的 `plan`/`debug` 在内部归一化。
 - 状态损坏或继承关系不可读时抛出 `ModeStateError`（`MODE_STATE_UNAVAILABLE`），消费方必须 fail-closed。
-- 服务对象冻结且只暴露 `effectiveMode`，不提供切换或写入状态的能力。harness 在外部引擎打开前与权限回调中读取它：Chat/Plan 或读取失败时以 `HARNESS_ANSWER_MODE_RESTRICTED` 拒绝外部引擎请求并拒绝所有外部权限请求；无该服务时外部引擎保持原行为。
+- 服务对象冻结且只暴露 `effectiveMode`，不提供切换或写入状态的能力。harness 在外部引擎打开前与权限回调中读取它：讨论模式（`chat`）或读取失败时以 `HARNESS_ANSWER_MODE_RESTRICTED` 拒绝外部引擎请求并拒绝所有外部权限请求；执行模式（`agent`）保持原有权限预设与引擎行为；无该服务时外部引擎保持原行为。
+- 本插件不再注册固定的回答模式系统提示词，也不依赖 `systemPrompt` 服务；讨论模式的只读约束完全由工具 guard、只读工具 registry 与 `tools/execute` 拦截执行。旧版本注入的提示词可能残留在已有会话的历史系统消息中，新会话不再注入；需要干净上下文时请新建会话或压缩。开关关闭时所有会话按执行模式处理。
 
 ## 目录
 
@@ -82,6 +83,7 @@ node --test "test/*.test.js"
 - 没有 `remote.agentTeams` 时协作方式区只读；没有 `agentTeam` 投影时不对状态做猜测。
 - `/harness-settings` 不存在、返回结构不符或 `revision` 无效时，新会话默认区只读并给出原因。
 - 面板只显示当前主视图会话；没有 mainView 保留的会话时给出空态说明。
+- 旧版本写入的固定回答模式提示词不会从历史会话记录中被批量删除；权限以当前工具 guard 为准。
 
 ## 变更与许可
 

@@ -2,7 +2,7 @@
  * 会话控制插件的宿主入口（包根 Loader 行）。
  *
  * 做四件事：
- *   - 挂上 assist-suite 的 answer-mode 路由、工具 guard、提示词与只读策略；
+ *   - 挂上 assist-suite 的 answer-mode 路由、工具 guard 与只读策略；
  *   - 向 Host 提供只读 effective answer mode 服务（answerMode），无消费者时不影响行为；
  *   - 提供两个功能开关的读取/写回路由（新路径 /session-control/features）；
  *   - 注册 grilling / grill-me 运行时技能，技能服务不存在时静默跳过。
@@ -18,8 +18,8 @@ import { safeGet } from './src/kit.js'
 export const name = 'session-control'
 export { ANSWER_MODE_SERVICE } from './src/answer-mode/index.js'
 
-/** answer-mode 需要宿主的路由与提示词服务；工具服务按 fail-closed 在模块内探测。 */
-export const inject = ['webServer', 'systemPrompt']
+/** answer-mode 需要宿主的路由服务；工具服务按 fail-closed 在模块内探测。 */
+export const inject = ['webServer']
 
 /**
  * Config 兼容旧的 features.answerMode / features.grilling；answerMode 段可选，
