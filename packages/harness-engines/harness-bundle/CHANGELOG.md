@@ -1,6 +1,11 @@
 # 变更日志
 
-发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.7`；版本标题需与 `package.json` 和 tag 精确一致。
+发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.8`；版本标题需与 `package.json` 和 tag 精确一致。
+
+## 0.3.0-alpha.8 — 2026-12-17
+
+- 同版包：`dsh-harness-bundle`、`dsh-harness`、`dsh-harness-engine-acp`、`dsh-harness-engine-claude`、`dsh-harness-engine-codex`、`dsh-harness-engine-pi`，统一升至 `0.3.0-alpha.8`。
+- 引擎中心配置动作：已注册的 6 个引擎在详情页点击「配置引擎」时，先关闭插件详情页，再通过注入的宿主公开 `layout.selectPanel` 打开现有 Harness 引擎/模型控制台；配置由现有控制台负责，本页不写 profile、不触发检测、不发送 prompt 或模型请求。未接入的 5 个仅介绍引擎保持禁用并说明尚未接入；实测模型仍禁用；宿主未提供导航回调时禁用并说明原因。
 
 ## 0.3.0-alpha.7 — 2026-12-17
 

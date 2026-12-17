@@ -4,7 +4,7 @@ DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> 兼容 DSH 0.3.0-rc.3 · 当前版本 2.1.3 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/rd-suite`） · [变更日志](docs/CHANGELOG.md) · [MIT 许可](LICENSE)
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 2.1.4 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/rd-suite`） · [变更日志](docs/CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 特性
 
@@ -19,7 +19,7 @@ DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和
 
 ## 安装
 
-唯一安装源是 monorepo GitHub Releases：tag `rd-v2.1.3`，资产 `dsh-rd-suite-2.1.3.tgz`。已在 Workbench 中的用户从插件管理检查更新，一次性升级到 2.1.3；不保留旧版本。旧独立 `dsh-rd-suite` 仓库与旧 `dsh-assist-suite` 不再作为安装来源或共存组件。
+唯一安装源是 monorepo GitHub Releases：tag `rd-v2.1.4`，资产 `dsh-rd-suite-2.1.4.tgz`。已在 Workbench 中的用户从插件管理检查更新，一次性升级到 2.1.4；不保留旧版本。旧独立 `dsh-rd-suite` 仓库与旧 `dsh-assist-suite` 不再作为安装来源或共存组件。
 
 ### 前置要求
 
@@ -30,7 +30,7 @@ DeepSeek Harness 的「研发模式」插件：把分级开发、证据验收和
 
 ### 安装与运行
 
-从 [GitHub Releases](https://github.com/XiaoleC05/dsh-workbench/releases) 的 `rd-v2.1.3` Release 下载 `dsh-rd-suite-2.1.3.tgz`（或后续版本同名模板资产），在 DSH 中用「插件 → 添加插件」选择该文件。也可以在会话中指定本地文件。
+从 [GitHub Releases](https://github.com/XiaoleC05/dsh-workbench/releases) 的 `rd-v2.1.4` Release 下载 `dsh-rd-suite-2.1.4.tgz`（或后续版本同名模板资产），在 DSH 中用「插件 → 添加插件」选择该文件。也可以在会话中指定本地文件。
 
 ```bash
 plugin_manager install_bundle target="file:C:\path\dsh-rd-suite-X.Y.Z.tgz"
@@ -164,7 +164,7 @@ PTC 已启用：`preset-rd` 使用 DSH 0.3.0-rc.3 官方 ptc 预设同款 `@deep
 - [研发模式说明与用法（中文）](docs/GUIDE.zh.md) · [R&D mode explanation and usage](docs/GUIDE.md)。
 - [超限行为](docs/OVERFLOW.md) · [技能版本表](docs/SKILL-VERSIONS.md) · [参考与致谢](docs/REFERENCES.md)。
 - [贡献指南](CONTRIBUTING.md)：开发环境、门禁与提交流程。
-- [变更日志](docs/CHANGELOG.md)：按版本记录改动；本轮版本为 2.1.3。
+- [变更日志](docs/CHANGELOG.md)：按版本记录改动；本轮版本为 2.1.4。
 
 ## 贡献
 
