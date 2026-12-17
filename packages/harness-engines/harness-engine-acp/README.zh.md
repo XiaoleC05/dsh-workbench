@@ -71,7 +71,7 @@ kind: "package-reference"
 
 `unavailableModels` 的默认值是 `[gemini-4-argon]`。省略该字段时引擎 Schema 会填入默认值，因此覆盖 `harness-engine-antigravity` 的 profile 行即使整体替换 bundle 的 `config` 对象，也仍然默认排除已弃用的 argon。传 `unavailableModels: []` 可恢复；bundle 显式声明同一默认，并在静态回退中保留四族。
 
-OpenCode 由 bundle 配置为 `command: opencode`、`args: [acp]`、`resume: [load]`，并只用 `configOptions: { model: model }` 映射模型。它的 11 个模型采用 OpenCode 2.6.1 实际声明的 id；上下文窗口与推理强度故意省略（effort 选项只在选模后出现）。首次会话前运行 `opencode auth login`，凭据由 CLI 自己管理。由于该认证流程尚未实测，bundle 没有添加 ACP `authenticate` 方法。
+OpenCode 由 bundle 配置为 `command: opencode`、`args: [acp]`、`resume: [load]`，并只用 `configOptions: { model: model }` 映射模型。它的 11 个模型采用 OpenCode 2.6.1 实际声明的 id；上下文窗口与推理强度故意省略（effort 选项只在选模后出现）。首次会话前运行 `opencode auth login`，凭据由 CLI 自己管理。由于该认证流程尚未实测，bundle 没有添加 ACP `authenticate` 方法。该 route 还设置 `env.OPENCODE_CONFIG_CONTENT`，写入 OpenCode 自身的 `permission` 策略 `{edit: ask, write: ask, bash: ask, webfetch: ask}`（read 仍允许）；route env 是子进程的字面环境项，会让 OpenCode 发出 `session/request_permission`，由本引擎按会话权限预设应答（`workspace-write` 询问、`danger-full-access` 允许、兜底拒绝）。这是工具权限策略，不是 OpenCode build/plan mode。
 
 Kimi Code 由 bundle 配置为 `command: kimi`、`args: [acp]`、`modelArgs: { insertAt: 0, model: ['-m', '{model}'] }`、`resume: [load]`。它的 3 个模型来自本地 Kimi Code provider 列表（上下文窗口 1048576，text/image 输入）；由于 ACP 选项映射与登录尚未实测，不声明 `configOptions`、`efforts` 或 `authenticate`。ACP 初始化成功，但未运行 `kimi login` 或 `kimi acp --login` 前，`session/new` 会要求认证。ACP 是否实际接受根级 `-m` 预选，需登录后验证。
 

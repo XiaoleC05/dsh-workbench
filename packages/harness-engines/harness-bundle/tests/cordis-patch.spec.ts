@@ -91,6 +91,11 @@ describe('harness bundle routes', () => {
       'command: opencode', 'args: [acp]', 'resume: [load]',
     ]) expect(row).toMatch(new RegExp(`^ {8}${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'mu'))
     expect(row).toMatch(/^ {8}configOptions:\s*\r?\n {10}model: model\s*$/mu)
+    const env = /^ {12}env:\s*\r?\n {14}OPENCODE_CONFIG_CONTENT: '([^']+)'\s*$/mu.exec(row)
+    expect(env).not.toBeNull()
+    expect(JSON.parse(env![1]!)).toEqual({
+      permission: { edit: 'ask', write: 'ask', bash: 'ask', webfetch: 'ask' },
+    })
     expect(row).not.toMatch(/^\s+effort:/mu)
     expect(row).not.toMatch(/^\s+contextWindow:/mu)
     expect(row).not.toMatch(/^\s+efforts:/mu)
@@ -113,6 +118,19 @@ describe('harness bundle routes', () => {
     expect(row.split(/^ {14}- id: opencode\/big-pickle\s*$/mu)[1]!.split(/^ {14}- id: /mu)[0]!)
       .toMatch(/^ {16}default: true\s*$/mu)
     expect([...row.matchAll(/^ {16}inputModalities: \[text, image\]\s*$/gmu)]).toHaveLength(11)
+  })
+
+  it('sets OPENCODE_CONFIG_CONTENT only on the OpenCode route, not on other engine routes', () => {
+    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+    const rows = patch.split(/^ {4}- id: /mu).slice(1)
+    const withRouteEnv = rows.filter(row => /^ {12}env:\s*$/mu.test(row)).map(row => row.split('\n', 1)[0]!.trim())
+    expect(withRouteEnv).toEqual(['harness-engine-opencode'])
+    expect(patch.match(/OPENCODE_CONFIG_CONTENT/gmu)).toHaveLength(1)
+    const opencode = rows.find(row => /^harness-engine-opencode\s*\r?\n/u.test(row))!
+    expect(opencode).toMatch(/^ {12}env:\s*\r?\n {14}OPENCODE_CONFIG_CONTENT:/mu)
+    expect(opencode).not.toMatch(/^\s+permission:\s*$/mu)
+    expect(opencode).toMatch(/^ {8}configOptions:\s*\r?\n {10}model: model\s*$/mu)
+    expect(opencode).not.toMatch(/^\s+modelArgs:/mu)
   })
 
   it('adds Kimi Code with the three locally advertised models, -m modelArgs, and load resume', () => {

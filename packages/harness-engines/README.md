@@ -76,7 +76,7 @@ Claude Code 从 `settingsFile` 指向的 `settings.json` 读取当前供应商�
 
 Antigravity 通过 `PATH` 中的 `agy` 启动器加载 CC Switch 网关配置。Pi 原生登录与 CC Switch `models.json` 接入见 [Pi 引擎说明](harness-engine-pi/README.md)。
 
-OpenCode 通过 `opencode acp` 接入，模型目录来自 ACP 会话的 `model` 配置项；首次使用先运行 `opencode auth login`，登录状态由 OpenCode CLI 自己管理，本套件不保存其凭据。
+OpenCode 通过 `opencode acp` 接入，模型目录来自 ACP 会话的 `model` 配置项；首次使用先运行 `opencode auth login`，登录状态由 OpenCode CLI 自己管理，本套件不保存其凭据。bundle 的 OpenCode route 通过 `env.OPENCODE_CONFIG_CONTENT` 将 OpenCode 自身 `permission` 的 `edit`、`write`、`bash`、`webfetch` 设为 `ask`（`read` 保持默认允许）；该 route env 作为 OpenCode 子进程的字面覆盖，不依赖外部环境、不影响其他引擎。请求通过 ACP `session/request_permission` 交给 DSH 会话权限预设（`workspace-write` 询问、`danger-full-access` 允许，兜底拒绝）；这是 OpenCode 的工具权限策略，不是 build/plan mode 语义。
 
 Kimi Code 通过 `kimi acp` 接入，用根级 `modelArgs` 的 `-m` 预选模型（`resume: [load]`，不声明 configOptions/efforts/authenticate）；当前按本地 `provider list --json` 预列 K3、K2.7 Coding、K2.7 Coding Highspeed 三个模型。未登录时 ACP `session/new` 会返回 Authentication required，先运行 `kimi login` 或 `kimi acp --login`；ACP 是否接受根级 `-m` 预选与登录后的模型可用性尚未验证。
 
