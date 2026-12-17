@@ -1,6 +1,6 @@
 # 发布流程
 
-发布源是 GitHub 仓库 `XiaoleC05/dsh-workbench` 的 GitHub Releases。模块的源码、`package.json`、模块 CHANGELOG 与发布资产都来自本 monorepo；旧拆分仓库不再作为发布源。本文是操作规范，**不代表本轮已经执行发布**（截至 2026-12-17 只完成文档与版本准备，没有创建 tag/Release，也没有替换 profile）。
+发布源是 GitHub 仓库 `XiaoleC05/dsh-workbench` 的 GitHub Releases。模块的源码、`package.json`、模块 CHANGELOG 与发布资产都来自本 monorepo；旧拆分仓库不再作为发布源。本轮 2026-12-17 已发布并回读校验 7 个非 draft Release（Workbench 0.2.0、输入增强 0.2.0、会话控制 0.1.1、研发模式 2.1.0、GitHub 交付 0.2.0、多模型协作 0.11.0、引擎 0.3.0-alpha.3）；下文是后续发版的操作规范。
 
 ## 发版前
 
