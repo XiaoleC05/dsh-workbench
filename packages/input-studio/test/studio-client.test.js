@@ -120,7 +120,7 @@ function browserT(key, params) {
 }
 
 async function makeStudio(prompts = PROMPTS) {
-  globalThis.fetch = async () => jsonResponse({ ok: true, data: { quickPrompts: prompts, version: '0.3.0' } })
+  globalThis.fetch = async () => jsonResponse({ ok: true, data: { quickPrompts: prompts, version: '0.3.1' } })
   const studio = browser.createStudio()
   await studio.ensureLoaded()
   return studio
@@ -234,10 +234,10 @@ test('the studio loads quick prompts, keeps the last list on failure and rejects
   let mode = 'load'
   globalThis.fetch = async (url, options) => {
     calls.push({ url: String(url), options })
-    if (mode === 'load') return jsonResponse({ ok: true, data: { quickPrompts: PROMPTS, version: '0.3.0' } })
+    if (mode === 'load') return jsonResponse({ ok: true, data: { quickPrompts: PROMPTS, version: '0.3.1' } })
     if (mode === 'fail') return new Response(JSON.stringify({ ok: false, error: { code: 'DOWN', message: '服务暂不可用' } }), { status: 503, headers: { 'content-type': 'application/json' } })
     if (mode === 'invalid') return jsonResponse({ ok: true, data: { quickPrompts: { label: 'x', text: 'y' } } })
-    return jsonResponse({ ok: true, data: { quickPrompts: [], version: '0.3.0' } })
+    return jsonResponse({ ok: true, data: { quickPrompts: [], version: '0.3.1' } })
   }
   const studio = browser.createStudio()
   await studio.ensureLoaded()
@@ -613,7 +613,7 @@ test('apply provides the navigation service and registers only the quick-prompts
   const selected = []
   const injected = []
   globalThis.fetch = async url => {
-    if (String(url).endsWith('/input-studio/quick-prompts')) return jsonResponse({ ok: true, data: { quickPrompts: PROMPTS, version: '0.3.0' } })
+    if (String(url).endsWith('/input-studio/quick-prompts')) return jsonResponse({ ok: true, data: { quickPrompts: PROMPTS, version: '0.3.1' } })
     return jsonResponse({ ok: true, data: { features: [{ id: 'quickPrompts', enabled: true, locked: false }], catalog: [], persisted: true } })
   }
   const ctx = {

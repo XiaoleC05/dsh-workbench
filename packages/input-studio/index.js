@@ -9,7 +9,7 @@ import { createFeatureGate, lockedFeatures, mountFeatureRoutes } from './src/fea
 import { createModuleLogger } from './src/kit.js'
 import { registerQuickPromptRoute, resolveQuickPrompts } from './src/quick-prompts.js'
 
-export const VERSION = '0.3.0'
+export const VERSION = '0.3.1'
 export const name = 'input-studio'
 
 /** The route surface needs the web server; llm/agents/sessions are no longer read. */

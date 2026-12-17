@@ -20,7 +20,7 @@ function walk(directory, found = []) {
 
 test('package.json keeps the install identity and declares only the schemastery dependency', () => {
   assert.equal(pkg.name, 'dsh-input-studio')
-  assert.equal(pkg.version, '0.3.0')
+  assert.equal(pkg.version, '0.3.1')
   assert.equal(pkg.type, 'module')
   assert.equal(pkg.license, 'MIT')
   assert.equal(pkg.main, './index.js')
