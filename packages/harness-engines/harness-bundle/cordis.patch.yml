@@ -266,9 +266,9 @@
           zcode:
             displayName: ZCode
             env:
-              ZCODE_BIN: 'D:/01_DevTools/ZCode/resources/glm/zcode.cjs'
+              ZCODE_BIN: 'D:/01_DevTools/dsh-engine-clis/zcode-cli/glm/zcode.cjs'
               ZCODE_NODE: 'D:/01_DevTools/nodeJS/node.exe'
-              ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: 'D:/01_DevTools/ZCode/resources/config/provider/zcode-builtin.json'
+              ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: 'D:/01_DevTools/dsh-engine-clis/zcode-cli/config/provider/zcode-builtin.json'
             models:
               - id: 'account:bigmodel-individual-coding-plan\GLM-5.3'
                 name: GLM-5.3

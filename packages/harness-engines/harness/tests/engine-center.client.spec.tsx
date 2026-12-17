@@ -490,14 +490,22 @@ describe('engine center', () => {
     expect(container.querySelector('[data-probe-stage="upstream"] dd')?.textContent).toBe(zh['center.probe.upstreamUnconfirmed'])
   })
 
-  it('describes ZCode as a third-party adapter integration with desktop, adapter, and login requirements', () => {
+  it('describes ZCode as a standalone zcode-cli extracted from the 4.0.0 installer with adapter and login requirements', () => {
     for (const dictionary of [zh, en]) {
       expect(dictionary['center.engine.zcode.intro']).toContain('acp-extension-zcode')
       expect(dictionary['center.engine.zcode.intro']).toContain('zcode login')
       expect(dictionary['center.engine.zcode.intro']).toContain('4.0.0')
+      expect(dictionary['center.engine.zcode.intro']).toContain('zcode-cli')
+      expect(dictionary['center.engine.zcode.intro']).toContain('0.18.0')
       expect(dictionary['center.engine.zcode.feature.3']).toContain('Apache-2.0')
       expect(dictionary['center.engine.zcode.limit.1']).toContain('0.91.0')
+      expect(dictionary['center.engine.zcode.limit.1']).toContain('zcode-cli')
+      expect(dictionary['center.engine.zcode.limit.1']).not.toMatch(/Requires ZCode Desktop|需要 ZCode Desktop/u)
     }
+    expect(zh['center.engine.zcode.limit.1']).toContain('无需安装桌面程序或 TUI')
+    expect(en['center.engine.zcode.limit.1']).toMatch(/no desktop app or TUI installation is needed/iu)
+    expect(zh['center.engine.zcode.summary']).toContain('zcode-cli')
+    expect(en['center.engine.zcode.summary']).toContain('zcode-cli')
     expect(zh['center.engine.zcode.intro']).not.toMatch(/尚未接入|仅介绍/u)
     expect(en['center.engine.zcode.intro']).not.toMatch(/not integrated yet|only provides an introduction|no .*runtime row/iu)
   })

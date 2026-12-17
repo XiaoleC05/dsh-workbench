@@ -84,7 +84,7 @@ Kimi Code 通过 `kimi acp` 接入，用根级 `modelArgs` 的 `-m` 预选模型
 
 引擎中心也为尚未接入运行行的 Oh My Pi 与 MiniMax Code 显示官方安装、验证与登录命令（`irm https://omp.sh/install.ps1 | iex` / `omp --version` / `omp login`；`npm install -g @minimax-ai/code` / `mcode --version` / `mcode login`），但两者仍为 catalog-only，不能配置、检测或实测。
 
-ZCode 用 Node 直接运行第三方 Apache-2.0 ACP 适配器 `acp-extension-zcode` 0.91.0（不是 ZCode 官方 ACP），由适配器驱动 ZCode Desktop 4.0.0 的 headless `resources/glm/zcode.cjs`；不启动桌面或 TUI。bundle 的 `harness-engine-zcode` 行将 `model` 和 `thought` 映射为 ACP 配置项（默认模型 `account:bigmodel-individual-coding-plan\GLM-5.3`，effort 为 low/high/max，默认 max），route env 提供 `ZCODE_BIN`、`ZCODE_NODE`、`ZCODE_BUILTIN_PROVIDER_CONFIG_FILE`。需另行安装 `npm install -g acp-extension-zcode` 并用 `zcode login` 登录（会话已有 credentials 时可自动复用）；登录后的 prompt、权限与模型可用性尚未验证。
+ZCode 用 Node 直接运行第三方 Apache-2.0 ACP 适配器 `acp-extension-zcode` 0.91.0（不是 ZCode 官方 ACP），由适配器驱动从 ZCode 4.0.0 桌面安装包抽出的独立 headless CLI（`zcode.cjs` 0.18.0）与配套 config provider 文件；使用独立的 `zcode-cli` 目录，无需安装 ZCode 桌面程序或 TUI。bundle 的 `harness-engine-zcode` 行将 `model` 和 `thought` 映射为 ACP 配置项（默认模型 `account:bigmodel-individual-coding-plan\GLM-5.3`，effort 为 low/high/max，默认 max），route env 提供 `ZCODE_BIN`（`zcode-cli/glm/zcode.cjs`）、`ZCODE_NODE`、`ZCODE_BUILTIN_PROVIDER_CONFIG_FILE`（`zcode-cli/config/provider/zcode-builtin.json`）。需另行安装 `npm install -g acp-extension-zcode` 并用 `zcode login` 登录（会话已有 credentials 时可自动复用）；登录后的 prompt、权限与模型可用性尚未验证。
 
 ## 引擎控制台与对话界面
 

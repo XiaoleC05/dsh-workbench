@@ -169,10 +169,12 @@ describe('harness bundle routes', () => {
     expect(row).toMatch(/^ {8}configOptions:\s*\r?\n {10}model: model\s*\r?\n {10}effort: thought\s*$/mu)
     expect(row).not.toMatch(/^\s+modelArgs:/mu)
     for (const [key, value] of [
-      ['ZCODE_BIN', 'D:/01_DevTools/ZCode/resources/glm/zcode.cjs'],
+      ['ZCODE_BIN', 'D:/01_DevTools/dsh-engine-clis/zcode-cli/glm/zcode.cjs'],
       ['ZCODE_NODE', 'D:/01_DevTools/nodeJS/node.exe'],
-      ['ZCODE_BUILTIN_PROVIDER_CONFIG_FILE', 'D:/01_DevTools/ZCode/resources/config/provider/zcode-builtin.json'],
+      ['ZCODE_BUILTIN_PROVIDER_CONFIG_FILE', 'D:/01_DevTools/dsh-engine-clis/zcode-cli/config/provider/zcode-builtin.json'],
     ]) expect(row).toContain(`${key}: '${value}'`)
+    expect(row).not.toContain('D:/01_DevTools/ZCode/')
+    expect(row).toContain("ZCODE_NODE: 'D:/01_DevTools/nodeJS/node.exe'")
     const modelIds = [...row.matchAll(/^ {14}- id: '([^']+)'\s*$/gmu)].map(match => match[1])
     expect(modelIds).toEqual(['account:bigmodel-individual-coding-plan\\GLM-5.3'])
     const modelLine = row.split(/\r?\n/u).find(line => /^ {14}- id:/.test(line))!
