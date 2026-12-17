@@ -1,6 +1,7 @@
 import { SETTINGS_CHANNEL } from "../preferences.js";
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store';
 import { EnginePane, EngineRow } from "./EngineMenu.js";
+import { EngineCenter } from "./EngineCenter.js";
 import { EnginePanelBody, EnginePanelFrame, EnginePanelIcon, PANEL_ID } from "./EnginePanel.js";
 import { CollaborationToggle } from "./CollaborationToggle.js";
 import { SessionRouteLabel } from "./SessionRouteLabel.js";
@@ -141,6 +142,15 @@ export function apply(ctx) {
     }, CollaborationToggle));
     // Sidebar entry opens a root-scoped global console; it never injects a session.
     const panelLabel = () => ctx.locale.bind(NS)('panel.title');
+    // The Plugins page owns the native tab bar and detail crumb; this tab only chooses its own page key.
+    const engineCenterLabel = () => ctx.locale.bind(NS)('center.tab');
+    ctx.slots.inject('plugins.tab', () => ctx.slots.register({
+        name: 'plugins.tab',
+        id: 'engines',
+        order: 10,
+        label: engineCenterLabel,
+        locale: NS,
+    }, EngineCenter));
     ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',
         key: PANEL_ID,
