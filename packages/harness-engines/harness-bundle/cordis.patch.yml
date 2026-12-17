@@ -14,6 +14,8 @@
         configOptions:
           model: model
           effort: thought_level
+        # Schema default also excludes argon when a profile override omits this field; [] restores it.
+        unavailableModels: [gemini-4-argon]
         resume: [resume, load]
         routes:
           antigravity:
