@@ -50,7 +50,10 @@ export const ENGINE_CENTER_ENTRIES: readonly EngineCenterEntry[] = [
   },
   { id: 'antigravity', name: 'Antigravity', integration: 'integrated', install: { kind: 'manual' }, checkName: 'Antigravity' },
   { id: 'grok-build', name: 'Grok Build', integration: 'integrated', install: { kind: 'manual' }, checkName: 'Grok Build' },
-  { id: 'opencode', name: 'OpenCode', integration: 'catalog', install: { kind: 'catalog' } },
+  {
+    id: 'opencode', name: 'OpenCode', integration: 'integrated',
+    install: { kind: 'command', commands: ['npm install -g @opencode/cli', 'opencode --version'] }, checkName: 'OpenCode',
+  },
   { id: 'oh-my-pi', name: 'Oh My Pi', integration: 'catalog', install: { kind: 'catalog' } },
   { id: 'kimi-code-cli', name: 'Kimi Code CLI', integration: 'catalog', install: { kind: 'catalog' } },
   { id: 'minimax-code', name: 'MiniMax Code', integration: 'catalog', install: { kind: 'catalog' } },

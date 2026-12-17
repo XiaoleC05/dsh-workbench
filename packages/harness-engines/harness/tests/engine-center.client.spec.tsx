@@ -34,11 +34,13 @@ const CATALOG: ModelCatalogSnapshot = {
     { id: 'deepseek-harness', name: 'DeepSeek Harness', provider: 'deepseek', model: 'deepseek-chat' },
     { id: 'claude-code', name: 'Claude Code', provider: 'claude', model: 'claude-fable-5-2', providers: ['claude'] },
     { id: 'codex', name: 'Codex', provider: 'openai', model: 'gpt-5-codex' },
+    { id: 'opencode', name: 'OpenCode', provider: 'opencode', model: 'opencode/big-pickle', providers: ['opencode'] },
   ],
   groups: [
     { id: 'deepseek', models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }] },
     { id: 'claude', models: [{ id: 'claude-fable-5-2', name: 'Claude Fable' }, { id: 'claude-sonnet-4-5', name: 'Claude Sonnet' }] },
     { id: 'openai', models: [{ id: 'gpt-5-codex', name: 'GPT-5 Codex' }] },
+    { id: 'opencode', models: [{ id: 'opencode/big-pickle', name: 'Big Pickle' }, { id: 'opencode/deepseek-v4.1-flash-free', name: 'DeepSeek V4.1 Flash 1214 Free' }] },
   ],
 }
 
@@ -89,7 +91,7 @@ describe('engine center', () => {
       'OpenCode', 'Oh My Pi', 'Kimi Code CLI', 'MiniMax Code', 'ZCode',
     ])
     expect(ENGINE_CENTER_ENTRIES.filter(isEngineCenterDetectable).map(entry => entry.name)).toEqual([
-      'DeepSeek Harness', 'Claude Code', 'Codex', 'Pi', 'Antigravity', 'Grok Build',
+      'DeepSeek Harness', 'Claude Code', 'Codex', 'Pi', 'Antigravity', 'Grok Build', 'OpenCode',
     ])
     const cards = screen.getAllByRole('button', { name: /^查看 .+ 介绍$/u })
     expect(cards).toHaveLength(11)
@@ -334,6 +336,65 @@ describe('engine center', () => {
     expect(screen.getByText(zh['center.action.configureUnsupported'])).toBeTruthy()
     expect(request).not.toHaveBeenCalled()
     expect(closePage).not.toHaveBeenCalled()
+  })
+
+  it('enables OpenCode configuration, environment detection, and explicit model testing', async () => {
+    const request = vi.fn(async (method: string) => {
+      if (method === 'check') return [{ name: 'OpenCode', installed: '已安装', auth: '需由引擎确认', network: '未配置服务地址', models: '已配置 opencode/big-pickle' }]
+      if (method === 'probe-receipt') return { accepted: true, completed: true, upstreamConfirmed: false, message: '模型已回复，用时 9 ms。' }
+      return null
+    })
+    const { value, request: requestSpy, openConfig, closePage } = makeProps('opencode', { request })
+    const { container } = render(<EngineCenter {...value} />)
+    expect(requestSpy).not.toHaveBeenCalled()
+    const configure = screen.getByRole('button', { name: zh['center.action.configure'] }) as HTMLButtonElement
+    const detect = screen.getByRole('button', { name: zh['center.action.detect'] }) as HTMLButtonElement
+    expect(configure.disabled).toBe(false)
+    expect(detect.disabled).toBe(false)
+    expect(screen.getByLabelText(zh['center.probe.engine']) as HTMLSelectElement).toHaveProperty('value', 'opencode')
+    expect((screen.getByLabelText(zh['center.probe.target']) as HTMLSelectElement).value).toBe(JSON.stringify(['opencode', 'opencode/big-pickle']))
+    expect((screen.getByRole('button', { name: zh['center.action.test'] }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(configure)
+    expect(closePage).toHaveBeenCalledOnce()
+    expect(openConfig).toHaveBeenCalledOnce()
+    expect(requestSpy).not.toHaveBeenCalled()
+    fireEvent.click(detect)
+    await waitFor(() => expect(container.querySelector('[data-check-row="installed"]')?.textContent).toContain('已安装'))
+    expect(container.querySelector('[data-status="checked"]')).not.toBeNull()
+    fireEvent.change(screen.getByLabelText(zh['center.probe.session']), { target: { value: 'session-alpha' } })
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.test'] }))
+    await waitFor(() => expect(container.querySelector('[data-probe-result="last"]')).not.toBeNull())
+    expect(requestSpy.mock.calls.map(call => call[0])).toEqual(['check', 'probe-receipt'])
+    expect(requestSpy.mock.calls[1]![1]).toEqual({ sessionId: 'session-alpha', provider: 'opencode', model: 'opencode/big-pickle' })
+    expect(container.querySelector('[data-probe-stage="upstream"] dd')?.textContent).toBe(zh['center.probe.upstreamUnconfirmed'])
+    expect(container.textContent).toContain('opencode')
+  })
+
+  it('keeps the remaining four catalog-only engines disabled after OpenCode integration', () => {
+    for (const id of ['oh-my-pi', 'kimi-code-cli', 'minimax-code', 'zcode'] as const) {
+      const { value, request, openConfig, closePage } = makeProps(id)
+      const { container } = render(<EngineCenter {...value} />)
+      for (const name of [zh['center.action.configure'], zh['center.action.detect'], zh['center.action.test']]) {
+        expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true)
+      }
+      expect(screen.queryByLabelText(zh['center.probe.session'])).toBeNull()
+      expect(screen.getByText(zh['center.action.testCatalog'])).toBeTruthy()
+      expect(container.querySelector('[data-engine-center="detail"]')?.getAttribute('data-engine-id')).toBe(id)
+      expect(request).not.toHaveBeenCalled()
+      expect(openConfig).not.toHaveBeenCalled()
+      expect(closePage).not.toHaveBeenCalled()
+      cleanup()
+    }
+  })
+
+  it('describes OpenCode as integrated and points unauthenticated users at opencode auth login', () => {
+    for (const dictionary of [zh, en]) {
+      expect(dictionary['center.engine.opencode.intro']).toContain('opencode auth login')
+      expect(dictionary['center.engine.opencode.limit.1']).toContain('opencode auth login')
+    }
+    expect(zh['center.engine.opencode.intro']).not.toMatch(/没有它的运行行|只提供介绍/u)
+    expect(en['center.engine.opencode.intro']).not.toMatch(/no runtime row|only provides an introduction/iu)
+    expect(zh['center.action.installHint']).toBeTruthy()
   })
 
   it('calls only the check diagnostic after an explicit click and renders its four fields', async () => {

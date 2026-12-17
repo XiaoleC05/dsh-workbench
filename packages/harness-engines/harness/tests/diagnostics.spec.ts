@@ -156,3 +156,15 @@ it('returns a timeout as completed false, keeping accepted when the CLI already 
   expect(receipt).toMatchObject({ accepted: true, completed: false, upstreamConfirmed: false })
   expect(receipt.message).toMatch(/超过 45 秒/u)
 })
+
+it('reports an installed OpenCode runtime row and its configured default model', async () => {
+  const engine = {
+    id: 'opencode', displayName: 'OpenCode',
+    launch: { command: process.execPath, args: [] },
+    defaultModel: { provider: 'opencode', model: 'opencode/big-pickle' },
+    routes: { opencode: { models: [{ id: 'opencode/big-pickle', name: 'Big Pickle' }] } },
+  } as unknown as HarnessEngine
+  await expect(diagnose(engine, ready())).resolves.toMatchObject({
+    name: 'OpenCode', installed: '已安装', models: '已配置 opencode/big-pickle', network: '未配置服务地址',
+  })
+})

@@ -1,5 +1,5 @@
 ---
-description: "面向按会话选择 Harness 与模型的用户的会话 Harness profile 层：Harness 绑定，以及 Antigravity、Grok Build、Claude Code 与 Codex 引擎。"
+description: "面向按会话选择 Harness 与模型的用户的会话 Harness profile 层：Harness 绑定，以及 Antigravity、Grok Build、OpenCode、Claude Code 与 Codex 引擎。"
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-把本 bundle 安装到 profile 中，即可为每个新会话选择 Harness 与模型，并在整个会话中保持不变。它挂载 [`dsh-harness`](../harness/README.zh.md)（在每个会话的第一条消息之后锁定其模型）、两个 [ACP 引擎](../harness-engine-acp/README.zh.md) 行（Antigravity `agy acp` 与 Grok Build `grok agent stdio`）、一个 [Claude Code](../harness-engine-claude/README.zh.md) 行（`claude -p` stream-json）和一个 [Codex](../harness-engine-codex/README.zh.md) 行（`codex app-server --stdio`）。Standard 等 agent preset 保留原有工具；每个引擎的模型出现在模型选择器里，会话顶栏同步显示当前路由。每个引擎 CLI 保留自己的登录与设置。
+把本 bundle 安装到 profile 中，即可为每个新会话选择 Harness 与模型，并在整个会话中保持不变。它挂载 [`dsh-harness`](../harness/README.zh.md)（在每个会话的第一条消息之后锁定其模型）、三个 [ACP 引擎](../harness-engine-acp/README.zh.md) 行（Antigravity `agy acp`、Grok Build `grok agent stdio` 与 OpenCode `opencode acp`）、一个 [Claude Code](../harness-engine-claude/README.zh.md) 行（`claude -p` stream-json）和一个 [Codex](../harness-engine-codex/README.zh.md) 行（`codex app-server --stdio`）。Standard 等 agent preset 保留原有工具；每个引擎的模型出现在模型选择器里，会话顶栏同步显示当前路由。每个引擎 CLI 保留自己的登录与设置。
 
 ## 目录
 
@@ -32,11 +32,12 @@ kind: "package-bundle"
 | `harness` | `dsh-harness` | 绑定、锁定与引擎路由 |
 | `harness-engine-antigravity` | `dsh-harness-engine-acp` | `agy acp`；通过 ACP 配置项 `model` 与 `thought_level` 设置模型与推理强度 |
 | `harness-engine-grok-build` | `dsh-harness-engine-acp` | `grok agent stdio`；模型用 `-m`，推理强度通过运行时 ACP 选项 `reasoning_effort` 设置，登录方式为 `grok.com` |
+| `harness-engine-opencode` | `dsh-harness-engine-acp` | `opencode acp`；仅通过 ACP 的 `model` 选项选模，用 `opencode auth login` 登录，恢复使用 `load` |
 | `harness-engine-claude-code` | `dsh-harness-engine-claude` | `claude -p` stream-json；模型与推理强度通过 `--model` 与 `--effort` 传入 |
 | `harness-engine-codex` | `dsh-harness-engine-codex` | `codex app-server --stdio`；模型写在线程上，推理强度写在 `turn/start` |
 | `harness-engine-pi` | `dsh-harness-engine-pi` | `pi --mode rpc --offline`；从 Pi 的 agent 目录和配置的路由读取模型 |
 
-引擎行从 `PATH` 启动 `agy`、`grok`、`claude`、`codex` 与 `pi`。以行 id 为键的 profile 补丁可以替换某行的配置，例如指定可执行文件的绝对路径、其他模型，或源码开发时指向已构建的 `lib/index.js`。在每个 CLI 的第一个会话之前先用该 CLI 登录。Grok Build 在运行 `grok login` 前会返回 `auth_required`。
+引擎行从 `PATH` 启动 `agy`、`grok`、`claude`、`codex`、`pi` 与 `opencode`。以行 id 为键的 profile 补丁可以替换某行的配置，例如指定可执行文件的绝对路径、其他模型，或源码开发时指向已构建的 `lib/index.js`。在每个 CLI 的第一个会话之前先用该 CLI 登录。Grok Build 在运行 `grok login` 前会返回 `auth_required`；OpenCode 需要先运行 `opencode auth login`，恢复会话使用其声明的 `load`。
 
 会话标题、压缩、时间线与插件的辅助模型调用不会发给这些外部 CLI。它们优先使用引擎行的 `auxiliaryRoute: { provider, model }`；未配置时由 Harness 选用宿主当前的原生默认模型。因此无需在 bundle 中写入账号、提供方或模型 ID。
 
