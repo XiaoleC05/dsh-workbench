@@ -1,4 +1,4 @@
-import { collectAgents, pendingRefresh, rootSession } from './agent-tree.js'
+import { childAddress, collectAgents, pendingRefresh, rootSession } from './agent-tree.js'
 import { activityOf, planSeats } from './seat-plan.js'
 
 const CONCURRENCY = 4
@@ -53,6 +53,45 @@ function describeOffice(sessionId, list, statuses, previous, failed) {
   const office = { rootId, busy, seats, overflow: plan.overflow, outcomes, loading, error }
   const signature = JSON.stringify([rootId, active, seats, [...outcomes], loading, error])
   return { office, pending, signature }
+}
+
+/** Root keeps only outcomes that need user action; subagents keep all results. */
+export function shouldShowCompletionNotice(agent, ended) {
+  if (agent?.depth !== 0) return true
+  return ended === 'failed' || ended === 'blocked'
+}
+
+/** Only subagents have a separate session to open. */
+export function shouldOfferSessionJump(agent) {
+  return childAddress(agent) !== undefined
+}
+
+/** Keep only the newest notice per agent, capped to a short stack. */
+export function mergeCompletionNotices(current, incoming, limit = 3) {
+  if (incoming.length === 0) return current
+  const seen = new Set()
+  const next = []
+  for (const notice of [...incoming, ...current]) {
+    const id = notice.agent?.id
+    if (id !== undefined) {
+      if (seen.has(id)) continue
+      seen.add(id)
+    }
+    next.push(notice)
+    if (next.length >= limit) break
+  }
+  return next
+}
+
+/** Drop notices whose agent is busy again or whose outcome has moved on. */
+export function pruneCompletionNotices(notices, office) {
+  const next = notices.filter(notice => {
+    const id = notice.agent?.id
+    if (office.busy.has(id)) return false
+    const outcome = office.outcomes.get(id)
+    return outcome !== undefined && outcome.ended === notice.ended && outcome.since === notice.since
+  })
+  return next.length === notices.length ? notices : next
 }
 
 export function createOfficeStore(sessionId, sessions, statusSource) {

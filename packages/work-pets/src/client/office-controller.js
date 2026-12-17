@@ -44,7 +44,7 @@ export function createController(sidebar, storage = () => window.localStorage) {
   }
 
   function autoOpen(id, wide) {
-    if (!wide || !id || sidebar.mounted.getSnapshot() !== id || preference === 'closed') return
+    if (!wide || !id || sidebar.mounted.getSnapshot() !== id || preference !== 'open') return
     const existing = find(id)
     if (existing) {
       sidebar.focus(existing.tabId)
@@ -52,7 +52,6 @@ export function createController(sidebar, storage = () => window.localStorage) {
     } else {
       sidebar.openTab(TAB_KIND)
     }
-    save('open')
     notify()
   }
 
