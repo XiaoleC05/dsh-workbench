@@ -9,6 +9,11 @@
 
 ## 明细
 
+## 2.1.4 — 2026-12-17
+
+- 研发宪章继续去重压缩（prefix 4522→4281 字符）：§7 的 GitHub 交付步骤改为指向宿主 `github:issue-first-workflow` 与 G 锚点；S3 压缩为讨论模式说明并指向宿主 plan-mode/PTC，保留讨论句；§8 改为执行模式审批清单；§1 去掉模式括号。
+- 同步 DESIGN/DETAIL 的字符计数与宪章冲突守卫测试；本轮 rd-suite 全量 338 个测试通过。
+
 ## 2.1.3 — 2026-12-17
 
 - 研发宪章、DESIGN/DETAIL 与文案守卫测试同步到讨论/执行模式：更新优先级、S3、§5.9、§8 与 plan-mode 尾段，移除旧回答模式提示词引用；保留 DSH plan mode 与 PTC `exit_plan_mode` 绑定独立。

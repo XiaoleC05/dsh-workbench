@@ -2,11 +2,11 @@
 
 自研 DSH 插件的统一入口和管理器：一个管理器和八个功能插件从这里打开、安装、启停和更新。
 
-> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.2.3 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/workbench`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.2.4 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/workbench`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 安装与升级
 
-Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是 monorepo GitHub Releases：tag `workbench-v0.2.3`，资产 `dsh-workbench-0.2.3.tgz`；在 DSH「插件 → 添加插件」选择资产，或开发时选择本目录。已有 0.1.x / 0.2.x 安装可直接升级到 0.2.3；不保留旧版本，也不提供回退。
+Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是 monorepo GitHub Releases：tag `workbench-v0.2.4`，资产 `dsh-workbench-0.2.4.tgz`；在 DSH「插件 → 添加插件」选择资产，或开发时选择本目录。已有 0.1.x / 0.2.x 安装可直接升级到 0.2.4；不保留旧版本，也不提供回退。
 
 ## 功能
 
