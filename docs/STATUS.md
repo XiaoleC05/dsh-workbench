@@ -1,6 +1,15 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 23:20（Asia/Shanghai）。
+时间：2026-12-17 23:50（Asia/Shanghai）。
+
+## 修订版第六轮开发记录（2026-12-17，已发布）
+
+- Workbench 开关语义（PR #169）：`setBundleEnabled` 的 `applied / restart-required / overridden / cancelled / failed` 不再混成通用失败，顶层返回 application 并区分提示；`listPlugins` 抛错/非数组时返回 `stateUnknown / health:unknown`，客户端显示“状态未知”而不是部分启用 (0/N)；row `state` 与 item `activationPhase` 区分 pending（待生效）、loading/unloading（生效中）、failed（启动失败），健康不再误报 ok，卡片与诊断同步。
+- `readOnlyReason` 透出，开关禁用并显示原因；可选 `ctx.get("pluginNavigation")` 调用宿主公开 `openBundle(packageName)`，部分启用时显示“在插件管理中查看”，无服务隐藏；未在 inject 中硬依赖。更新 workbench README 与 38 项测试；未做实机 UI 验证。
+- Workbench 已发布 `workbench-v0.2.5`（非 draft，资产 `dsh-workbench-0.2.5.tgz` 36683 bytes，tag 指向 `0396d2c709da396efae4fcfda483c15629f37de4`）；已重载 `dsh-workbench@0.2.5`。
+- 全量 `node scripts/test-all.mjs`：11 组，**1281 通过 / 6 跳过**（workbench 38、harness 279/5、rd 338 等）；`check-all` 通过；`plugin_manager` 284 行 / 254 active / 0 diagnostic。
+- 发布过程中 GitHub Git HTTPS 出现 TLS EOF；改用 `-c http.sslBackend=schannel -c http.version=HTTP/1.1` 后拉取成功，open_pr 重试后创建成功，随后正常合并。
+- 未验证：开关语义仅 fake pluginManager/客户端测试，未在真实插件管理中切换或观察 pending/loading；官方 `openBundle` 导航需宿主服务存在时才显示，未实机点击。
 
 ## 修订版第五轮开发记录（2026-12-17，已发布）
 
