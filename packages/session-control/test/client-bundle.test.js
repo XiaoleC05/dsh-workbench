@@ -111,6 +111,10 @@ function makeContext() {
 test('the built client registers the composer control, the session-control main panel and the presence-aware sidebar', async () => {
   assert.equal(bundleText.includes('__ASSIST_SUITE_FEATURES__'), false, 'must not depend on the assist-suite feature key')
   assert.equal(bundleText.includes('__SESSION_CONTROL_FEATURES__'), true)
+  assert.equal(bundleText.includes('function createTooltip(React)'), true, 'the shared Tooltip source is inlined')
+  assert.equal(bundleText.includes('function placeTooltip(input)'), true)
+  assert.equal(bundleText.includes('.dsh-tooltip{'), true, 'the shared Tooltip CSS travels with the bundle')
+  assert.equal(bundleText.includes('shared.tooltip = createTooltip(require("react"))'), true)
   assert.equal(bundleText.includes("id: 'session-control-answer-mode'"), true)
   assert.equal(registration.id, 'dsh-session-control')
   assert.deepEqual(plugin.inject, ['slots', 'locale', 'layout', 'sessions', 'connection'])

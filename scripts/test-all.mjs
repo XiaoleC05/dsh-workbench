@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const tasks = [
+  { name: 'shared-ui-tooltip', cwd: '.', args: ['--test', 'shared/ui/tooltip/tooltip.test.mjs'] },
   { name: 'workbench', cwd: 'packages/workbench', args: ['--test', 'test/*.test.mjs'] },
   { name: 'input-studio', cwd: 'packages/input-studio', args: ['--test', 'src/pro-prompt/test/*.test.js', 'test/*.test.js'] },
   { name: 'personalization', cwd: 'packages/personalization', args: ['--test', 'src/*/test/*.test.js', 'test/*.test.js'] },

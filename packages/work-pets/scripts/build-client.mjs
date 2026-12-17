@@ -35,6 +35,7 @@ function stripModule(file) {
 
 const modules = [
   ['src/host/tool-category.js', 'tool-category'],
+  ['../../shared/ui/tooltip/tooltip.js', 'ui-tooltip'],
   ['src/client/constants.js', 'constants'],
   ['src/client/agent-tree.js', 'agent-tree'],
   ['src/client/seat-plan.js', 'seat-plan'],
