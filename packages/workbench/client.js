@@ -22,6 +22,10 @@ window.__ModuleLoader__.load({
         actionFailed: '操作失败：', toggleFailed: '切换失败：', updateDone: '更新完成。', updateSomeFailed: '部分插件更新失败。',
         install: '安装', installing: '安装中…', installDone: '安装完成。', installFailed: '安装失败：', readyInstall: '可安装',
         activation: '启用状态', partialEnabled: '部分启用', restartPending: '待重启生效', toggleRestart: '已切换，重启 DSH 生效。', healthPartial: '部分启用',
+        activationUnknown: '状态未知', activationPending: '待生效', activationStarting: '生效中', activationFailed: '启动失败',
+        toggleOverridden: '切换被 profile 中的更高层设置覆盖，未生效。', toggleCancelled: '切换已取消，未生效。',
+        readOnlyManagementRequired: '该插件由 Host 管理，不能在 Workbench 中切换。', readOnlyUnaddressable: '该插件无法从 profile 定位，不能在 Workbench 中切换。', readOnlyUnknown: '该插件当前只读，不能在 Workbench 中切换。',
+        viewInPluginManager: '在插件管理中查看',
         navAria: '工作台页面', homeTab: '首页', overviewTab: '运行概览', pluginsTab: '插件管理', appTab: '应用管理', diagnosticsTab: '运行诊断',
         groupCommon: '常用功能', groupCollab: '多模型协作', groupMore: '更多功能', groupOptional: '可选扩展',
         fInput: '快捷提问', fInputD: '在每条已完成的正式回答下方显示快捷提问，点击引用该回答后再发送。',
@@ -71,6 +75,10 @@ window.__ModuleLoader__.load({
         actionFailed: 'Action failed: ', toggleFailed: 'Toggle failed: ', updateDone: 'Update complete.', updateSomeFailed: 'Some updates failed.',
         install: 'Install', installing: 'Installing…', installDone: 'Installed.', installFailed: 'Install failed: ', readyInstall: 'Ready to install',
         activation: 'Activation', partialEnabled: 'Partially enabled', restartPending: 'Restart required', toggleRestart: 'Switched; restart DSH to apply.', healthPartial: 'Partially enabled',
+        activationUnknown: 'Status unknown', activationPending: 'Pending activation', activationStarting: 'Activation in progress', activationFailed: 'Activation failed',
+        toggleOverridden: 'The switch is overridden by a higher-priority profile setting and did not take effect.', toggleCancelled: 'The switch was cancelled and did not take effect.',
+        readOnlyManagementRequired: 'This plugin is managed by the Host and cannot be switched in Workbench.', readOnlyUnaddressable: 'This plugin cannot be addressed from the profile and cannot be switched in Workbench.', readOnlyUnknown: 'This plugin is read-only and cannot be switched in Workbench.',
+        viewInPluginManager: 'View in Plugin Manager',
         navAria: 'Workbench views', homeTab: 'Home', overviewTab: 'Overview', pluginsTab: 'Plugins', appTab: 'Application', diagnosticsTab: 'Diagnostics',
         groupCommon: 'Frequently used', groupCollab: 'Multi-model collaboration', groupMore: 'More features', groupOptional: 'Optional extension',
         fInput: 'Quick prompts', fInputD: 'Quick-prompt chips under every completed formal answer; a click quotes that answer before sending.',
@@ -418,12 +426,42 @@ window.__ModuleLoader__.load({
       if (!item.installed) return { tone: 'muted', label: t('notInstalled') };
       if (item.error) return { tone: 'error', label: t('healthError') };
       if (item.pendingRestart) return { tone: 'info', label: t('restartPending') };
+      if (item.stateUnknown) return { tone: 'muted', label: t('activationUnknown') };
+      if (item.activationPhase === 'starting') return { tone: 'info', label: t('activationStarting') };
+      if (item.activationPhase === 'pending') return { tone: 'info', label: t('activationPending') };
+      if (item.activationPhase === 'failed') return { tone: 'error', label: t('activationFailed') };
       if (item.partial) {
         const runningRowCount = typeof item.activeRowCount === 'number' ? item.activeRowCount : item.enabledRowCount;
         return { tone: 'warn', label: t('partialEnabled') + ' (' + runningRowCount + '/' + item.rowCount + ')' };
       }
       if (item.enabled) return { tone: 'ok', label: t('enabled') };
       return { tone: 'muted', label: t('disabled') };
+    }
+    function healthLabel(item, t) {
+      if (item.health === 'ok') return t('healthOk');
+      if (item.health === 'disabled') return t('healthDisabled');
+      if (item.health === 'partial') return t('healthPartial');
+      if (item.health === 'pending') return t('activationPending');
+      if (item.health === 'starting') return t('activationStarting');
+      if (item.health === 'failed') return t('activationFailed');
+      if (item.health === 'unknown') return t('activationUnknown');
+      if (item.health === 'not-installed') return t('healthNotInstalled');
+      return t('healthError');
+    }
+    function readOnlyReasonText(reason, t) {
+      if (reason === 'management-required') return t('readOnlyManagementRequired');
+      if (reason === 'unaddressable') return t('readOnlyUnaddressable');
+      return t('readOnlyUnknown');
+    }
+    function needsPluginManager(item) {
+      return Boolean(item && (item.partial || item.stateUnknown || item.error || item.readOnlyReason
+        || item.activationPhase === 'pending' || item.activationPhase === 'starting' || item.activationPhase === 'failed'));
+    }
+    function pluginNavigationOf(ctx) {
+      try {
+        const service = ctx && typeof ctx.get === 'function' ? ctx.get('pluginNavigation') : (ctx ? ctx.pluginNavigation : undefined);
+        return service !== null && service !== undefined && typeof service.openBundle === 'function' ? service : null;
+      } catch { return null; }
     }
 
     function canOpenItem(item) {
@@ -650,8 +688,13 @@ window.__ModuleLoader__.load({
         try {
           const out = await call('/toggle', { method: 'POST', body: { id: item.id, enabled } });
           if (out && out.state && aliveRef.current) setData(out.state);
-          if (out && out.ok === false && aliveRef.current) setNotice(t('toggleFailed') + (out.message || out.error || ''));
-          else if (out?.result?.application === 'restart-required' && aliveRef.current) setNotice(t('toggleRestart'));
+          if (aliveRef.current) {
+            const application = out?.application || out?.result?.application;
+            if (application === 'overridden') setNotice(t('toggleOverridden'));
+            else if (application === 'cancelled') setNotice(t('toggleCancelled'));
+            else if (out && out.ok === false) setNotice(t('toggleFailed') + (out.message || out.error || ''));
+            else if (application === 'restart-required') setNotice(t('toggleRestart'));
+          }
         } catch (error) { if (aliveRef.current) setNotice(t('toggleFailed') + (error instanceof Error ? error.message : String(error))) }
         finally { if (aliveRef.current) setBusy(''); }
       }, [call, t]);
@@ -755,7 +798,7 @@ window.__ModuleLoader__.load({
       const updatableCount = pendingItems.length;
       const providers = overview?.providers || [];
       const generated = overview?.generatedAt ? new Date(overview.generatedAt).toLocaleString() : '—';
-      const noticeIsError = notice.startsWith(t('actionFailed')) || notice.startsWith(t('toggleFailed')) || notice.startsWith(t('installFailed'));
+      const noticeIsError = notice.startsWith(t('actionFailed')) || notice.startsWith(t('toggleFailed')) || notice.startsWith(t('installFailed')) || notice.startsWith(t('toggleOverridden'));
 
       useEffect(() => {
         if (loading || fatal) return;
@@ -834,6 +877,7 @@ window.__ModuleLoader__.load({
       }
 
       function pluginsView() {
+        const pluginNavigation = pluginNavigationOf(ctx);
         return h('div', null,
           h('div', { style: S.summaryRow },
             h('div', { style: S.stat }, h('span', { style: S.statNum }, installedCount), h('span', null, t('installedCount') + ' / ' + items.length)),
@@ -843,10 +887,18 @@ window.__ModuleLoader__.load({
           h('div', { style: S.grid }, items.map(item => {
             const info = statusInfo(item, busy);
             const activation = activationInfo(item, t);
-            const statusBadge = item.pendingRestart && item.status !== 'restart-required' ? { tone: 'info', key: 'restartPending' } : info;
+            const statusBadge = item.pendingRestart && item.status !== 'restart-required' ? { tone: 'info', key: 'restartPending' }
+              : item.stateUnknown ? { tone: 'muted', key: 'activationUnknown' }
+                : item.activationPhase === 'pending' ? { tone: 'info', key: 'activationPending' }
+                  : item.activationPhase === 'starting' ? { tone: 'info', key: 'activationStarting' }
+                    : item.activationPhase === 'failed' ? { tone: 'error', key: 'activationFailed' }
+                      : info;
             const itemBusy = busy === ('update:' + item.id) || busy === ('toggle:' + item.id) || busy === ('install:' + item.id);
             const canOpen = canOpenItem(item);
             const sourceIsDev = typeof item.source === 'string' && item.source.startsWith('link:');
+            const readOnly = typeof item.readOnlyReason === 'string' && item.readOnlyReason !== '';
+            const readOnlyText = readOnly ? readOnlyReasonText(item.readOnlyReason, t) : '';
+            const showManagerLink = pluginNavigation !== null && needsPluginManager(item);
             return h('article', { key: item.id, style: S.card, 'data-plugin-id': item.id },
               h('div', { style: S.cardTop },
                 h('div', { style: { minWidth: 0 } }, h('h2', { style: S.cardTitle }, item.title), h('p', { style: S.cardDesc }, item.description)),
@@ -858,16 +910,21 @@ window.__ModuleLoader__.load({
                 h('span', { style: S.metaKey }, t('activation')), h('span', { style: S.metaVal }, activation.label)),
               !item.installed ? h('p', { style: S.cardDesc }, t('notInstalledHint')) : null,
               item.error ? h('p', { style: S.errorText }, t('errorPrefix') + item.error) : null,
+              readOnly ? h('p', { style: S.rowDesc }, readOnlyText) : null,
               h('div', { style: S.cardFoot },
                 item.installed ? h('button', {
-                  className: 'wb-switch', role: 'switch', 'aria-checked': item.enabled, 'aria-label': (item.enabled ? t('disabled') : t('enabled')) + ' ' + item.title, title: item.enabled ? t('disabled') : t('enabled'),
-                  style: { ...S.sw, ...(item.enabled ? S.swOn : {}) }, disabled: Boolean(busy) || itemBusy, onClick: () => wb.toggle(item, !item.enabled),
+                  className: 'wb-switch', role: 'switch', 'aria-checked': item.enabled, 'aria-label': (readOnly ? readOnlyText : (item.enabled ? t('disabled') : t('enabled'))) + ' ' + item.title, title: readOnlyText || (item.enabled ? t('disabled') : t('enabled')),
+                  style: { ...S.sw, ...(item.enabled ? S.swOn : {}) }, disabled: Boolean(busy) || itemBusy || readOnly, onClick: () => wb.toggle(item, !item.enabled),
                 }, h('span', { style: S.swKnob(item.enabled), 'aria-hidden': true })) : null,
                 !item.installed ? h('button', {
                   className: 'wb-btn-primary', style: { ...S.btnPrimary, opacity: (!item.canInstall || busy || itemBusy) ? 0.5 : 1 },
                   disabled: !item.canInstall || Boolean(busy) || itemBusy, onClick: () => wb.install(item.id),
                 }, busy === ('install:' + item.id) ? t('installing') : t('install')) : null,
                 h('button', { className: 'wb-btn', style: { ...S.btn, opacity: canOpen ? 1 : 0.5 }, disabled: !canOpen || Boolean(busy), title: canOpen ? t('open') : t(unavailableKey(item)), onClick: () => wb.openItem(item) }, t('open')),
+                showManagerLink ? h('button', {
+                  type: 'button', className: 'wb-btn', style: S.btn,
+                  onClick: () => { try { pluginNavigation.openBundle(item.bundleName) } catch { wb.setNotice(t('failed')) } },
+                }, t('viewInPluginManager')) : null,
                 h('span', { style: S.spacer }),
                 item.needsUpdate && item.status !== 'restart-required' ? h('button', {
                   className: 'wb-btn-primary', style: { ...S.btnPrimary, opacity: (!item.canUpdate || busy || itemBusy) ? 0.5 : 1 },
@@ -898,7 +955,7 @@ window.__ModuleLoader__.load({
             items.length === 0 ? h('p', { style: S.cardDesc }, t('diagnosticsEmpty')) : h('div', { style: S.kv },
               items.flatMap(item => [
                 h('span', { key: item.id + '-name', style: S.kvKey }, item.title),
-                h('span', { key: item.id + '-state', style: S.kvVal }, (item.health === 'ok' ? t('healthOk') : item.health === 'disabled' ? t('healthDisabled') : item.health === 'partial' ? t('healthPartial') : item.health === 'not-installed' ? t('healthNotInstalled') : t('healthError')) + (item.error ? ' — ' + item.error : '')),
+                h('span', { key: item.id + '-state', style: S.kvVal }, healthLabel(item, t) + (item.error ? ' — ' + item.error : '')),
               ])),
             errors.length === 0 && items.length > 0 ? h('p', { style: S.rowDesc }, t('noPluginErrors')) : null,
             data?.error ? h('p', { role: 'alert', style: S.errorText }, t('errorPrefix') + data.error) : null),
@@ -940,7 +997,7 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots', 'layout', 'locale', 'remote'],
-      __test: { returnStore, workbenchMemory, STRINGS, WORKBENCH_CSS, activationInfo, canOpenItem, unavailableKey, summaryRows, rightbarTargetActive, readRightbarSnapshot },
+      __test: { returnStore, workbenchMemory, STRINGS, WORKBENCH_CSS, activationInfo, healthLabel, readOnlyReasonText, needsPluginManager, pluginNavigationOf, canOpenItem, unavailableKey, summaryRows, rightbarTargetActive, readRightbarSnapshot },
       apply(ctx) {
         if (!ctx || !ctx.slots) return;
         let t = (key) => key;

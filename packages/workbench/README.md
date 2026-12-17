@@ -16,6 +16,14 @@ Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是 m
 - **应用管理**：DSH 运行时与 Workbench 版本，桌面重启与桌面更新检查（按 `window.dshDesktop` 可用性展示；当前宿主没有重启桥时提示从托盘菜单选择“重启应用与 Host”，或退出后重新打开）。
 - **运行诊断**：受管插件健康状态、错误与摘要来源列表。
 
+## 开关与激活状态
+
+- 开关调用宿主 `pluginManager.setBundleEnabled(bundleName, enabled)`，不改用私有接口。`applied` 与 `restart-required` 属于成功；`overridden`（被 profile 更高层设置覆盖）与 `cancelled` 分别显示提示，`failed` 才显示失败原因。
+- `listPlugins()` 抛错或返回非数组时，已安装且启用的插件显示“状态未知”，不再伪装成“部分启用 (0/N)”。
+- 行的 `fiberPhase`：`pending` 与无 phase 的启用行显示“待生效”，`loading`/`unloading` 显示“生效中”，`failed` 显示“启动失败”；只有部分行已激活、其余行停用时才显示“部分启用”。`/state` 的 `stateUnknown`、`activationPhase` 与行级 `state` 携带这些区分，健康状态不会把待生效或生效中报成 `ok`。
+- `readOnlyReason`（`management-required`、`unaddressable`）会透出到 item：Workbench 禁用该开关并显示原因。
+- 插件卡在部分启用、状态未知、待生效、生效中、启动失败、错误或只读时，如果官方公开的 `pluginNavigation.openBundle(packageName)` 服务可用，显示“在插件管理中查看”；该服务可选读取（`ctx.get`），不写进 `inject`，不可用则不显示。
+
 ## 配置
 
 | 字段 | 默认 | 说明 |

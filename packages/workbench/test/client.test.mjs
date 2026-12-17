@@ -83,6 +83,34 @@ test('workbench subscribes to official plugin changes and presents partial or re
   assert.match(client, /void Promise\.all\(\[refreshState\(\)\.catch\(\(\) => \{\}\), loadOverview\(\)\]\)/)
 })
 
+test('workbench distinguishes activation phases, read-only reasons and optional plugin manager navigation', () => {
+  const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(client, /activationUnknown: '状态未知', activationPending: '待生效', activationStarting: '生效中', activationFailed: '启动失败'/)
+  assert.match(client, /activationUnknown: 'Status unknown', activationPending: 'Pending activation', activationStarting: 'Activation in progress', activationFailed: 'Activation failed'/)
+  assert.match(client, /toggleOverridden: '切换被 profile 中的更高层设置覆盖，未生效。', toggleCancelled: '切换已取消，未生效。'/)
+  assert.match(client, /toggleOverridden: 'The switch is overridden by a higher-priority profile setting and did not take effect\.'/)
+  assert.match(client, /if \(application === 'overridden'\) setNotice\(t\('toggleOverridden'\)\)/)
+  assert.match(client, /else if \(application === 'cancelled'\) setNotice\(t\('toggleCancelled'\)\)/)
+  assert.match(client, /if \(item\.stateUnknown\) return \{ tone: 'muted', label: t\('activationUnknown'\) \}/)
+  assert.match(client, /if \(item\.activationPhase === 'starting'\) return \{ tone: 'info', label: t\('activationStarting'\) \}/)
+  assert.match(client, /if \(item\.activationPhase === 'pending'\) return \{ tone: 'info', label: t\('activationPending'\) \}/)
+  assert.match(client, /if \(item\.activationPhase === 'failed'\) return \{ tone: 'error', label: t\('activationFailed'\) \}/)
+  assert.match(client, /disabled: Boolean\(busy\) \|\| itemBusy \|\| readOnly/)
+  assert.match(client, /title: readOnlyText \|\| \(item\.enabled \? t\('disabled'\) : t\('enabled'\)\)/)
+  assert.match(client, /readOnly \? h\('p', \{ style: S\.rowDesc \}, readOnlyText\) : null/)
+  assert.match(client, /readOnlyReasonText\(item\.readOnlyReason, t\)/)
+  assert.match(client, /ctx\.get\('pluginNavigation'\)/)
+  assert.equal(client.includes("inject: ['pluginNavigation']"), false)
+  assert.match(client, /typeof service\.openBundle === 'function'/)
+  assert.match(client, /pluginNavigation\.openBundle\(item\.bundleName\)/)
+  assert.match(client, /const showManagerLink = pluginNavigation !== null && needsPluginManager\(item\)/)
+  assert.match(client, /t\('viewInPluginManager'\)/)
+  assert.match(client, /item\.stateUnknown \? \{ tone: 'muted', key: 'activationUnknown' \}/)
+  assert.match(client, /item\.activationPhase === 'pending' \? \{ tone: 'info', key: 'activationPending' \}/)
+  assert.match(client, /item\.activationPhase === 'starting' \? \{ tone: 'info', key: 'activationStarting' \}/)
+  assert.match(client, /item\.activationPhase === 'failed' \? \{ tone: 'error', key: 'activationFailed' \}/)
+})
+
 test('the input-studio entry is presented as quick prompts only', () => {
   const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   const catalog = readFileSync(new URL('../lib/catalog.js', import.meta.url), 'utf8')
@@ -131,7 +159,7 @@ test('the workbench return state only follows an opened feature panel and clears
       useSyncExternalStore(_subscribe, snapshot) { return snapshot() },
     }
     const plugin = registration.factory(name => { assert.equal(name, 'react'); return React })
-    const { returnStore, activationInfo, canOpenItem, unavailableKey, summaryRows, rightbarTargetActive, STRINGS } = plugin.__test
+    const { returnStore, activationInfo, healthLabel, readOnlyReasonText, needsPluginManager, pluginNavigationOf, canOpenItem, unavailableKey, summaryRows, rightbarTargetActive, STRINGS } = plugin.__test
     const t = key => key
     assert.equal(activationInfo({ installed: true, enabled: true, pendingRestart: false, partial: false }, t).label, 'enabled')
     assert.equal(activationInfo({ installed: true, enabled: true, partial: true, enabledRowCount: 2, rowCount: 5 }, t).label, 'partialEnabled (2/5)')
@@ -139,6 +167,37 @@ test('the workbench return state only follows an opened feature panel and clears
     assert.equal(activationInfo({ installed: true, enabled: true, pendingRestart: true, partial: false }, t).label, 'restartPending')
     assert.equal(activationInfo({ installed: true, enabled: false, pendingRestart: false, partial: false }, t).label, 'disabled')
     assert.equal(activationInfo({ installed: true, enabled: true, error: 'boom', pendingRestart: false, partial: false }, t).label, 'healthError')
+    assert.equal(activationInfo({ installed: true, enabled: true, stateUnknown: true, pendingRestart: false, partial: false }, t).label, 'activationUnknown')
+    assert.equal(activationInfo({ installed: true, enabled: true, activationPhase: 'pending', pendingRestart: false, partial: false }, t).label, 'activationPending')
+    assert.equal(activationInfo({ installed: true, enabled: true, activationPhase: 'starting', pendingRestart: false, partial: false }, t).label, 'activationStarting')
+    assert.equal(activationInfo({ installed: true, enabled: true, activationPhase: 'failed', pendingRestart: false, partial: false }, t).label, 'activationFailed')
+    assert.equal(activationInfo({ installed: true, enabled: true, activationPhase: 'starting', pendingRestart: true, partial: false }, t).label, 'restartPending')
+    assert.equal(healthLabel({ health: 'unknown' }, t), 'activationUnknown')
+    assert.equal(healthLabel({ health: 'pending' }, t), 'activationPending')
+    assert.equal(healthLabel({ health: 'starting' }, t), 'activationStarting')
+    assert.equal(healthLabel({ health: 'failed' }, t), 'activationFailed')
+    assert.equal(healthLabel({ health: 'error' }, t), 'healthError')
+    assert.equal(readOnlyReasonText('management-required', t), 'readOnlyManagementRequired')
+    assert.equal(readOnlyReasonText('unaddressable', t), 'readOnlyUnaddressable')
+    assert.equal(readOnlyReasonText('something-else', t), 'readOnlyUnknown')
+    assert.equal(needsPluginManager({ partial: true }), true)
+    assert.equal(needsPluginManager({ stateUnknown: true }), true)
+    assert.equal(needsPluginManager({ activationPhase: 'pending' }), true)
+    assert.equal(needsPluginManager({ activationPhase: 'starting' }), true)
+    assert.equal(needsPluginManager({ activationPhase: 'failed' }), true)
+    assert.equal(needsPluginManager({ readOnlyReason: 'management-required' }), true)
+    assert.equal(needsPluginManager({ installed: true, enabled: true, partial: false, activationPhase: 'active' }), false)
+    assert.equal(pluginNavigationOf(undefined), null)
+    assert.equal(pluginNavigationOf({ get: () => null }), null)
+    assert.equal(pluginNavigationOf({ get: () => ({}) }), null)
+    const opened = []
+    const navigationService = { openBundle(name) { opened.push(name); return true } }
+    const navigationContext = { get: name => name === 'pluginNavigation' ? navigationService : null }
+    assert.equal(pluginNavigationOf(navigationContext), navigationService)
+    pluginNavigationOf(navigationContext).openBundle('dsh-workbench')
+    assert.deepEqual(opened, ['dsh-workbench'])
+    assert.equal(pluginNavigationOf({ pluginNavigation: navigationService }), navigationService)
+    assert.equal(pluginNavigationOf({ get() { throw new Error('not injected') } }), null)
     assert.equal(canOpenItem({ installed: true, enabled: true, panelId: null, rightbar: false, action: 'conversation' }), true)
     assert.equal(canOpenItem({ installed: true, enabled: false, panelId: null, rightbar: false, action: 'conversation' }), false)
     assert.equal(canOpenItem({ installed: true, enabled: true, panelId: null, rightbar: false, action: null }), false)
@@ -148,6 +207,9 @@ test('the workbench return state only follows an opened feature panel and clears
     for (const locale of ['zh', 'en']) {
       assert.equal(typeof STRINGS[locale].openMissing, 'string')
       assert.equal(typeof STRINGS[locale].openDisabled, 'string')
+      for (const key of ['activationUnknown', 'activationPending', 'activationStarting', 'activationFailed', 'toggleOverridden', 'toggleCancelled', 'readOnlyManagementRequired', 'readOnlyUnaddressable', 'readOnlyUnknown', 'viewInPluginManager']) {
+        assert.equal(typeof STRINGS[locale][key], 'string')
+      }
       for (const key of ['homeHint', 'fDiagnostics', 'fDiagnosticsD', 'availableTag', 'unavailableTag', 'providerMissing', 'detailsLabel', 'openUnavailable']) {
         assert.equal(key in STRINGS[locale], false, 'dead locale key remains: ' + locale + '.' + key)
       }

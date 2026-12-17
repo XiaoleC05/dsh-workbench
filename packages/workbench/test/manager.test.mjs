@@ -171,7 +171,7 @@ test('state joins bundle rows with live plugin entries and reports partial activ
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 
-test('enabled rows without an active fiber are not reported healthy', async () => {
+test('enabled rows distinguish pending, loading, failed and active fibers', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
   try {
     const pm = new FakePluginManager()
@@ -183,24 +183,123 @@ test('enabled rows without an active fiber are not reported healthy', async () =
     assert.equal(item.activeRowCount, 0)
     assert.equal(item.rows[0].enabled, true)
     assert.equal(item.rows[0].active, false)
-    assert.equal(item.partial, true)
-    assert.equal(item.health, 'partial')
+    assert.equal(item.rows[0].state, 'pending')
+    assert.equal(item.activationPhase, 'pending')
+    assert.equal(item.partial, false, 'a pending fiber is not a partially enabled bundle')
+    assert.equal(item.health, 'pending')
 
-    pm.plugins[0] = { ...pm.plugins[0], fiberPhase: 'failed' }
-    item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
-    assert.equal(item.health, 'partial', 'a failed fiber without a diagnostic is still not healthy')
-    assert.equal(item.activeRowCount, 0)
+    for (const [fiberPhase, phase, health] of [['loading', 'starting', 'starting'], ['unloading', 'starting', 'starting'], ['failed', 'failed', 'failed'], ['active', 'active', 'ok']]) {
+      pm.plugins[0] = { ...pm.plugins[0], fiberPhase }
+      item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
+      assert.equal(item.rows[0].fiberPhase, fiberPhase)
+      assert.equal(item.rows[0].state, phase)
+      assert.equal(item.activationPhase, phase)
+      assert.equal(item.health, health)
+      assert.equal(item.partial, false)
+    }
 
     pm.plugins[0] = { ...pm.plugins[0], fiberPhase: 'failed', diagnostic: 'startup failed' }
     item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
     assert.equal(item.health, 'error')
     assert.equal(item.error, 'startup failed')
+    assert.equal(item.activationPhase, 'failed')
 
     pm.plugins[0] = { entryId: 'entry-a', moduleName: 'pkg/a', enabled: true, fiberPhase: 'active' }
     item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
     assert.equal(item.activeRowCount, 1)
     assert.equal(item.partial, false)
     assert.equal(item.health, 'ok')
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('listPlugins failures mark activation unknown instead of a partial bundle', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    pm.bundles[0].rows = [{ rowId: 'row-a', moduleName: 'pkg/a', entryId: 'entry-a' }]
+    pm.plugins = [{ entryId: 'entry-a', moduleName: 'pkg/a', enabled: true, fiberPhase: 'active' }]
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl: fakeFetch().impl, repository: 'X/test' })
+    const original = pm.listPlugins.bind(pm)
+    pm.listPlugins = async () => { throw new Error('loader unavailable') }
+    let item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
+    assert.equal(item.stateUnknown, true)
+    assert.equal(item.partial, false)
+    assert.equal(item.health, 'unknown')
+    assert.equal(item.activationPhase, null)
+    assert.equal(item.rowCount, 1)
+    assert.equal(item.enabledRowCount, null)
+    assert.equal(item.activeRowCount, null)
+    assert.equal(item.rows[0].enabled, null)
+    assert.equal(item.rows[0].active, null)
+    assert.equal(item.rows[0].fiberPhase, null)
+    assert.equal(item.rows[0].state, null)
+
+    pm.listPlugins = async () => null
+    item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
+    assert.equal(item.stateUnknown, true, 'a non-array listPlugins result is unknown, not an empty plugin list')
+    assert.equal(item.partial, false)
+
+    pm.listPlugins = original
+    item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
+    assert.equal(item.stateUnknown, false)
+    assert.equal(item.health, 'ok')
+    assert.equal(item.activeRowCount, 1)
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('bundle readOnlyReason is exposed on the managed item', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl: fakeFetch().impl, repository: 'X/test' })
+    pm.bundles[0].readOnlyReason = 'management-required'
+    let item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
+    assert.equal(item.readOnlyReason, 'management-required')
+    pm.bundles[0].readOnlyReason = 'unaddressable'
+    item = (await manager.getState()).items.find(entry => entry.id === 'input-studio')
+    assert.equal(item.readOnlyReason, 'unaddressable')
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('toggle preserves applied, restart-required, overridden, cancelled and failed applications', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
+  try {
+    const pm = new FakePluginManager()
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl: fakeFetch().impl, repository: 'X/test' })
+    let next = null
+    pm.setBundleEnabled = async (name, enabled) => {
+      pm.toggles.push({ name, enabled })
+      const bundle = pm.bundles.find(entry => entry.name === name)
+      if (next.application === 'applied' || next.application === 'restart-required') bundle.enabled = enabled
+      return next
+    }
+    const cases = [
+      { enabled: false, result: { application: 'applied' }, application: 'applied', ok: true, message: '已切换' },
+      { enabled: false, result: { application: 'overridden' }, application: 'overridden', ok: false, message: '切换被 profile 中的更高层设置覆盖，未生效' },
+      { enabled: false, result: { application: 'cancelled' }, application: 'cancelled', ok: false, message: '切换已取消，未生效' },
+      { enabled: false, result: { application: 'failed', error: { code: 'operation-error', diagnostic: 'disk full' } }, application: 'failed', ok: false, message: 'disk full' },
+      { enabled: true, result: { application: 'restart-required', restartReason: 'no-hmr' }, application: 'restart-required', ok: true, message: '已切换，重启 DSH 生效' },
+      { enabled: true, result: { application: 'applied' }, application: 'applied', ok: true, message: '已切换' },
+    ]
+    for (const entry of cases) {
+      next = entry.result
+      const out = await manager.toggle('work-pets', entry.enabled)
+      assert.equal(out.application, entry.application)
+      assert.equal(out.ok, entry.ok)
+      assert.equal(out.message, entry.message)
+      assert.equal(out.result.application, entry.application)
+      assert.equal(pm.toggles.at(-1).name, 'dsh-work-pets')
+      assert.equal(pm.toggles.at(-1).enabled, entry.enabled)
+      if (entry.application === 'restart-required') {
+        const item = out.state.items.find(candidate => candidate.id === 'work-pets')
+        assert.equal(item.pendingRestart, true)
+        assert.equal(item.restartReason, 'no-hmr')
+      }
+      if (entry === cases.at(-1)) {
+        const item = out.state.items.find(candidate => candidate.id === 'work-pets')
+        assert.equal(item.pendingRestart, false, 'a later applied toggle clears the old toggle restart notice')
+      }
+    }
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 

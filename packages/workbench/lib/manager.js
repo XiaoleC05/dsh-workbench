@@ -48,15 +48,18 @@ export class WorkbenchManager {
   }
 
   async listPluginEntries() {
-    if (typeof this.pluginManager?.listPlugins !== 'function') return []
+    if (typeof this.pluginManager?.listPlugins !== 'function') return { entries: [], available: false, error: 'listPlugins unavailable' }
     try {
       const entries = await this.pluginManager.listPlugins()
-      return Array.isArray(entries) ? entries : []
-    } catch { return [] }
+      if (!Array.isArray(entries)) return { entries: [], available: false, error: 'listPlugins returned a non-array' }
+      return { entries, available: true, error: null }
+    } catch (error) { return { entries: [], available: false, error: errorMessage(error) } }
   }
 
   async getState() {
-    const [bundles, pluginEntries] = await Promise.all([this.listManagedBundles(), this.listPluginEntries()])
+    const [bundles, pluginState] = await Promise.all([this.listManagedBundles(), this.listPluginEntries()])
+    const pluginEntries = pluginState.entries
+    const pluginStateKnown = pluginState.available === true
     const entriesById = new Map(pluginEntries.map(entry => [entry.entryId, entry]))
     const items = []
     for (const meta of MANAGED_PLUGINS) {
@@ -69,18 +72,38 @@ export class WorkbenchManager {
       const needsUpdate = Boolean(installed && latestVersion && isNewer(latestVersion, version))
       const downloaded = (await this.cachedDownload(meta, r)) !== null
       const rows = (Array.isArray(bundle?.rows) ? bundle.rows : []).map(row => {
-        const entry = row.entryId ? entriesById.get(row.entryId) || null : null
-        const rowEnabled = installed && entry?.enabled === true
+        const entry = pluginStateKnown && row.entryId ? entriesById.get(row.entryId) || null : null
+        const fiberPhase = pluginStateKnown ? (entry?.fiberPhase ?? null) : null
+        const rowEnabled = pluginStateKnown && installed && entry?.enabled === true
+        const state = !pluginStateKnown ? null
+          : !rowEnabled ? 'disabled'
+            : fiberPhase === 'active' ? 'active'
+              : fiberPhase === 'failed' ? 'failed'
+                : fiberPhase === 'pending' ? 'pending'
+                  : fiberPhase === 'loading' || fiberPhase === 'unloading' ? 'starting'
+                    : 'pending'
         return {
           rowId: row.rowId, moduleName: row.moduleName, entryId: row.entryId ?? null,
-          enabled: rowEnabled, active: rowEnabled && entry?.fiberPhase === 'active',
-          fiberPhase: entry?.fiberPhase ?? null,
-          error: entry?.diagnostic ? String(entry.diagnostic) : null,
+          enabled: pluginStateKnown ? rowEnabled : null,
+          active: pluginStateKnown ? rowEnabled && fiberPhase === 'active' : null,
+          fiberPhase,
+          state,
+          error: pluginStateKnown && entry?.diagnostic ? String(entry.diagnostic) : null,
         }
       })
-      const enabledRowCount = rows.filter(row => row.enabled).length
-      const activeRowCount = rows.filter(row => row.active).length
-      const partial = Boolean(installed && enabled && rows.length > 0 && activeRowCount < rows.length)
+      const enabledRowCount = pluginStateKnown ? rows.filter(row => row.enabled === true).length : null
+      const activeRowCount = pluginStateKnown ? rows.filter(row => row.active === true).length : null
+      const stateUnknown = Boolean(installed && enabled && !pluginStateKnown)
+      let activationPhase = null
+      if (pluginStateKnown && installed && enabled) {
+        const enabledRows = rows.filter(row => row.enabled === true)
+        if (enabledRows.some(row => row.state === 'failed')) activationPhase = 'failed'
+        else if (enabledRows.some(row => row.state === 'starting')) activationPhase = 'starting'
+        else if (enabledRows.some(row => row.state === 'pending')) activationPhase = 'pending'
+        else if (rows.length > 0 && activeRowCount < rows.length) activationPhase = 'partial'
+        else if (rows.length > 0) activationPhase = 'active'
+      }
+      const partial = activationPhase === 'partial'
       const bundleError = bundle?.error
         ? (typeof bundle.error === 'string' ? bundle.error : bundle.error.diagnostic || bundle.error.code || JSON.stringify(bundle.error))
         : null
@@ -105,6 +128,7 @@ export class WorkbenchManager {
         rightbarTabKind: meta.rightbarTabKind ?? null,
         installed, enabled, version, source: bundle?.source ?? null,
         rows, rowCount: rows.length, enabledRowCount, activeRowCount, partial,
+        stateUnknown, activationPhase, readOnlyReason: typeof bundle?.readOnlyReason === 'string' ? bundle.readOnlyReason : null,
         pendingRestart: Boolean(r.restartRequired || r.toggleRestartRequired),
         restartReason: r.toggleRestartRequired ? r.toggleRestartReason : (r.restartRequired ? r.restartReason : null),
         latestVersion, latestTag: r.latestTag, assetName: r.assetName,
@@ -112,7 +136,7 @@ export class WorkbenchManager {
         needsUpdate, downloaded, status,
         canUpdate: Boolean(installed && needsUpdate && downloaded && !this.updating && r.phase !== 'updating' && !r.restartRequired && !r.toggleRestartRequired),
         canInstall: Boolean(!installed && downloaded && !this.updating && !this.installing && r.phase !== 'installing'),
-        health: !installed ? 'not-installed' : error ? 'error' : !enabled ? 'disabled' : partial ? 'partial' : 'ok',
+        health: !installed ? 'not-installed' : error ? 'error' : !enabled ? 'disabled' : stateUnknown ? 'unknown' : activationPhase === 'pending' ? 'pending' : activationPhase === 'starting' ? 'starting' : activationPhase === 'failed' ? 'failed' : partial ? 'partial' : 'ok',
         error,
       })
     }
@@ -420,13 +444,23 @@ export class WorkbenchManager {
     if (!meta) return { error: '未知插件' }
     try {
       const result = await this.pluginManager.setBundleEnabled(meta.bundleName, enabled)
-      const ok = result?.application === 'applied' || result?.application === 'restart-required'
+      const application = typeof result?.application === 'string' ? result.application : 'failed'
+      const ok = application === 'applied' || application === 'restart-required'
       const r = this.runtime.get(meta.id)
-      if (ok) {
-        r.toggleRestartRequired = result.application === 'restart-required'
-        r.toggleRestartReason = r.toggleRestartRequired ? (result.restartReason ?? null) : null
+      if (application === 'restart-required') {
+        r.toggleRestartRequired = true
+        r.toggleRestartReason = result.restartReason ?? null
+      } else if (application === 'applied') {
+        r.toggleRestartRequired = false
+        r.toggleRestartReason = null
       }
-      return { ok, result, message: ok ? (result.application === 'restart-required' ? '已切换，重启 DSH 生效' : '已切换') : (result?.error?.diagnostic || result?.error?.code || '切换失败'), state: await this.getState() }
+      let message
+      if (application === 'applied') message = '已切换'
+      else if (application === 'restart-required') message = '已切换，重启 DSH 生效'
+      else if (application === 'overridden') message = '切换被 profile 中的更高层设置覆盖，未生效'
+      else if (application === 'cancelled') message = '切换已取消，未生效'
+      else message = result?.error?.diagnostic || result?.error?.code || '切换失败'
+      return { ok, application, result, message, state: await this.getState() }
     } catch (error) {
       return { ok: false, error: errorMessage(error) }
     }
