@@ -1,6 +1,15 @@
 # 实施状态与验证记录
 
-时间：2026-12-18 00:58（Asia/Shanghai）。
+时间：2026-12-18 01:28（Asia/Shanghai）。
+
+## 修订版第九轮开发记录（2026-12-18，不等待登录的预配置，已发布）
+
+- 按用户要求“先不用管登录，把其他配置好”：Kimi Code CLI 2.10.1 已通过 `D:\01_DevTools\nodeJS\node_global\kimi.exe` 硬链接加入当前 PATH；`kimi -m kimi-code/k3 acp` 可完成 initialize（session/new 仍认证要求，未测试登录后行为）。
+- 从现有 `KIMI_CODE_HOME=D:\01_DevTools\kimi-data` 的 provider 配置安全读取到 3 个真实模型（未输出凭据）：`kimi-code/k3`（K3，默认，context 1048576，supportEfforts low/high/max，支持 image_in）、`kimi-code/kimi-for-coding`（K2.7 Coding，1048576）、`kimi-code/kimi-for-coding-highspeed`（K2.7 Coding Highspeed，1048576）。本轮不声明 efforts，避免未验证的 ACP effort 选项。
+- 新增 `harness-engine-kimi-code` 行：engine `kimi-code`、displayName `Kimi Code`、preset `harness-kimi-code`、command `kimi`、args `[acp]`、`modelArgs: { insertAt: 0, model: ["-m","{model}"] }`、`resume: [load]`、routes.kimi-code 3 个模型（k3 default；text/image；context 1048576）。不声明 configOptions/efforts/authenticate。引擎中心 Kimi Code 改为 integrated，可配置/检测/实测，安装说明含官方脚本、`kimi --version`、`kimi login`，并注明未登录 `session/new` 要求认证。
+- 引擎中心 OMP 与 MiniMax 仍为 catalog-only（未取得模型证据），但 install 从 catalog 改为 command，显示真实官方安装/验证/登录命令：OMP `irm https://omp.sh/install.ps1 | iex`、`omp --version`、`omp login`；MiniMax `npm install -g @minimax-ai/code`、`mcode --version`、`mcode login`。ZCode 仍 catalog-only 无安装说明。
+- 引擎套件发布 `engines-v0.3.0-alpha.11`（非 draft，6 个资产，tag 指向 `6b702e8323980fd09bb62ef7adb7eb0def0b870e`）；已安装并重载 `dsh-harness-bundle@0.3.0-alpha.11`。全量 **1302 通过 / 6 跳过**；插件 286 行 / 256 active / 0 diagnostic；`check-all` 通过。
+- 未验证：Kimi 登录后的 session/new、根级 `-m` 预选实际效果、模型调用/额度；OMP 与 MiniMax 没有运行行、没有模型目录；OpenCode 其他模型/权限/取消与 UI 路径仍未验证。
 
 ## 修订版第八轮开发记录（2026-12-18，已发布）
 
