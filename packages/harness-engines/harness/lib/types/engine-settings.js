@@ -246,7 +246,6 @@ export function mountEngineSettings(ctx, source) {
                         return fail('invalid');
                     signal.throwIfAborted();
                     await forms.update(ns, { sessionDefaults: parsed.data.sessionDefaults }, parsed.data.revision);
-                    await source.reconcileSessionDefaults(parsed.data.sessionDefaults);
                 }
                 else if (method !== 'load')
                     return { ok: true, value: await source.operate(method, payload, signal) };

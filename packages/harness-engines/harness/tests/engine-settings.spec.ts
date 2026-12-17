@@ -79,7 +79,6 @@ it('forwards explicit lock operations and keeps model-lock guard messages in the
     read: () => ({ engines: [] }),
     validate: async () => true,
     validateSessionDefaults: async () => true,
-    reconcileSessionDefaults: async () => {},
     preferences: () => [],
     sessionDefaults: () => undefined,
     custom: () => [],

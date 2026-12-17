@@ -280,6 +280,10 @@ export declare class HarnessService extends Service {
      * @returns the binding, or null before the first model step.
      */
     bindingOf(session: Session): HarnessBinding | null;
+    /** Read the live teamwork state when the Host exposes a readable team service. */
+    private collaborationSnapshot;
+    /** Refuse an admitted step when the live teamwork state drifted from the binding snapshot. */
+    private assertCollaborationMatches;
     /**
      * Explicitly lock an unbound Session to its currently selected route before the first model step.
      * The durable binding is the same record the first step writes, so the step guard, the `model.select`
@@ -331,9 +335,7 @@ export declare class HarnessService extends Service {
     /** Validate a defaults document saved from the engine console. */
     validateSessionDefaults(value: NewSessionDefaults): Promise<boolean>;
     private isBlankRoot;
-    /** Re-apply default selections to live blank Sessions after the console saves them, including reused blanks. */
-    reconcileSessionDefaults(defaults: NewSessionDefaults): Promise<void>;
-    /** Apply configured defaults to a fresh or resumed blank ordinary Session as its initial selection. */
+    /** Apply configured defaults once to a newly created blank ordinary Session. */
     private applySessionDefaults;
     private applyDefaults;
     /** Reject post-binding Team-mode changes even when the Host's Team pane stays clickable. */

@@ -111,7 +111,6 @@ export class HarnessService extends Service {
             preferences: () => this.config.enginePreferences.get(),
             sessionDefaults: () => this.sessionDefaults(),
             validateSessionDefaults: value => this.validateSessionDefaults(value),
-            reconcileSessionDefaults: value => this.reconcileSessionDefaults(value),
             read: () => ({ engines: this.roster().engines.map(choice => {
                     const source = this.engines.get(choice.id)?.source;
                     return {
@@ -223,6 +222,27 @@ export class HarnessService extends Service {
      */
     bindingOf(session) {
         return this.bindingHandle.stateOf(session)?.binding ?? null;
+    }
+    /** Read the live teamwork state when the Host exposes a readable team service. */
+    collaborationSnapshot(agent) {
+        const teams = this.owner.get('agentTeams');
+        if (teams === undefined || typeof teams.isEnabled !== 'function')
+            return undefined;
+        try {
+            const enabled = teams.isEnabled(agent);
+            return typeof enabled === 'boolean' ? enabled : undefined;
+        }
+        catch {
+            return undefined;
+        }
+    }
+    /** Refuse an admitted step when the live teamwork state drifted from the binding snapshot. */
+    assertCollaborationMatches(agent, binding) {
+        if (binding.collaboration === undefined)
+            return;
+        if (this.collaborationSnapshot(agent) !== binding.collaboration) {
+            throw stepFailure('HARNESS_CONFIG_LOCKED', `当前会话已锁定为 ${this.engineName(binding.engine)} · ${routeText(binding)}，协作模式与绑定时不一致，无法继续。请新建会话。`);
+        }
     }
     /**
      * Explicitly lock an unbound Session to its currently selected route before the first model step.
@@ -625,6 +645,8 @@ export class HarnessService extends Service {
             return decision;
         const { agent, modelSelection } = payload;
         const binding = this.bindingOf(agent.session);
+        if (binding !== null)
+            this.assertCollaborationMatches(agent, binding);
         if (binding === null) {
             this.bind(agent, modelSelection);
             // 首个请求可能在模型菜单更新期间完成准备。
@@ -642,12 +664,14 @@ export class HarnessService extends Service {
         const presets = this.owner.get('agentPresets');
         const preset = presets?.presetForSession(agent.session) ?? null;
         const modelEngine = this.engineForProvider(selection.provider);
+        const collaboration = this.collaborationSnapshot(agent);
         const binding = {
             engine: modelEngine?.id ?? NATIVE_ENGINE_ID,
             ...preset === null ? {} : { preset },
             provider: selection.provider,
             model: selection.model,
             ...selection.reasoningEffort === undefined ? {} : { reasoningEffort: selection.reasoningEffort },
+            ...collaboration === undefined ? {} : { collaboration },
         };
         appendHostRecord(agent.session, BOUND_RECORD, binding);
     }
@@ -684,25 +708,10 @@ export class HarnessService extends Service {
         const boundary = this.owner.agents.turnBoundaryOf(agent.session);
         return boundary.openTurnStartSeq === null && boundary.lastTurn === 0;
     }
-    /** Re-apply default selections to live blank Sessions after the console saves them, including reused blanks. */
-    async reconcileSessionDefaults(defaults) {
-        if (defaults.selection === undefined && defaults.collaboration === undefined)
-            return;
-        for (const agent of this.owner.agents.list()) {
-            if (this.bindingOf(agent.session) !== null || !this.isBlankRoot(agent))
-                continue;
-            try {
-                await this.applyDefaults(agent, defaults);
-            }
-            catch (error) {
-                this.owner.logger.warn('harness: applying new-session defaults to %s failed: %o', agent.id, error);
-            }
-        }
-    }
-    /** Apply configured defaults to a fresh or resumed blank ordinary Session as its initial selection. */
+    /** Apply configured defaults once to a newly created blank ordinary Session. */
     async applySessionDefaults(agent, source, signal) {
         const defaults = this.sessionDefaults();
-        if (defaults === undefined || (source !== 'startup' && source !== 'resume'))
+        if (defaults === undefined || source !== 'startup')
             return;
         if (this.bindingOf(agent.session) !== null || !this.isBlankRoot(agent))
             return;
@@ -710,6 +719,11 @@ export class HarnessService extends Service {
     }
     async applyDefaults(agent, defaults, signal) {
         const teams = this.owner.get('agentTeams');
+        // Validate the model before changing teamwork, so an unavailable default leaves the Session untouched.
+        if (defaults.selection !== undefined && !(await this.selectionAvailable(defaults.selection))) {
+            this.owner.logger.warn('harness: new-session default %s/%s is unavailable; leaving this Session unchanged', defaults.selection.provider, defaults.selection.model);
+            return;
+        }
         if (teams !== undefined && defaults.collaboration !== undefined) {
             try {
                 const current = typeof teams.isEnabled === 'function' ? teams.isEnabled(agent) : false;
@@ -722,10 +736,6 @@ export class HarnessService extends Service {
         }
         if (defaults.selection === undefined)
             return;
-        if (!(await this.selectionAvailable(defaults.selection))) {
-            this.owner.logger.warn('harness: new-session default %s/%s is unavailable; leaving this Session unbound', defaults.selection.provider, defaults.selection.model);
-            return;
-        }
         const selection = {
             provider: defaults.selection.provider,
             model: defaults.selection.model,
@@ -748,8 +758,12 @@ export class HarnessService extends Service {
             const guarded = async (agent, enabled, signal) => {
                 const binding = this.bindingOf(agent.session);
                 if (binding !== null) {
-                    const current = typeof team.isEnabled === 'function' ? team.isEnabled(agent) : undefined;
-                    if (current === undefined || current !== enabled) {
+                    const current = this.collaborationSnapshot(agent);
+                    const expected = binding.collaboration;
+                    const denied = expected === undefined
+                        ? current === undefined || current !== enabled
+                        : enabled !== expected || current === undefined || current !== expected;
+                    if (denied) {
                         throw new HarnessEngineError(`当前会话已锁定为 ${this.engineName(binding.engine)} · ${routeText(binding)}，无法切换协作模式。请新建会话。`, 'HARNESS_CONFIG_LOCKED');
                     }
                 }

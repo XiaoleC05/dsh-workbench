@@ -28,6 +28,7 @@ interface ProjectionOptions {
   readonly engines?: typeof engines
   readonly next?: RouteSelection | null
   readonly lock?: { readonly selection: RouteSelection } | null
+  readonly lockPending?: boolean
   readonly catalog?: ModelCatalogSnapshot | null
   readonly hostLocked?: boolean
 }
@@ -44,7 +45,7 @@ function makeProps(options: ProjectionOptions = {}) {
     useCatalog: (select: (value: ModelCatalogSnapshot | null) => unknown) => select(options.catalog === undefined ? catalog : options.catalog),
     useProjection: (key: string) => {
       if (key === 'harnessEngines') return options.engines === undefined ? { engines } : options.engines === null ? undefined : { engines: options.engines }
-      if (key === 'modelSelectionLock') return options.lock ?? null
+      if (key === 'modelSelectionLock') return options.lockPending === true ? undefined : options.lock ?? null
       if (key === 'modelSelection') return { lastUsed: null, next: recorded }
       return undefined
     },
@@ -157,6 +158,33 @@ it('lists every engine as locked and read-only after the Session is locked', () 
   expect(screen.queryByText('当前选择')).toBeNull()
   expect(screen.queryByText('新建会话')).toBeNull()
   expect(screen.queryByRole('button', { name: '锁定当前选择' })).toBeNull()
+  expect(selectEngine).not.toHaveBeenCalled()
+  expect(lockSelection).not.toHaveBeenCalled()
+})
+
+it('fail-closes engine controls and shows a waiting state while the lock projection is unknown', () => {
+  const next = { provider: 'claude-code', model: 'MiniMax-M4[1m]', reasoningEffort: 'high' } as const
+  const row = rowProps({ lockPending: true, next })
+  render(<EngineRow {...row} />)
+  const rowButton = screen.getByRole('menuitem') as HTMLButtonElement
+  expect(rowButton.disabled).toBe(true)
+  expect(rowButton.getAttribute('data-engine-state')).toBe('pending')
+  expect(rowButton.textContent).toContain(zh['engine.lockPending'])
+  expect(rowButton.getAttribute('aria-label')).toBe('选择引擎，当前 Claude Code，正在读取锁定状态')
+  fireEvent.click(rowButton)
+  expect(row.openPane).not.toHaveBeenCalled()
+  cleanup()
+
+  const { props, selectEngine, lockSelection } = paneProps({ lockPending: true, next })
+  render(<EnginePane {...props} />)
+  const pane = document.querySelector('[data-engine-state]') as HTMLElement
+  expect(pane.getAttribute('data-engine-state')).toBe('pending')
+  expect(screen.getByRole('status').textContent).toBe(zh['engine.lockPending'])
+  const options = screen.getAllByRole('menuitemradio') as HTMLButtonElement[]
+  expect(options).toHaveLength(2)
+  for (const option of options) expect(option.disabled).toBe(true)
+  expect(screen.queryByRole('button', { name: zh['engine.lock'] })).toBeNull()
+  fireEvent.click(options[0]!)
   expect(selectEngine).not.toHaveBeenCalled()
   expect(lockSelection).not.toHaveBeenCalled()
 })

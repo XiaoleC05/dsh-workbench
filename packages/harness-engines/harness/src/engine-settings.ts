@@ -135,7 +135,6 @@ interface SettingsSource {
   read(): Pick<EngineDocument, 'engines'>
   validate(value: EnginePreferences): Promise<boolean>
   validateSessionDefaults(value: NewSessionDefaults): Promise<boolean>
-  reconcileSessionDefaults(value: NewSessionDefaults): Promise<void>
   preferences(): readonly EnginePreferences[]
   sessionDefaults(): NewSessionDefaults | undefined
   custom(): readonly CustomEngine[]
@@ -240,7 +239,6 @@ export function mountEngineSettings(ctx: Context, source: SettingsSource): void 
           if (!await source.validateSessionDefaults(parsed.data.sessionDefaults)) return fail('invalid')
           signal.throwIfAborted()
           await forms.update(ns, { sessionDefaults: parsed.data.sessionDefaults }, parsed.data.revision)
-          await source.reconcileSessionDefaults(parsed.data.sessionDefaults)
         } else if (method !== 'load') return { ok: true, value: await source.operate(method, payload, signal) }
         const doc: EngineDocument = {
           ...source.read(), sessionDefaults: source.sessionDefaults() ?? {},
