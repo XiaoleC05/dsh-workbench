@@ -13,7 +13,8 @@
 - 接入 OpenCode（PR #181 / Issue #180）：新增 `harness-engine-opencode` 行（engine `opencode`、preset `harness-opencode`、command `opencode`、args `[acp]`、`configOptions: { model: model }`、`resume: [load]`）；`routes.opencode` 列出 ACP 实测广告的 11 个模型，默认 `opencode/big-pickle`，模态 text/image，省略未知 contextWindow 与 efforts。引擎中心 OpenCode 改为 integrated，启用配置/检测/实测入口，安装命令 `npm install -g @opencode/cli`，提示 `opencode auth login`。OMP、Kimi Code CLI、MiniMax Code、ZCode 仍仅介绍。
 - 引擎套件发布 `engines-v0.3.0-alpha.10`（非 draft，6 个资产，tag 指向 `5415b7a82ec96940fe1abca380d40e6e520c5f8b`）；已安装并重载 `dsh-harness-bundle@0.3.0-alpha.10`。全量 **1297 通过 / 6 跳过**；插件 285 行 / 255 active / 0 diagnostic（新增 OpenCode 行）；`check-all` 通过。
 - 真实 prompt 补充：直接通过 OpenCode ACP `session/prompt` 对 `opencode/deepseek-v4.1-flash-free` 发送最小短句（“Reply with only the word OK. Do not use any tools.”），`stopReason=end_turn`，回复 `OK`；usage input 3618 / output 3 / total 6309 / cachedRead 2688；3 条 session update。这是直接 ACP 探针，不是经 DSH 引擎行或 UI。
-- 未验证：OpenCode 其他模型、工具权限、登录后额度/模型未测；OMP/Kimi/mcode 未登录未取得模型；未实机点击 OpenCode 检测/实测（CUA 前台焦点被 Windows 拒绝）；未测 OpenCode 的 ACP `load` 恢复。
+- ACP 恢复：新进程 `session/load` 成功恢复会话 `ses_d7b0ef20cffeXuyz6VfwLDiv6R`，返回 configOptions 保留 currentValue `opencode/deepseek-v4.1-flash-free`，并带 effort（low/high/max/default）与 mode build/plan；`sessionId` 字段在 load 响应中为空（由调用方已知 id）。
+- 未验证：OpenCode 其他模型、工具权限、登录后额度/模型未测；OMP/Kimi/mcode 未登录未取得模型；未实机点击 OpenCode 检测/实测（CUA 前台焦点被 Windows 拒绝）。
 
 ## 修订版第七轮开发记录（2026-12-18，已发布）
 
