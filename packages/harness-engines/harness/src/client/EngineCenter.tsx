@@ -8,13 +8,15 @@ import type { HarnessKey, NS } from './locales.ts'
 import css from './EngineCenter.module.css'
 import {
   ENGINE_CENTER_CAPABILITIES, ENGINE_CENTER_ENTRIES, ENGINE_CENTER_FEATURES, ENGINE_CENTER_LIMITS,
-  ENGINE_CENTER_SCENARIOS, engineCenterCopyKey, findEngineCenterEntry, isEngineCenterDetectable,
+  ENGINE_CENTER_SCENARIOS, engineCenterCopyKey, findEngineCenterEntry, isEngineCenterDetectable, isEngineCenterRegistered,
   type EngineCenterEntry, type EngineCenterId, type EngineCenterIntegration,
 } from './engine-center-data.ts'
 
 export interface EngineCenterInjected {
   /** Existing Harness actions request; the page only ever calls the `check` diagnostic through it. */
   readonly request?: NonNullable<EngineActions['request']> | undefined
+  /** Public Host panel navigation: open the existing Harness engine/model console. */
+  readonly openConfig?: (() => void) | undefined
 }
 
 export type EngineCenterProps = PropsRuntime<'plugins.tab'> & PropsLocale<typeof NS> & InjectFace<EngineCenterInjected>
@@ -155,19 +157,24 @@ function InstallGuidance({ entry, t }: { readonly entry: EngineCenterEntry; read
   return <p>{t('center.action.installUnavailable')}</p>
 }
 
-function EngineCenterActions({ entry, detection, requestAvailable, onCheck, onCancel, t }: {
+function EngineCenterActions({ entry, detection, requestAvailable, onCheck, onCancel, onConfigure, t }: {
   readonly entry: EngineCenterEntry
   readonly detection: EngineCenterDetection
   readonly requestAvailable: boolean
   readonly onCheck: () => void
   readonly onCancel: () => void
+  readonly onConfigure?: (() => void) | undefined
   readonly t: EngineCenterProps['t']
 }): ReactNode {
   const [installOpen, setInstallOpen] = useState(false)
   const detectable = isEngineCenterDetectable(entry)
+  const configureAction = isEngineCenterRegistered(entry) ? onConfigure : undefined
   const detectionHint = !detectable
     ? 'center.detect.catalog'
     : requestAvailable ? 'center.action.detectHint' : 'center.detect.unsupported'
+  const configureHint = !isEngineCenterRegistered(entry)
+    ? 'center.action.configureCatalog'
+    : configureAction === undefined ? 'center.action.configureUnsupported' : 'center.action.configureHint'
   return (
     <section className={css.actions} aria-labelledby="harness-engine-center-actions">
       <h3 id="harness-engine-center-actions">{t('center.section.actions')}</h3>
@@ -196,9 +203,13 @@ function EngineCenterActions({ entry, detection, requestAvailable, onCheck, onCa
         </article>
         <article className={css.actionCard} data-action="configure">
           <h4>{t('center.action.configure')}</h4>
-          <p id="harness-engine-center-configure-reason">{t('center.action.configureHint')}</p>
-          <button type="button" className={css.button} disabled
-            aria-describedby="harness-engine-center-configure-reason">{t('center.action.configure')}</button>
+          <p id="harness-engine-center-configure-reason">{t(configureHint)}</p>
+          {configureAction === undefined ? (
+            <button type="button" className={css.button} disabled
+              aria-describedby="harness-engine-center-configure-reason">{t('center.action.configure')}</button>
+          ) : (
+            <button type="button" className={css.button} onClick={configureAction}>{t('center.action.configure')}</button>
+          )}
         </article>
         <article className={css.actionCard} data-action="detect">
           <h4>{t('center.action.detect')}</h4>
@@ -227,13 +238,14 @@ function EngineCenterActions({ entry, detection, requestAvailable, onCheck, onCa
   )
 }
 
-function EngineCenterDetail({ entry, closePage, detection, requestAvailable, onCheck, onCancel, t }: {
+function EngineCenterDetail({ entry, closePage, detection, requestAvailable, onCheck, onCancel, onConfigure, t }: {
   readonly entry: EngineCenterEntry
   readonly closePage: () => void
   readonly detection: EngineCenterDetection
   readonly requestAvailable: boolean
   readonly onCheck: () => void
   readonly onCancel: () => void
+  readonly onConfigure?: (() => void) | undefined
   readonly t: EngineCenterProps['t']
 }): ReactNode {
   return (
@@ -282,14 +294,14 @@ function EngineCenterDetail({ entry, closePage, detection, requestAvailable, onC
       </div>
       <EngineCenterActions
         entry={entry} detection={detection} requestAvailable={requestAvailable}
-        onCheck={onCheck} onCancel={onCancel} t={t}
+        onCheck={onCheck} onCancel={onCancel} onConfigure={onConfigure} t={t}
       />
     </article>
   )
 }
 
 /** Render the engine list or one engine detail page from the public plugins.tab owner props. */
-export function EngineCenter({ page, openPage, closePage, request, t }: EngineCenterProps): ReactNode {
+export function EngineCenter({ page, openPage, closePage, request, openConfig, t }: EngineCenterProps): ReactNode {
   const [detections, setDetections] = useState<Partial<Record<EngineCenterId, EngineCenterDetection>>>({})
   const controllers = useRef(new Map<EngineCenterId, AbortController>())
   const mounted = useRef(true)
@@ -338,12 +350,17 @@ export function EngineCenter({ page, openPage, closePage, request, t }: EngineCe
   }
   const selected = page === undefined ? undefined : findEngineCenterEntry(page)
   if (selected !== undefined) {
+    const openConfigAction = openConfig
+    const configure = isEngineCenterRegistered(selected) && openConfigAction !== undefined
+      ? (): void => { closePage(); openConfigAction() }
+      : undefined
     return (
       <EngineCenterDetail
         entry={selected} closePage={closePage} detection={detectionOf(selected.id)}
         requestAvailable={request !== undefined}
         onCheck={() => { void runCheck(selected) }}
         onCancel={() => { cancelCheck(selected) }}
+        onConfigure={configure}
         t={t}
       />
     )

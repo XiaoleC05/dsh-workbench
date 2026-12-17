@@ -28,6 +28,8 @@ export type EngineCenterCopyField = 'summary' | 'intro' | `feature.${1 | 2 | 3}`
 /** Build the locale key for one entry field; every field is present in both dictionaries. */
 export declare function engineCenterCopyKey(id: EngineCenterId, field: EngineCenterCopyField): HarnessKey;
 export declare function findEngineCenterEntry(id: string): EngineCenterEntry | undefined;
+/** Only entries backed by a registered runtime row can be configured or checked. */
+export declare function isEngineCenterRegistered(entry: EngineCenterEntry): boolean;
 /** Only entries backed by a registered runtime row are eligible for the check diagnostic. */
 export declare function isEngineCenterDetectable(entry: EngineCenterEntry): boolean;
 export declare const ENGINE_CENTER_FEATURES: readonly [1, 2, 3];

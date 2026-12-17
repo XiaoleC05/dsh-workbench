@@ -48,9 +48,9 @@ kind: "package-reference"
 
 **引擎中心**通过公开的 `plugins.tab` 插槽（`id: engines`、`order: 10`）贡献为 DSH 插件页的标签。它用插槽 owner 的 `openPage` / `closePage` 绘制自己的详情页；插件页负责原生标签栏和详情面包屑，本插件不使用宿主内部 UI 组件。标签列出 DeepSeek Harness、Claude Code、Codex、Pi、Antigravity、Grok Build、OpenCode、Oh My Pi、Kimi Code CLI、MiniMax Code 与 ZCode。所有条目的初始状态都是**未检测**；打开介绍页不会启动 CLI、联网、发送模型请求或消耗额度，也不会在挂载时自动运行诊断。
 
-介绍页展示引擎介绍、核心特点、适用场景、能力、限制与彼此独立的操作区。**浏览**可用。**安装 CLI** 只展开静态的官方命令或说明，不会执行安装，也不会调用宿主插件安装来冒充 CLI 安装。**检测环境**通过注入的 `actions.request('check')` 复用现有 Harness `check` 诊断，且只在显式点击后调用并传入 `AbortSignal`；结果按诊断名称匹配引擎，显示返回的 `installed`、`auth`、`network`、`models` 四项、检测时间，并处理加载、取消、错误和缺少返回行的情况。它只检查 CLI 安装、登录、网络可达性与模型配置，不发送 prompt，不改变设置或绑定，也不把“已配置模型”写成实测成功。**配置引擎**与**实测模型**仍然禁用并各自说明原因；后续模型实测必须显式选择会话（没有会话时禁用），并分别展示 CLI 接受选择、请求完成、上游确认三种回执，不能合并成单一成功态。DeepSeek Harness 与五个已注册外部引擎（Claude Code、Codex、Pi、Antigravity、Grok Build）对应当前 bundle 已有的运行行；OpenCode、Oh My Pi、Kimi Code CLI、MiniMax Code 与 ZCode 仅为目录介绍，其检测环境按钮保持禁用并说明尚未接入。
+介绍页展示引擎介绍、核心特点、适用场景、能力、限制与彼此独立的操作区。**浏览**可用。**安装 CLI** 只展开静态的官方命令或说明，不会执行安装，也不会调用宿主插件安装来冒充 CLI 安装。**检测环境**通过注入的 `actions.request('check')` 复用现有 Harness `check` 诊断，且只在显式点击后调用并传入 `AbortSignal`；结果按诊断名称匹配引擎，显示返回的 `installed`、`auth`、`network`、`models` 四项、检测时间，并处理加载、取消、错误和缺少返回行的情况。它只检查 CLI 安装、登录、网络可达性与模型配置，不发送 prompt，不改变设置或绑定，也不把“已配置模型”写成实测成功。**配置引擎**会先关闭插件详情页，再通过注入的公开 `layout.selectPanel('harness-engines')` 导航打开现有 Harness 引擎/模型控制台；配置由该控制台负责，本标签页不写 profile、不触发检测、不发模型请求。**实测模型**仍然禁用并说明原因；后续模型实测必须显式选择会话（没有会话时禁用），并分别展示 CLI 接受选择、请求完成、上游确认三种回执，不能合并成单一成功态。DeepSeek Harness 与五个已注册外部引擎（Claude Code、Codex、Pi、Antigravity、Grok Build）对应当前 bundle 已有的运行行；OpenCode、Oh My Pi、Kimi Code CLI、MiniMax Code 与 ZCode 仅为目录介绍，其检测环境与配置引擎按钮均保持禁用并说明尚未接入。宿主没有注入面板导航回调时，配置引擎也保持禁用并单独说明原因。
 
-环境检测只复用现有宿主 `check` 诊断，不调用 `probeModel` 或主模型请求。配置写入和真实模型实测仍需要宿主明确提供 API，并以测试保持各类操作相互独立。
+环境检测只复用现有宿主 `check` 诊断，不调用 `probeModel` 或主模型请求。配置导航使用宿主公开 layout 面板 API，本标签页不写 profile；真实模型实测仍需要宿主明确提供 API，并以测试保持各类操作相互独立。
 
 ### 新会话默认配置
 
