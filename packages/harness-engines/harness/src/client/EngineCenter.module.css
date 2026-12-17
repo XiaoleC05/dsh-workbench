@@ -313,6 +313,55 @@
   color: var(--dsw-alias-state-error-primary, #cf4444);
 }
 
+.probeForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+}
+
+.probeForm label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.probeForm select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-md, 8px);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+
+.probeControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.probeResult {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.probeResult h5 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 550;
+}
+
 .commandList {
   display: flex;
   flex-direction: column;

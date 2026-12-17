@@ -2,11 +2,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import { EngineCenter, type EngineCenterInjected, type EngineCenterProps } from '../src/client/EngineCenter.tsx'
 import {
   ENGINE_CENTER_ENTRIES, ENGINE_CENTER_IDS, engineCenterCopyKey, isEngineCenterDetectable,
 } from '../src/client/engine-center-data.ts'
 import type { CheckRow } from '../src/preferences.ts'
+import type { ModelCatalogSnapshot } from '../src/client/route.ts'
 import { en, zh } from '../src/client/locales.ts'
 
 afterEach(() => {
@@ -17,19 +19,53 @@ afterEach(() => {
 type Request = NonNullable<EngineCenterInjected['request']>
 type Callback = () => void
 
-function makeProps(page?: string, options: { request?: Request | undefined; openConfig?: Callback | undefined; closePage?: Callback } = {}) {
+const SESSIONS = {
+  ids: ['session-alpha', 'session-beta'],
+  byId: {
+    'session-alpha': { id: 'session-alpha', displayTitle: 'Alpha session', running: true, retainedBy: {}, blank: false, updatedAt: 1 },
+    'session-beta': { id: 'session-beta', displayTitle: 'session-beta', running: false, retainedBy: {}, blank: false, updatedAt: 2 },
+  },
+  phase: 'ready',
+  projectionsBySession: {},
+} as unknown as SessionListState
+
+const CATALOG: ModelCatalogSnapshot = {
+  engines: [
+    { id: 'deepseek-harness', name: 'DeepSeek Harness', provider: 'deepseek', model: 'deepseek-chat' },
+    { id: 'claude-code', name: 'Claude Code', provider: 'claude', model: 'claude-fable-5-2', providers: ['claude'] },
+    { id: 'codex', name: 'Codex', provider: 'openai', model: 'gpt-5-codex' },
+  ],
+  groups: [
+    { id: 'deepseek', models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }] },
+    { id: 'claude', models: [{ id: 'claude-fable-5-2', name: 'Claude Fable' }, { id: 'claude-sonnet-4-5', name: 'Claude Sonnet' }] },
+    { id: 'openai', models: [{ id: 'gpt-5-codex', name: 'GPT-5 Codex' }] },
+  ],
+}
+
+function makeProps(page?: string, options: {
+  request?: Request | undefined
+  openConfig?: Callback | undefined
+  closePage?: Callback
+  sessions?: SessionListState
+  catalog?: ModelCatalogSnapshot | null
+} = {}) {
   const install = vi.fn()
   const update = vi.fn()
   const openPackage = vi.fn()
   const openPage = vi.fn()
   const closePage = options.closePage ?? vi.fn()
-  const request = 'request' in options ? options.request : vi.fn(async (): Promise<CheckRow[]> => [])
+  const request = 'request' in options ? options.request
+    : vi.fn(async (method: string) => method === 'check' ? [] as CheckRow[] : null)
   const openConfig = 'openConfig' in options ? options.openConfig : vi.fn()
+  const sessions = options.sessions ?? SESSIONS
+  const catalogSnapshot = 'catalog' in options ? options.catalog ?? null : CATALOG
+  const catalog = { getSnapshot: () => catalogSnapshot, subscribe: (_listener: () => void) => () => {} }
+  const useSessions = <Selected,>(selector: (state: SessionListState) => Selected): Selected => selector(sessions)
   return {
     value: {
-      page, install, update, openPackage, openPage, closePage, request, openConfig, t: makeTranslate(zh),
+      page, install, update, openPackage, openPage, closePage, request, openConfig, catalog, useSessions, t: makeTranslate(zh),
     } as unknown as EngineCenterProps,
-    install, update, openPackage, openPage, closePage, request, openConfig,
+    install, update, openPackage, openPage, closePage, request, openConfig, catalog, sessions,
   }
 }
 
@@ -138,18 +174,157 @@ describe('engine center', () => {
     expect(request).toHaveBeenCalledTimes(detectionCalls)
   })
 
-  it('keeps model test disabled with its own reason and without side effects', () => {
+  it('renders the explicit model test form, defaults to the current engine, and disables it without a session', () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
     const { value, install, openPage, closePage, request, openConfig } = makeProps('claude-code')
     render(<EngineCenter {...value} />)
+    expect(request).not.toHaveBeenCalled()
+    const session = screen.getByLabelText(zh['center.probe.session']) as HTMLSelectElement
+    const engine = screen.getByLabelText(zh['center.probe.engine']) as HTMLSelectElement
+    const model = screen.getByLabelText(zh['center.probe.target']) as HTMLSelectElement
+    expect(session.value).toBe('')
+    expect([...session.options].map(option => option.textContent)).toEqual(['请选择目标会话…', 'Alpha session · session-alpha', 'session-beta'])
+    expect(engine.value).toBe('claude-code')
+    expect(model.value).toBe(JSON.stringify(['claude', 'claude-fable-5-2']))
+    expect(screen.getByText(zh['center.probe.needSession'])).toBeTruthy()
     const testButton = screen.getByRole('button', { name: zh['center.action.test'] }) as HTMLButtonElement
     expect(testButton.disabled).toBe(true)
     expect(testButton.getAttribute('aria-describedby')).toBe('harness-engine-center-test-reason')
-    expect(screen.getByText(zh['center.action.testHint'])).toBeTruthy()
+    expect(screen.getByText(zh['center.probe.needSession'])).toBeTruthy()
     expect(screen.getByText(zh['center.action.testStates'])).toBeTruthy()
     expect((screen.getByRole('button', { name: zh['center.action.detect'] }) as HTMLButtonElement).disabled).toBe(false)
     expect(screen.getByText(/检测状态.*未检测/u)).toBeTruthy()
     fireEvent.click(testButton)
-    for (const spy of [install, openPage, closePage, request, openConfig]) expect(spy).not.toHaveBeenCalled()
+    for (const spy of [install, openPage, closePage, request, openConfig, fetchMock]) expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('runs one explicit probe only after choosing a session and clicking, then renders all three receipt stages', async () => {
+    const request = vi.fn(async () => ({
+      accepted: true, completed: true, upstreamConfirmed: false, message: '模型已回复，用时 12 ms。',
+    }))
+    const { value, install, update, openPackage, openPage, closePage, openConfig } = makeProps('claude-code', { request })
+    const { container } = render(<EngineCenter {...value} />)
+    const session = screen.getByLabelText(zh['center.probe.session']) as HTMLSelectElement
+    fireEvent.change(session, { target: { value: 'session-alpha' } })
+    expect(request).not.toHaveBeenCalled()
+    expect(screen.getByText(zh['center.action.testHint'])).toBeTruthy()
+    const testButton = screen.getByRole('button', { name: zh['center.action.test'] }) as HTMLButtonElement
+    expect(testButton.disabled).toBe(false)
+    fireEvent.click(testButton)
+    await waitFor(() => expect(container.querySelector('[data-probe-result="last"]')).not.toBeNull())
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request.mock.calls[0]![0]).toBe('probe-receipt')
+    expect(request.mock.calls[0]![1]).toEqual({ sessionId: 'session-alpha', provider: 'claude', model: 'claude-fable-5-2' })
+    expect(request.mock.calls[0]![2]).toBeInstanceOf(AbortSignal)
+    expect(container.querySelector('[data-probe-result="last"]')?.textContent).toContain('Alpha session · session-alpha')
+    expect(container.querySelector('[data-probe-result="last"]')?.textContent).toContain('Claude Code')
+    expect(container.querySelector('[data-probe-context]')?.textContent).toContain('claude · Claude Fable (claude-fable-5-2)')
+    expect(container.querySelector('[data-probe-stage="accepted"] dd')?.textContent).toBe(zh['center.probe.yes'])
+    expect(container.querySelector('[data-probe-stage="completed"] dd')?.textContent).toBe(zh['center.probe.yes'])
+    expect(container.querySelector('[data-probe-stage="upstream"] dd')?.textContent).toBe(zh['center.probe.upstreamUnconfirmed'])
+    expect(container.textContent).toContain('请求成功，模型身份未独立验证')
+    expect(container.textContent).toContain('模型已回复，用时 12 ms。')
+    for (const spy of [install, update, openPackage, openPage, closePage, openConfig]) expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('allows choosing another target engine and model without changing the default current engine', async () => {
+    const request = vi.fn(async () => ({
+      accepted: true, completed: true, upstreamConfirmed: false, message: '模型已回复，用时 30 ms。',
+    }))
+    const { value } = makeProps('claude-code', { request })
+    render(<EngineCenter {...value} />)
+    const session = screen.getByLabelText(zh['center.probe.session']) as HTMLSelectElement
+    const engine = screen.getByLabelText(zh['center.probe.engine']) as HTMLSelectElement
+    const model = screen.getByLabelText(zh['center.probe.target']) as HTMLSelectElement
+    fireEvent.change(model, { target: { value: JSON.stringify(['claude', 'claude-sonnet-4-5']) } })
+    expect(model.value).toBe(JSON.stringify(['claude', 'claude-sonnet-4-5']))
+    fireEvent.change(engine, { target: { value: 'codex' } })
+    expect(engine.value).toBe('codex')
+    expect(model.value).toBe(JSON.stringify(['openai', 'gpt-5-codex']))
+    fireEvent.change(engine, { target: { value: 'claude-code' } })
+    expect(model.value).toBe(JSON.stringify(['claude', 'claude-fable-5-2']))
+    fireEvent.change(model, { target: { value: JSON.stringify(['claude', 'claude-sonnet-4-5']) } })
+    fireEvent.change(session, { target: { value: 'session-beta' } })
+    expect(request).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.test'] }))
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    expect(request.mock.calls[0]![1]).toEqual({ sessionId: 'session-beta', provider: 'claude', model: 'claude-sonnet-4-5' })
+  })
+
+  it('blocks duplicate submits and disables the form while a probe is pending', async () => {
+    const pending = Promise.withResolvers<unknown>()
+    const request = vi.fn(() => pending.promise)
+    const { value } = makeProps('claude-code', { request })
+    render(<EngineCenter {...value} />)
+    fireEvent.change(screen.getByLabelText(zh['center.probe.session']), { target: { value: 'session-alpha' } })
+    const testButton = screen.getByRole('button', { name: zh['center.action.test'] })
+    fireEvent.click(testButton)
+    fireEvent.click(testButton)
+    await waitFor(() => expect(screen.getByRole('button', { name: zh['center.probe.running'] })).toBeTruthy())
+    expect(request).toHaveBeenCalledTimes(1)
+    const running = screen.getByRole('button', { name: zh['center.probe.running'] }) as HTMLButtonElement
+    expect(running.disabled).toBe(true)
+    expect((screen.getByLabelText(zh['center.probe.session']) as HTMLSelectElement).disabled).toBe(true)
+    expect((screen.getByLabelText(zh['center.probe.engine']) as HTMLSelectElement).disabled).toBe(true)
+    expect((screen.getByLabelText(zh['center.probe.target']) as HTMLSelectElement).disabled).toBe(true)
+    fireEvent.submit(running.closest('form')!)
+    expect(request).toHaveBeenCalledTimes(1)
+    pending.resolve({ accepted: true, completed: true, upstreamConfirmed: false, message: '模型已回复，用时 1 ms。' })
+    await waitFor(() => expect(screen.queryByRole('button', { name: zh['center.probe.running'] })).toBeNull())
+    expect(screen.getByRole('button', { name: zh['center.action.test'] })).toBeTruthy()
+  })
+
+  it('keeps the previous receipt when a later probe times out or errors', async () => {
+    const request = vi.fn()
+      .mockResolvedValueOnce({ accepted: true, completed: true, upstreamConfirmed: false, message: '模型已回复，用时 5 ms。' })
+      .mockResolvedValueOnce({ accepted: true, completed: false, upstreamConfirmed: false, message: '等待超过 45 秒，请检查网络或引擎启动状态。' })
+      .mockRejectedValueOnce(new Error('probe-down'))
+    const { value } = makeProps('claude-code', { request })
+    const { container } = render(<EngineCenter {...value} />)
+    fireEvent.change(screen.getByLabelText(zh['center.probe.session']), { target: { value: 'session-alpha' } })
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.test'] }))
+    await waitFor(() => expect(container.querySelector('[data-probe-result="last"]')).not.toBeNull())
+    const firstResult = container.querySelector('[data-probe-result="last"]')?.textContent
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.test'] }))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('等待超过 45 秒'))
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(container.querySelector('[data-probe-result="last"]')?.textContent).toBe(firstResult)
+    expect(container.querySelector('[data-probe-attempt="accepted"] dd')?.textContent).toBe(zh['center.probe.yes'])
+    expect(container.querySelector('[data-probe-attempt="completed"] dd')?.textContent).toBe(zh['center.probe.no'])
+    expect(container.querySelector('[data-probe-attempt="upstream"] dd')?.textContent).toBe(zh['center.probe.upstreamUnverified'])
+    expect(container.querySelector('[data-probe-stage="accepted"] dd')?.textContent).toBe(zh['center.probe.yes'])
+    expect(container.querySelector('[data-probe-stage="completed"] dd')?.textContent).toBe(zh['center.probe.yes'])
+    expect(container.querySelector('[data-probe-stage="upstream"] dd')?.textContent).toBe(zh['center.probe.upstreamUnconfirmed'])
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.test'] }))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('probe-down'))
+    expect(request).toHaveBeenCalledTimes(3)
+    expect(container.querySelector('[data-probe-result="last"]')?.textContent).toBe(firstResult)
+    expect((screen.getByRole('button', { name: zh['center.action.test'] }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('cancels an in-flight probe, aborts its signal, and keeps the previous receipt', async () => {
+    const request = vi.fn()
+      .mockResolvedValueOnce({ accepted: true, completed: true, upstreamConfirmed: false, message: '模型已回复，用时 5 ms。' })
+      .mockImplementationOnce((_method: string, _data?: unknown, signal?: AbortSignal) => new Promise<never>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => { reject(new Error('aborted')) }, { once: true })
+      }))
+    const { value } = makeProps('claude-code', { request })
+    const { container } = render(<EngineCenter {...value} />)
+    fireEvent.change(screen.getByLabelText(zh['center.probe.session']), { target: { value: 'session-alpha' } })
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.test'] }))
+    await waitFor(() => expect(container.querySelector('[data-probe-result="last"]')).not.toBeNull())
+    const firstResult = container.querySelector('[data-probe-result="last"]')?.textContent
+    fireEvent.click(screen.getByRole('button', { name: zh['center.action.test'] }))
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+    const signal = request.mock.calls[1]![2] as AbortSignal
+    expect(signal.aborted).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: zh['center.probe.cancel'] }))
+    expect(signal.aborted).toBe(true)
+    await waitFor(() => expect(screen.getByText(zh['center.probe.cancelled'])).toBeTruthy())
+    expect(container.querySelector('[data-probe-result="last"]')?.textContent).toBe(firstResult)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect((screen.getByRole('button', { name: zh['center.action.test'] }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('disables configuration when the Host exposes no panel navigation callback', () => {
@@ -257,13 +432,19 @@ describe('engine center', () => {
     expect(screen.getByText(zh['center.detect.cancelled'])).toBeTruthy()
   })
 
-  it('disables detection and configuration for catalog-only engines and explains that they are not integrated', () => {
+  it('disables detection, configuration and model testing for catalog-only engines and explains that they are not integrated', () => {
     const { value, install, request, openConfig, closePage } = makeProps('kimi-code-cli')
     render(<EngineCenter {...value} />)
     const detect = screen.getByRole('button', { name: zh['center.action.detect'] }) as HTMLButtonElement
     expect(detect.disabled).toBe(true)
     const configure = screen.getByRole('button', { name: zh['center.action.configure'] }) as HTMLButtonElement
     expect(configure.disabled).toBe(true)
+    const test = screen.getByRole('button', { name: zh['center.action.test'] }) as HTMLButtonElement
+    expect(test.disabled).toBe(true)
+    expect(screen.getByText(zh['center.action.testCatalog'])).toBeTruthy()
+    expect(screen.queryByLabelText(zh['center.probe.session'])).toBeNull()
+    expect(screen.queryByLabelText(zh['center.probe.engine'])).toBeNull()
+    expect(screen.queryByLabelText(zh['center.probe.target'])).toBeNull()
     expect(screen.getByText(zh['center.action.configureCatalog'])).toBeTruthy()
     expect(screen.getByText(zh['center.action.configureCatalog']).textContent).toContain('尚未接入')
     expect(screen.getByText(zh['center.detect.catalog'])).toBeTruthy()
@@ -284,6 +465,9 @@ describe('engine center', () => {
     render(<EngineCenter {...value} />)
     expect((screen.getByRole('button', { name: zh['center.action.detect'] }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByText(zh['center.detect.unsupported'])).toBeTruthy()
+    expect((screen.getByRole('button', { name: zh['center.action.test'] }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(zh['center.action.testUnsupported'])).toBeTruthy()
+    expect(screen.queryByLabelText(zh['center.probe.session'])).toBeNull()
   })
 
   it('provides complete bilingual copy for every engine and renders every detail page', () => {
@@ -306,6 +490,14 @@ describe('engine center', () => {
         'center.detect.checkedAt', 'center.detect.cancelled', 'center.detect.error',
         'center.detect.missing', 'center.detect.catalog', 'center.detect.unsupported',
         'center.action.configureHint', 'center.action.configureCatalog', 'center.action.configureUnsupported',
+        'center.action.testHint', 'center.action.testStates', 'center.action.testCatalog', 'center.action.testUnsupported',
+        'center.probe.session', 'center.probe.engine', 'center.probe.target',
+        'center.probe.sessionPlaceholder', 'center.probe.targetPlaceholder', 'center.probe.noSessions',
+        'center.probe.needSession', 'center.probe.sessionUnavailable', 'center.probe.noTarget',
+        'center.probe.running', 'center.probe.cancel', 'center.probe.cancelled', 'center.probe.error', 'center.probe.attempt',
+        'center.probe.last', 'center.probe.context', 'center.probe.accepted', 'center.probe.completed',
+        'center.probe.upstream', 'center.probe.yes', 'center.probe.no', 'center.probe.upstreamConfirmed',
+        'center.probe.upstreamUnconfirmed', 'center.probe.upstreamUnverified',
       ] as const) {
         const text = t(key)
         expect(text.trim(), key).not.toBe('')

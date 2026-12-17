@@ -169,10 +169,11 @@ export function apply(ctx: Context): void {
     order: 10,
     label: engineCenterLabel,
     locale: NS,
-    inject: (): EngineCenterInjected => ({
-      request: actions.request,
-      openConfig: () => { ctx.layout.selectPanel(PANEL_ID) },
-    }),
+  inject: (): EngineCenterInjected => ({
+    request: actions.request,
+    catalog,
+    openConfig: () => { ctx.layout.selectPanel(PANEL_ID) },
+  }),
   }, EngineCenter))
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',

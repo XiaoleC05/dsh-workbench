@@ -153,6 +153,7 @@ export function apply(ctx) {
         locale: NS,
         inject: () => ({
             request: actions.request,
+            catalog,
             openConfig: () => { ctx.layout.selectPanel(PANEL_ID); },
         }),
     }, EngineCenter));

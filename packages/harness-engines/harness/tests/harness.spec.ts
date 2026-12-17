@@ -419,6 +419,24 @@ describe('harness binding', () => {
     await expect(operate('lock', {}, new AbortController().signal)).rejects.toThrow('invalid')
   })
 
+  it('dispatches structured probe-receipt while keeping the legacy probe string return', async () => {
+    const { ctx } = await harness()
+    const agent = await agentOn(ctx, 'probe-rpc', 'standard', 'alpha', 'a')
+    const operate = (ctx.harness as unknown as {
+      operate(method: string, payload: unknown, signal: AbortSignal): Promise<unknown>
+    }).operate.bind(ctx.harness)
+    const receipt = await operate('probe-receipt', {
+      sessionId: agent.id, provider: 'alpha', model: 'a',
+    }, new AbortController().signal)
+    expect(receipt).toMatchObject({ accepted: true, completed: true, upstreamConfirmed: false })
+    expect(receipt).toHaveProperty('message', expect.stringMatching(/^模型已回复/u))
+    const legacy = await operate('probe', {
+      sessionId: agent.id, provider: 'alpha', model: 'a',
+    }, new AbortController().signal)
+    expect(typeof legacy).toBe('string')
+    expect(legacy).toMatch(/^模型已回复/u)
+  })
+
   it('locks agent teamwork as soon as the Session binds', async () => {
     const { ctx } = await harness()
     const modes = new WeakMap<Agent, boolean>()
