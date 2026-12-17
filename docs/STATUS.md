@@ -1,6 +1,17 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 22:10（Asia/Shanghai）。
+时间：2026-12-17 22:35（Asia/Shanghai）。
+
+## 修订版第三轮开发记录（2026-12-17，已发布）
+
+- 引擎中心首版（PR #143）：通过宿主公开 `plugins.tab` 注册“引擎”标签，使用 `openPage`/`closePage` 原生详情/返回；列出 11 个引擎（DeepSeek Harness、Claude Code、Codex、Pi、Antigravity、Grok Build、OpenCode、Oh My Pi、Kimi Code CLI、MiniMax Code、ZCode）介绍、特点、场景、能力与限制，默认“未检测”。打开/浏览不启动 CLI、不联网、不发模型请求；操作区将浏览、安装 CLI（仅静态官方命令，不调用插件包安装）、配置引擎、检测环境、实测模型分开。配置/检测/实测首版禁用并给出原因；实测明确需要显式选会话，UI 区分 CLI 接受、请求完成、上游确认。
+- CC Switch 扩展（PR #142）：`SwitchAppType` 与映射新增 `opencode/omp/kimi/mcode`。`opencode` 使用 `currentProviderOpencode`，其余三项 CC Switch 4.0.56 无 settings 指针，仅唯一 `is_current=1` 才判定当前；保留旧四应用、稳定 id/appType、无凭据返回，不扩展 `switchEnvironment`。
+- 新 CLI 审计：本机 `opencode`/`omp`/`kimi`/`mcode`/`zcode` 均不在 PATH，无真实 ACP 握手/模型目录证据；当前 ACP `routes.models` 必须静态非空，未验证前不能注册可运行行或假 `default` 模型。故本轮只做目录介绍与 CC Switch 映射，未新增可运行引擎；ZCode 独立排期，本轮不加入可运行列表。后续需逐 CLI 先做无 prompt 的 initialize/session/new，确认命令、真实模型 id、model/effort 控制与恢复后再写 bundle。
+- purge 只读排查（未启用、未运行 purge 工具）：profile 配置 `enabled:false`；`dsh-purge-community` 1.8.7 仅安装于 profile。静态推导 `qualified=false`、`level="sealed"`、`sealed_host=true`：兼容清单只到 rc.2/rc.1，且当前为未解包 `app.asar`；这不等于已证明补丁锚点漂移。另发现 `dsh.client.inject` 中 `@deepseek-ai/dsh-client-runtime` 在 DSH 0.3.0-rc.3 不存在。未执行 `host-status/selfcheck/diagnose`（需 Electron 只读入口）；建议优先升级上游声明支持 rc.3 的版本，不能只改版本白名单；继续关闭。
+- 引擎套件已由 `github_workflow release` 发布并回读校验：`engines-v0.3.0-alpha.6`（6 个资产，tag 指向 `521587b0593e7c6f89692044ab7ecd965e8c44a4`）。已安装并重载 `dsh-harness-bundle@0.3.0-alpha.6`。
+- 全量 `node scripts/test-all.mjs`：11 组，**1266 通过 / 6 跳过**（harness 271/5 等）；`check-all` 通过；`plugin_manager` 284 行 / 254 active / 0 diagnostic。
+- CUA 实机：侧边栏“插件”页出现新增“引擎”标签；列表显示 11 个引擎卡片与未检测/仅介绍标记；进入 Kimi Code CLI 详情可见原生“← 引擎”返回、页内“返回引擎列表”、介绍/特点/场景/能力/限制，以及彼此独立的浏览/安装 CLI/配置引擎/检测环境/实测模型操作区；未点击任何检测或模型请求。
+- 未验证/后续：引擎中心配置/环境检测/实测仍是禁用占位，需宿主公开的会话选择与受控测试 API；未真实安装新 CLI，也未产生真实模型接入；引擎中心无真实 hover/键盘细节复测；alpha.6 采用源码回退与 pnpm 打包安装，仍非从 Release 实装。
 
 ## 修订版第二轮开发记录（2026-12-17，已发布）
 
