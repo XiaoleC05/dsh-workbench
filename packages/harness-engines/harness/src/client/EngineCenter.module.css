@@ -284,6 +284,35 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+.checkList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin: 8px 0 0;
+}
+
+.checkRow {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px;
+  font-size: 12px;
+}
+
+.checkRow dt {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.checkRow dd {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.actionCard .error {
+  color: var(--dsw-alias-state-error-primary, #cf4444);
+}
+
 .commandList {
   display: flex;
   flex-direction: column;

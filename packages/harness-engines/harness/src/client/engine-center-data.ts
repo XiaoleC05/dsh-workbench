@@ -29,25 +29,27 @@ export interface EngineCenterEntry {
   readonly name: string
   readonly integration: EngineCenterIntegration
   readonly install: EngineCenterInstall
+  /** `CheckRow.name` the Harness check diagnostic returns for this registered engine; absent for catalog-only entries. */
+  readonly checkName?: string
 }
 
 /** The first batch only describes engines; none of these entries is detected at load. */
 export const ENGINE_CENTER_ENTRIES: readonly EngineCenterEntry[] = [
-  { id: 'deepseek-harness', name: 'DeepSeek Harness', integration: 'native', install: { kind: 'builtin' } },
+  { id: 'deepseek-harness', name: 'DeepSeek Harness', integration: 'native', install: { kind: 'builtin' }, checkName: 'DeepSeek Harness' },
   {
     id: 'claude-code', name: 'Claude Code', integration: 'integrated',
-    install: { kind: 'command', commands: ['npm install -g @anthropic-ai/claude-code', 'claude --version'] },
+    install: { kind: 'command', commands: ['npm install -g @anthropic-ai/claude-code', 'claude --version'] }, checkName: 'Claude Code',
   },
   {
     id: 'codex', name: 'Codex', integration: 'integrated',
-    install: { kind: 'command', commands: ['npm install -g @openai/codex', 'codex --version'] },
+    install: { kind: 'command', commands: ['npm install -g @openai/codex', 'codex --version'] }, checkName: 'Codex',
   },
   {
     id: 'pi', name: 'Pi', integration: 'integrated',
-    install: { kind: 'command', commands: ['npm install -g --ignore-scripts @earendil-works/pi-coding-agent', 'pi --version'] },
+    install: { kind: 'command', commands: ['npm install -g --ignore-scripts @earendil-works/pi-coding-agent', 'pi --version'] }, checkName: 'Pi',
   },
-  { id: 'antigravity', name: 'Antigravity', integration: 'integrated', install: { kind: 'manual' } },
-  { id: 'grok-build', name: 'Grok Build', integration: 'integrated', install: { kind: 'manual' } },
+  { id: 'antigravity', name: 'Antigravity', integration: 'integrated', install: { kind: 'manual' }, checkName: 'Antigravity' },
+  { id: 'grok-build', name: 'Grok Build', integration: 'integrated', install: { kind: 'manual' }, checkName: 'Grok Build' },
   { id: 'opencode', name: 'OpenCode', integration: 'catalog', install: { kind: 'catalog' } },
   { id: 'oh-my-pi', name: 'Oh My Pi', integration: 'catalog', install: { kind: 'catalog' } },
   { id: 'kimi-code-cli', name: 'Kimi Code CLI', integration: 'catalog', install: { kind: 'catalog' } },
@@ -69,6 +71,11 @@ export function engineCenterCopyKey(id: EngineCenterId, field: EngineCenterCopyF
 
 export function findEngineCenterEntry(id: string): EngineCenterEntry | undefined {
   return ENGINE_CENTER_ENTRIES.find(entry => entry.id === id)
+}
+
+/** Only entries backed by a registered runtime row are eligible for the check diagnostic. */
+export function isEngineCenterDetectable(entry: EngineCenterEntry): boolean {
+  return entry.checkName !== undefined
 }
 
 export const ENGINE_CENTER_FEATURES = [1, 2, 3] as const

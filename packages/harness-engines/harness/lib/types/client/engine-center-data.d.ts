@@ -19,6 +19,8 @@ export interface EngineCenterEntry {
     readonly name: string;
     readonly integration: EngineCenterIntegration;
     readonly install: EngineCenterInstall;
+    /** `CheckRow.name` the Harness check diagnostic returns for this registered engine; absent for catalog-only entries. */
+    readonly checkName?: string;
 }
 /** The first batch only describes engines; none of these entries is detected at load. */
 export declare const ENGINE_CENTER_ENTRIES: readonly EngineCenterEntry[];
@@ -26,6 +28,8 @@ export type EngineCenterCopyField = 'summary' | 'intro' | `feature.${1 | 2 | 3}`
 /** Build the locale key for one entry field; every field is present in both dictionaries. */
 export declare function engineCenterCopyKey(id: EngineCenterId, field: EngineCenterCopyField): HarnessKey;
 export declare function findEngineCenterEntry(id: string): EngineCenterEntry | undefined;
+/** Only entries backed by a registered runtime row are eligible for the check diagnostic. */
+export declare function isEngineCenterDetectable(entry: EngineCenterEntry): boolean;
 export declare const ENGINE_CENTER_FEATURES: readonly [1, 2, 3];
 export declare const ENGINE_CENTER_SCENARIOS: readonly [1, 2];
 export declare const ENGINE_CENTER_CAPABILITIES: readonly [1, 2];
