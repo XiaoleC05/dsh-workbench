@@ -14,6 +14,7 @@ function harness(options = {}) {
   const routes = new Map()
   const agents = new Map()
   const disposers = []
+  const provided = new Map()
   const toolDefinitions = ['run_code', 'read', 'write', 'ask_user_question'].map(name => ({ name }))
   const tools = {
     getAll: () => [toolDefinitions[0]],
@@ -30,6 +31,10 @@ function harness(options = {}) {
   }
   const ctx = {
     get: name => services[name],
+    provide(name, value) {
+      provided.set(name, value)
+      return () => { if (provided.get(name) === value) provided.delete(name) }
+    },
     effect(fn) { const dispose = fn(); if (typeof dispose === 'function') disposers.push(dispose); return dispose },
     on(name, fn) { events.set(name, fn); return () => {} },
     logger: { info() {}, warn() {}, error() {} },
@@ -38,14 +43,16 @@ function harness(options = {}) {
     read(id) { return selections.get(id) ?? null },
     write(id, mode) { selections.set(id, mode) },
   }
-  const controller = options.routes ? apply(ctx, { store }) : createModeController(ctx, { store })
+  const deps = { store, ...(options.gate ? { gate: options.gate } : {}) }
+  const controller = options.routes ? apply(ctx, deps) : createModeController(ctx, deps)
+  function emit(name, payload) { events.get(name)?.(payload) }
   function addAgent(id, extra = {}) {
     const agent = { id, session: { id, header: {} }, status: 'idle', ctx: { tools }, ...extra }
     agents.set(id, agent)
     events.get('agent/created')?.({ agent })
     return agent
   }
-  return { controller, addAgent, guards, sections, events, selections, routes, disposers, agents }
+  return { controller, addAgent, guards, sections, events, selections, routes, disposers, agents, provided, emit, ctx }
 }
 
 test('mode defaults and prompts are scoped to the calling session', async () => {
@@ -64,6 +71,59 @@ test('mode defaults and prompts are scoped to the calling session', async () => 
   assert.equal(h.guards[0]({ agent: b, name: 'write', arguments: {} }), undefined)
   assert.equal(h.guards[0]({ agent: a, name: 'read', arguments: { file_path: 'a.txt' } }), undefined)
   assert.match(h.guards[0]({ agent: a, name: 'run_code', arguments: { code: 'import("node:fs")' } }), /禁止/)
+})
+
+test('host answerMode service exposes only a read-only effective mode reader', async () => {
+  const h = harness({ routes: true })
+  const service = h.provided.get('answerMode')
+  assert.ok(service)
+  assert.equal(Object.isFrozen(service), true)
+  assert.deepEqual(Object.keys(service), ['effectiveMode'])
+  assert.equal('select' in service, false)
+  assert.equal('view' in service, false)
+  const a = h.addAgent('service-session')
+  const child = h.addAgent('service-child', { session: { id: 'service-child', header: { parentSession: a.id } } })
+  assert.equal(service.effectiveMode(a), 'agent')
+  for (const mode of ['chat', 'plan', 'debug', 'agent']) {
+    await h.controller.select(a, mode)
+    assert.equal(service.effectiveMode(a), mode)
+  }
+  await h.controller.select(a, 'plan')
+  assert.equal(service.effectiveMode(child), 'plan')
+})
+
+test('host answerMode service reports agent when the answer-mode feature is off', () => {
+  let enabled = true
+  const h = harness({ routes: true, gate: id => id === 'answerMode' ? enabled : true })
+  h.selections.set('gate-service', 'plan')
+  const a = h.addAgent('gate-service')
+  const service = h.provided.get('answerMode')
+  assert.equal(service.effectiveMode(a), 'plan')
+  enabled = false
+  assert.equal(service.effectiveMode(a), 'agent')
+})
+
+test('host answerMode service surfaces unreadable state to fail-closed consumers', () => {
+  const h = harness({ routes: true, store: {
+    read() { throw Object.assign(new Error('corrupt state'), { code: 'MODE_STATE_UNAVAILABLE' }) },
+    write() {},
+  } })
+  const a = h.addAgent('corrupt-service')
+  assert.throws(() => h.provided.get('answerMode').effectiveMode(a), { code: 'MODE_STATE_UNAVAILABLE' })
+})
+
+test('a completed plan turn stays in plan and never auto-switches to agent', async () => {
+  const h = harness()
+  const a = h.addAgent('plan-stays')
+  await h.controller.select(a, 'plan')
+  h.emit('turn/end', { agent: a, reason: { kind: 'completed' } })
+  h.emit('agent/status', { agent: a, status: 'idle' })
+  assert.equal(h.controller.effectiveMode(a), 'plan')
+  assert.equal(h.controller.view(a).mode, 'plan')
+  assert.match(h.guards[0]({ agent: a, name: 'write', arguments: {} }), /禁止/)
+  assert.match(h.guards[0]({ agent: a, name: 'exit_plan_mode', arguments: { plan: '# Plan' } }), /禁止/)
+  await h.controller.select(a, 'agent')
+  assert.equal(h.controller.effectiveMode(a), 'agent')
 })
 
 test('mode switches refuse active turns and in-flight calls without changing the selection', async () => {
