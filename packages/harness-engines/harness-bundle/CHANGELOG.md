@@ -1,6 +1,12 @@
 # 变更日志
 
-发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.5`；版本标题需与 `package.json` 和 tag 精确一致。
+发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.6`；版本标题需与 `package.json` 和 tag 精确一致。
+
+## 0.3.0-alpha.6 — 2026-12-17
+
+- 同版包：`dsh-harness-bundle`、`dsh-harness`、`dsh-harness-engine-acp`、`dsh-harness-engine-claude`、`dsh-harness-engine-codex`、`dsh-harness-engine-pi`，统一升至 `0.3.0-alpha.6`。
+- 插件页新增「引擎」中心标签：通过公开 `plugins.tab` 与 `openPage` / `closePage` 提供 11 种引擎（DeepSeek Harness、Claude Code、Codex、Pi、Antigravity、Grok Build、OpenCode、Oh My Pi、Kimi Code CLI、MiniMax Code、ZCode）的介绍、核心特点、适用场景、能力与限制；所有条目默认「未检测」，打开介绍不启动 CLI、不联网、不发模型请求。支持宿主原生详情与返回；浏览、CLI 安装、配置引擎、检测环境、实测模型相互分离；配置/检测/实测首版禁用并说明原因，CLI 安装仅展示静态官方命令或说明，不执行安装或调用宿主插件安装。
+- CC Switch 映射扩展 `opencode`、`omp`、`kimi`、`mcode`：`opencode` 使用 `settings.currentProviderOpencode` 设置指针，`omp`/`kimi`/`mcode` 仅按唯一 `is_current` 判定当前供应商；未新增可运行引擎行或假模型。
 
 ## 0.3.0-alpha.5 — 2026-12-17
 
