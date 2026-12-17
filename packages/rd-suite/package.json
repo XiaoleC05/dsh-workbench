@@ -32,7 +32,9 @@
     "docs/REGISTRY.md",
     "docs/REFERENCES.md",
     "docs/OVERFLOW.md",
-    "docs/SKILL-VERSIONS.md"
+    "docs/SKILL-VERSIONS.md",
+    "docs/GUIDE.md",
+    "docs/GUIDE.zh.md"
   ],
   "dependencies": {
     "@deepseek-ai/dsh-tools": "0.2.3-alpha.4",

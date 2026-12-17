@@ -111,7 +111,7 @@ PTC 已启用：`preset-rd` 使用 DSH 0.3.0-rc.3 官方 ptc 预设同款 `@deep
 | `code-pipeline/lib` | 只读状态读取、宿主鉴权与工作区根策略 |
 | `lib/` | 共享底座：错误码表、体积上限、重试判定、工具耗时统计 |
 | `skills/` | 8 个 rd-* 技能目录（正文 + references） |
-| `client-sources/` | 工作台入口页 `hub-rd.js`、模式卡片 `cards.js`（`scripts/vendor-cards.mjs` 生成）、`code-pipeline.js` 占位 |
+| `client-sources/` | 工作台入口页 `hub-rd.js`、`code-pipeline.js` 占位 |
 | `locale/` | 插件管理页的中英文名称与功能说明 |
 | `scripts/` | 门禁与维护脚本，逐个见下表 |
 | `icon.svg` | 插件图标源文件 |
@@ -122,6 +122,8 @@ PTC 已启用：`preset-rd` 使用 DSH 0.3.0-rc.3 官方 ptc 预设同款 `@deep
 | `docs/REFERENCES.md` | 参考项目与致谢 |
 | `docs/OVERFLOW.md` | 体积上限与超限行为 |
 | `docs/SKILL-VERSIONS.md` | 技能版本表（脚本生成） |
+| `docs/GUIDE.md` | R&D mode explanation and usage（English plugin detail document） |
+| `docs/GUIDE.zh.md` | 研发模式说明与用法（中文插件详情页文档） |
 
 | 脚本 | 作用 |
 |---|---|
@@ -130,7 +132,6 @@ PTC 已启用：`preset-rd` 使用 DSH 0.3.0-rc.3 官方 ptc 预设同款 `@deep
 | `scripts/health.mjs` | 横向体检：宪章体积 / 技能 / 测试 / 打包缺口 |
 | `scripts/perf-budget.mjs` | 自检与全量测试的耗时预算 |
 | `scripts/build-client.mjs` | 合并 client-sources 生成 client.js |
-| `scripts/vendor-cards.mjs` | 从宿主预设卡片生成 cards.js |
 | `scripts/smoke-install.mjs` | 按清单制作副本，验证入口、语言文件和注册结果 |
 | `scripts/verify-package.mjs` | 打包校验：files 覆盖 / frontmatter / 成员目录 / client 新鲜度 |
 | `scripts/rollback-drill.mjs` | 临时仓库真跑 revert 的回滚演练 |
@@ -160,6 +161,7 @@ PTC 已启用：`preset-rd` 使用 DSH 0.3.0-rc.3 官方 ptc 预设同款 `@deep
 
 - [文档索引](docs/INDEX.md)：每份文档一句话说明。
 - [设计取舍](docs/DESIGN.md) · [实现明细](docs/DETAIL.md) · [能力登记簿](docs/REGISTRY.md)。
+- [研发模式说明与用法（中文）](docs/GUIDE.zh.md) · [R&D mode explanation and usage](docs/GUIDE.md)。
 - [超限行为](docs/OVERFLOW.md) · [技能版本表](docs/SKILL-VERSIONS.md) · [参考与致谢](docs/REFERENCES.md)。
 - [贡献指南](CONTRIBUTING.md)：开发环境、门禁与提交流程。
 - [变更日志](docs/CHANGELOG.md)：按版本记录改动；本轮版本为 2.1.1。
@@ -187,7 +189,7 @@ PTC 已启用：`preset-rd` 使用 DSH 0.3.0-rc.3 官方 ptc 预设同款 `@deep
 
 - 一个 bundle 只有一个浏览器模块（模块 id = 包名）；改完界面必须 `node scripts/build-client.mjs` 并刷新页面。
 - 预设行是 DSH 机制要求的独立行，不能并入融合主体；MCP 行在独立 `dsh-mcp-config` 中，不写进本包。
-- `client-sources/cards.js`、`VENDORED` 常量与 `@local/dsh-rd-mode-cards` 是历史命名，改名要同时改 `scripts/vendor-cards.mjs` 并重新生成。
+- Agent 预设设置项由宿主官方插件提供；本包不再 vendored/shadow 该设置页，研发模式的说明与用法改由插件详情页展示（`locale/*.json` 的 `meta.detail` → `docs/GUIDE*.md`）。
 - 面板只读：不写文件、不做配置变更；写操作发生在会话与已安装的 GitHub 交付插件里。
 
 ## 许可

@@ -282,16 +282,11 @@
             name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: !!js "!ctx.get('profileContext')"
 
-# ---- @local/dsh-rd-mode-cards ----
-# 研发模式卡片增强 — 配置型 + 客户端 bundle。
-#
-# 插入一行本地插件：它的客户端半（client.js，由 scripts/vendor-cards.mjs
-# 从已安装的 @deepseek-ai/dsh-client-ui-agent-preset 生成）复用内置 Agent 预设
-# 设置页，并为 rd 这一张卡片补上「模式说明 / 如何使用」（侦察/验收不再是独立模式）。
-#
+# ---- dsh-rd-suite 根行 ----
 # 根行：一个插件主体承载
 #   - 只读状态路由（/dsh-code-pipeline/api/status，供概览页）
-#   - 合并后的浏览器模块（模式卡片、研发工作台面板）
+#   - 合并后的浏览器模块（研发工作台面板；Agent 预设设置沿用宿主官方页）
+# 研发模式说明与用法在插件详情页（locale meta.detail → docs/GUIDE*.md）。
 # 沿用旧行 id github-issue-first-workflow，让 profile 里已有的该行配置覆盖继续生效；
 # 行 name 仍是 dsh-rd-suite，不要改成新包的 dsh-github-workflow。
 # 这里不再注册 GitHub 工具；需要 github_workflow 时另装并启用 dsh-github-workflow。

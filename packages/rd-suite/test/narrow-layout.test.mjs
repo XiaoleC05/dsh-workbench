@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
-const MODULES = ['cards.js', 'code-pipeline.js', 'hub-rd.js']
+const MODULES = ['code-pipeline.js', 'hub-rd.js']
 
 /** 抽出所有 gridTemplateColumns 的取值。 */
 function gridTemplates(source) {
