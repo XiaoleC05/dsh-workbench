@@ -1,6 +1,13 @@
 # 变更日志
 
-发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.14`；版本标题需与 `package.json` 和 tag 精确一致。
+发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.15`；版本标题需与 `package.json` 和 tag 精确一致。
+
+## 0.3.0-alpha.15 — 2026-12-18
+
+- 同版包：`dsh-harness-bundle`、`dsh-harness`、`dsh-harness-engine-acp`、`dsh-harness-engine-claude`、`dsh-harness-engine-codex`、`dsh-harness-engine-pi`，统一升至 `0.3.0-alpha.15`。
+- 接入 Oh My Pi 19.7.1：`harness-engine-oh-my-pi` 以 `command: omp`、`args: [--mode, acp]` 启动，`configOptions: { model: model, effort: thinking }`、`resume: [load]`，route env 无；42 个模型默认 `cc-switch-aicode-with/gpt-6.2-sol`，`efforts: [off, auto, low, medium, high, xhigh, max]`、`defaultEffort: high`、`inputModalities: [text, image]`。
+- 接入 MiniMax Code 0.8.9：`harness-engine-minimax-code` 以 `command: node`、`args: ['D:/01_DevTools/dsh-engine-clis/minimax-code/node_modules/@minimax-ai/code/cli.js', acp]` 启动（不用 `mcode.cmd`），`configOptions: { model: model, effort: thinkingEffort }`、`resume: [load]`，route env 无；5 个模型默认 `minimax/MiniMax-M3.1-Flash`，`efforts: [default, low, medium, high, xhigh, max]`、`defaultEffort: default`、`inputModalities: [text, image]`；`permissionMode` 当前 `auto` 是 MiniMax 自己的 configOption，不受 DSH 权限预设控制。
+- 两者的默认模型真实 ACP prompt 已验证 OK（`end_turn`）；`resume: [load]` 尚未实测。引擎中心两项改为 integrated。
 
 ## 0.3.0-alpha.14 — 2026-12-18
 
