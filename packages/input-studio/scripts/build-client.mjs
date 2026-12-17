@@ -17,6 +17,12 @@ const here = dirname(fileURLToPath(import.meta.url))
 const root = dirname(here)
 const packageName = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name
 
+/** Shared browser source; inlined below so the packed tarball stays self-contained. */
+const sharedTooltipSource = readFileSync(join(root, '..', '..', 'shared', 'ui', 'tooltip', 'tooltip.js'), 'utf8')
+  .replace(/\r\n?/gu, '\n')
+  .replace(/^export\s+/gmu, '')
+  .trim()
+
 const SOURCES = [
   'src/client/features.js',
   'src/client/studio.js',
@@ -46,9 +52,13 @@ const out = [
   'window.__ModuleLoader__.load({',
   `  id: ${JSON.stringify(packageName)},`,
   '  factory: require => {',
+  '    const shared = {}',
+  '    // ---- shared/ui/tooltip ----',
+  ...sharedTooltipSource.split('\n').map(line => line === '' ? '' : '    ' + line),
+  '    shared.tooltip = createTooltip(require("react"))',
   '    const parts = []',
   '    const add = (part) => { if (part === null || part === undefined) return; parts.push(part) }',
-  ...parts.map((text, index) => `    add(${text}(require)) // source ${index + 1}`),
+  ...parts.map((text, index) => `    add(${text}(require, shared)) // source ${index + 1}`),
   `    const SURFACES = ${JSON.stringify(labels)}`,
   '    const inject = []',
   '    for (const part of parts) for (const name of part.inject ?? []) if (!inject.includes(name)) inject.push(name)',

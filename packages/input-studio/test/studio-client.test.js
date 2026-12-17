@@ -1,6 +1,7 @@
 // Browser quick prompts: formal-answer gating, quoting, draft protection and submit receipts.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { createTooltip } from '../../../shared/ui/tooltip/tooltip.js'
 
 const realSetTimeout = globalThis.setTimeout
 globalThis.setTimeout = (callback, delay, ...args) => realSetTimeout(callback, delay > 100 ? 0 : delay, ...args)
@@ -33,6 +34,9 @@ const ReactStub = {
   },
   useCallback(callback) { return callback },
   useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot() },
+  cloneElement(element, props) {
+    return { type: element.type, props: { ...element.props, ...props }, children: element.children }
+  },
 }
 
 function walk(node, visit) {
@@ -83,16 +87,19 @@ globalThis.window = {
   addEventListener() {},
   removeEventListener() {},
 }
+const documentListeners = new Map()
 globalThis.document = {
   querySelector() { return null },
   createElement() { return { dataset: {}, textContent: '' } },
   head: { appendChild() {} },
+  addEventListener(type, listener) { if (!documentListeners.has(type)) documentListeners.set(type, new Set()); documentListeners.get(type).add(listener) },
+  removeEventListener(type, listener) { documentListeners.get(type)?.delete(listener) },
 }
 await import('../src/client/studio.js')
 const plugin = captured.factory(name => {
   if (name === 'react') return ReactStub
   throw new Error('unexpected module: ' + name)
-})
+}, { tooltip: createTooltip(ReactStub) })
 const browser = plugin.__test
 
 const PROMPTS = [
@@ -185,6 +192,13 @@ function labelsOf(nodes) {
 function buttonOf(nodes, className) {
   return nodes.find(node => node.type === 'button' && node.props.className === className)
 }
+function suggestionAnchor() {
+  return {
+    scrollWidth: 120, clientWidth: 120, querySelectorAll: () => [],
+    getBoundingClientRect: () => ({ left: 100, right: 220, top: 700, bottom: 728, width: 120, height: 28 }),
+  }
+}
+function keydownListeners() { return documentListeners.get('keydown')?.size ?? 0 }
 function noticeText(nodes) {
   const toast = nodes.find(node => node.type === 'div' && typeof node.props.className === 'string' && node.props.className.includes('pp-toast'))
   if (toast === undefined) return ''
@@ -628,4 +642,47 @@ test('apply provides the navigation service and registers only the quick-prompts
   assert.equal(registrations[1].definition.label(), '快捷提问')
   assert.equal(registrations[0].definition.inject().studio !== undefined, true)
   assert.equal(registrations[0].definition.inject().t('panelTitle'), '快捷提问')
+})
+
+test('quick prompt chips show the full prompt through the shared tooltip without a native title', async () => {
+  const studio = await makeStudio()
+  const input = createInputHarness()
+  const previous = globalThis.window.__INPUT_STUDIO_FEATURES__
+  delete globalThis.window.__INPUT_STUDIO_FEATURES__
+  try {
+    resetHooks()
+    let view = render(quickElement(studio, input, { turn: answerTurn(2) }))
+    let chip = buttonOf(view.nodes, 'pp-suggestion')
+    assert.equal(chip.props.title, undefined, 'the migrated chip has no native title')
+    assert.equal(chip.props['aria-label'], PROMPTS[0].label, 'the accessible label stays on the visible chip text')
+    assert.ok(view.nodes.some(node => node.type === browser.Tooltip && node.props.label === PROMPTS[0].text), 'the chip is wrapped by the shared Tooltip with the full text')
+    const anchor = suggestionAnchor()
+    chip.props.ref(anchor)
+    chip.props.onPointerEnter({ pointerType: 'mouse' })
+    await new Promise(resolve => setTimeout(resolve, 1))
+    view = render(quickElement(studio, input, { turn: answerTurn(2) }))
+    let bubble = view.nodes.find(node => node.props?.role === 'tooltip' && node.props.className === 'dsh-tooltip')
+    assert.ok(bubble, 'hover shows the shared tooltip')
+    assert.equal(view.nodes.find(node => node.props?.className === 'dsh-tooltip-label').children[0], PROMPTS[0].text)
+    assert.equal(keydownListeners(), 1, 'an open tooltip owns its Escape listener')
+    chip = buttonOf(view.nodes, 'pp-suggestion')
+    chip.props.ref(anchor)
+    chip.props.onPointerLeave({ pointerType: 'mouse' })
+    view = render(quickElement(studio, input, { turn: answerTurn(2) }))
+    assert.equal(view.nodes.some(node => node.props?.role === 'tooltip'), false, 'pointer leave hides the tooltip')
+    assert.equal(keydownListeners(), 0, 'hiding the tooltip cleans up its listener')
+    chip = buttonOf(view.nodes, 'pp-suggestion')
+    chip.props.ref(anchor)
+    chip.props.onFocus({})
+    view = render(quickElement(studio, input, { turn: answerTurn(2) }))
+    assert.ok(view.nodes.some(node => node.props?.role === 'tooltip'), 'keyboard focus shows the shared tooltip')
+    for (const listener of [...(documentListeners.get('keydown') ?? [])]) listener({ key: 'Escape' })
+    view = render(quickElement(studio, input, { turn: answerTurn(2) }))
+    assert.equal(view.nodes.some(node => node.props?.role === 'tooltip'), false, 'Escape dismisses the tooltip')
+    assert.equal(keydownListeners(), 0, 'Escape cleanup removes the listener')
+    assert.deepEqual(labelsOf(view.nodes), ['先说结论', '给个例子'], 'both chips and their visible labels remain')
+  } finally {
+    if (previous === undefined) delete globalThis.window.__INPUT_STUDIO_FEATURES__
+    else globalThis.window.__INPUT_STUDIO_FEATURES__ = previous
+  }
 })
