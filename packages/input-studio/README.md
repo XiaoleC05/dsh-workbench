@@ -2,11 +2,11 @@
 
 快捷提问独立插件。包名 `dsh-input-studio` 与 loader 行 id `input-studio` 暂留，安装识别不变；界面和工作台展示名为“快捷提问”。0.3.0 起已永久删除提示词优化、默认模式与离线语音及相关路由、ASR worker 和依赖，只保留快捷提问。
 
-> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.3.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/input-studio`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.3.1 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/input-studio`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 安装与启用
 
-本包在 Workbench 受管目录中（`input-studio`）。唯一安装源是 monorepo GitHub Releases：tag `input-studio-v0.3.0`，资产 `dsh-input-studio-0.3.0.tgz`。在 Workbench 的插件管理中检查更新即可从旧版一次性升级到 0.3.0；不保留旧版本。手动安装时从 Release 下载资产，在 DSH「插件 → 添加插件」选择它，或执行 `plugin_manager install_bundle target="file:..."`。开发时也可把 `packages/input-studio` 作为 bundle 链接安装，或在 profile 的 loader 配置中加入 `cordis.patch.yml` 的 `input-studio` 行。
+本包在 Workbench 受管目录中（`input-studio`）。唯一安装源是 monorepo GitHub Releases：tag `input-studio-v0.3.1`，资产 `dsh-input-studio-0.3.1.tgz`。在 Workbench 的插件管理中检查更新即可从旧版一次性升级到 0.3.1；不保留旧版本。手动安装时从 Release 下载资产，在 DSH「插件 → 添加插件」选择它，或执行 `plugin_manager install_bundle target="file:..."`。开发时也可把 `packages/input-studio` 作为 bundle 链接安装，或在 profile 的 loader 配置中加入 `cordis.patch.yml` 的 `input-studio` 行。
 
 ```yaml
 - insert:
@@ -30,6 +30,7 @@
 - 侧栏入口 `sidebar.panellist` id `input-studio`；Workbench 激活时隐藏，由 Workbench 入口打开主面板。
 - 右侧栏页签（可选）：`kind: input-studio`。
 - 每条已完成 Turn 的 closing 正式回答下方显示快捷提问胶囊；点击会用引用绑定该条原回答。空草稿先内联确认再提交，已有草稿或附件时只插入、不提交。
+- 快捷提问胶囊使用插件内联的自有共享 Tooltip 显示完整提示词，支持悬停/键盘聚焦与 Escape 关闭；保留原有 `aria-label`、确认与提交逻辑，不再写入原生 `title`。
 - 导航服务：`inputStudioNavigation.open('overview')`；旧 `voice` / `optimize` / `quickPrompts` 等视图 id 回退 `overview`。
 
 ## 路由

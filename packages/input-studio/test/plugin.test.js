@@ -71,7 +71,7 @@ function harness(options = {}) {
 
 test('the package still exports the stable manifest shape and version', () => {
   assert.equal(name, 'input-studio')
-  assert.equal(VERSION, '0.3.0')
+  assert.equal(VERSION, '0.3.1')
   assert.deepEqual(inject, ['webServer'])
   assert.equal(typeof Config, 'function')
   assert.equal(typeof Config({ proPrompt: {}, features: {} }), 'object')
@@ -86,7 +86,7 @@ test('apply registers only quick-prompts and features routes, serves quick promp
   assert.equal(h.registered.has('/assist-suite/features'), false)
   const response = await h.call('GET', QUICK_PROMPTS_PATH)
   assert.equal(response.statusCode, 200)
-  assert.deepEqual(response.json(), { ok: true, data: { quickPrompts: QUICK_PROMPTS, version: '0.3.0' } })
+  assert.deepEqual(response.json(), { ok: true, data: { quickPrompts: QUICK_PROMPTS, version: '0.3.1' } })
   assert.equal(response.headers['cache-control'], 'no-store')
   const bodyText = JSON.stringify(response.body)
   for (const retired of ['sk-legacy-secret', 'localAsr', 'defaultMode', 'optimizeTimeoutMs', 'polish', 'maxSeconds']) {
@@ -101,7 +101,7 @@ test('apply registers only quick-prompts and features routes, serves quick promp
   assert.deepEqual(summary, {
     id: 'input-studio',
     title: '快捷提问',
-    version: '0.3.0',
+    version: '0.3.1',
     headline: '快捷提问开 · 2 条',
     quickPrompts: true,
     quickPromptCount: 2,

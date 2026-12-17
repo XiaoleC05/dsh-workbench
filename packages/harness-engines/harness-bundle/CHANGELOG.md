@@ -1,6 +1,11 @@
 # 变更日志
 
-发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.6`；版本标题需与 `package.json` 和 tag 精确一致。
+发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.7`；版本标题需与 `package.json` 和 tag 精确一致。
+
+## 0.3.0-alpha.7 — 2026-12-17
+
+- 同版包：`dsh-harness-bundle`、`dsh-harness`、`dsh-harness-engine-acp`、`dsh-harness-engine-claude`、`dsh-harness-engine-codex`、`dsh-harness-engine-pi`，统一升至 `0.3.0-alpha.7`。
+- 引擎中心接入显式环境检测：仅已注册的 6 个引擎（DeepSeek Harness、Claude Code、Codex、Pi、Antigravity、Grok Build）在显式点击后复用 `actions.request('check')`，传入 `AbortSignal`，按引擎显示 `installed`、`auth`、`network`、`models` 与检测时间，并处理加载、取消、错误及缺少返回行；未接入的 OpenCode、Oh My Pi、Kimi Code CLI、MiniMax Code、ZCode 保持禁用并说明仅介绍；配置引擎与实测模型仍禁用；不发送 prompt、不调用 `probeModel` 或主模型请求、不改设置或绑定。
 
 ## 0.3.0-alpha.6 — 2026-12-17
 
