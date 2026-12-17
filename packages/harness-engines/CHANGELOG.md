@@ -2,6 +2,12 @@
 
 六个发布包（`dsh-harness-bundle`、`dsh-harness` 与四个 `dsh-harness-engine-*`）保持同一版本。发布入口为 `harness-bundle`，其 [专用 CHANGELOG](harness-bundle/CHANGELOG.md) 与发布工具读取的版本标题同步。
 
+## 0.3.0-alpha.16 — 2026-12-18
+
+- 六个发布包统一到 `0.3.0-alpha.16`（版本与发布资产同步；兼容声明与许可保持）。
+- OMP 的 `harness-engine-oh-my-pi` 行 `args` 新增 `--approval-mode always-ask`（`omp --mode acp --approval-mode always-ask`）：写工具会发出 ACP `session/request_permission`，取消请求后文件不落盘；读工具仍直接允许、不发权限请求。
+- MiniMax Code 的 `permissionMode` 文案更正：该 configOption 不由 DSH 权限预设控制，当前本机 config 设为 `default(Ask)`，但工作区内写入仍自动完成、无需 ACP 权限请求；不再把“当前 auto”写成固定事实。本次仅改文案，不改本地配置。
+
 ## 0.3.0-alpha.15 — 2026-12-18
 
 - 六个发布包统一到 `0.3.0-alpha.15`（版本与发布资产同步；兼容声明与许可保持）。
