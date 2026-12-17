@@ -100,10 +100,10 @@ function walkFiles(dir) {
   return out
 }
 
-test('the package manifest and loader row describe dsh-personalization 0.1.0', () => {
+test('the package manifest and loader row describe dsh-personalization 0.2.0', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(pkg.name, 'dsh-personalization')
-  assert.equal(pkg.version, '0.1.0')
+  assert.equal(pkg.version, '0.2.0')
   assert.equal(pkg.dsh.manifestVersion, 1)
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(pkg.dsh.client.platform, 'web')
@@ -136,7 +136,7 @@ test('apply mounts only the personalization surfaces and preserves prompt names,
   const result = plugin.apply(harness.ctx, {})
   assert.equal(result, undefined, 'Cordis 4.2 treats a returned object as an invalid effect')
   assert.equal(plugin.name, 'personalization')
-  assert.equal(plugin.VERSION, '0.1.0')
+  assert.equal(plugin.VERSION, '0.2.0')
   assert.deepEqual([...harness.routes.keys()].sort(), [
     '/assist-suite/persona',
     '/assist-suite/style',

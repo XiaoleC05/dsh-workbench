@@ -4,7 +4,7 @@
 
 ## 发版前
 
-1. 在模块目录更新 `package.json` 的 `version`，必须使用完整 SemVer（含 prerelease，例如 `0.3.0-alpha.3`）。harness 的六个发布包必须保持同一版本。
+1. 在模块目录更新 `package.json` 的 `version`，必须使用完整 SemVer（含 prerelease，例如 `0.3.0-alpha.4`）。harness 的六个发布包必须保持同一版本。
 2. 在模块目录写同版本 CHANGELOG 标题：`CHANGELOG.md` 或 `docs/CHANGELOG.md`（rd-suite 用 `docs/CHANGELOG.md`，game-sim 用根 `CHANGELOG.md`，harness 发布入口 `packages/harness-engines/harness-bundle/CHANGELOG.md` 必须有标题）。标题格式：
 
    ```markdown
@@ -55,19 +55,19 @@ foreach ($name in @("harness-bundle","harness","harness-engine-acp","harness-eng
 
 | 模块 | package_path | tag_prefix | 当前准备版本 | 主资产 | member_packages |
 |---|---|---|---|---|---|
-| Workbench | `packages/workbench` | `workbench-v` | 0.2.0 | `dsh-workbench-<v>.tgz` | — |
+| Workbench | `packages/workbench` | `workbench-v` | 0.2.1 | `dsh-workbench-<v>.tgz` | — |
 | 输入增强 | `packages/input-studio` | `input-studio-v` | 0.2.0 | `dsh-input-studio-<v>.tgz` | — |
-| 个性化 | `packages/personalization` | `personalization-v` | 0.1.0（保持） | `dsh-personalization-<v>.tgz` | — |
-| 会话控制 | `packages/session-control` | `session-control-v` | 0.1.1 | `dsh-session-control-<v>.tgz` | — |
-| 研发模式 | `packages/rd-suite` | `rd-v` | 2.1.0 | `dsh-rd-suite-<v>.tgz` | — |
+| 个性化 | `packages/personalization` | `personalization-v` | 0.2.0 | `dsh-personalization-<v>.tgz` | — |
+| 会话控制 | `packages/session-control` | `session-control-v` | 0.1.2 | `dsh-session-control-<v>.tgz` | — |
+| 研发模式 | `packages/rd-suite` | `rd-v` | 2.1.1 | `dsh-rd-suite-<v>.tgz` | — |
 | GitHub 交付 | `packages/github-workflow` | `github-workflow-v` | 0.2.0 | `dsh-github-workflow-<v>.tgz` | — |
 | 多模型协作 | `packages/game-sim` | `game-sim-v` | 0.11.0 | `local-dsh-game-sim-<v>.tgz` | — |
-| 像素办公室 | `packages/work-pets` | `work-pets-v` | 0.1.0（保持） | `dsh-work-pets-<v>.tgz` | — |
+| 像素办公室 | `packages/work-pets` | `work-pets-v` | 0.2.0 | `dsh-work-pets-<v>.tgz` | — |
 | MCP 配置（不在 Workbench 目录） | `packages/mcp-config` | `mcp-config-v` | 0.1.0（保持） | `dsh-mcp-config-<v>.tgz` | — |
-| 引擎套件 | `packages/harness-engines/harness-bundle` | `engines-v` | 0.3.0-alpha.3（六包同版） | `dsh-harness-bundle-<v>.tgz` | `dsh-harness`、`dsh-harness-engine-acp`、`dsh-harness-engine-claude`、`dsh-harness-engine-codex`、`dsh-harness-engine-pi` |
+| 引擎套件 | `packages/harness-engines/harness-bundle` | `engines-v` | 0.3.0-alpha.4（六包同版） | `dsh-harness-bundle-<v>.tgz` | `dsh-harness`、`dsh-harness-engine-acp`、`dsh-harness-engine-claude`、`dsh-harness-engine-codex`、`dsh-harness-engine-pi` |
 
 - 引擎模块的 `member_packages` 是上表五个成员包名；`assets` 必须同时包含主资产与五个成员资产，共六个文件，文件名逐项为 `<成员包名>-<v>.tgz`。主包名 `dsh-harness-bundle` 不在 `member_packages` 中。
-- `personalization`、`work-pets`、`mcp-config` 本轮仅补文档/CHANGELOG，保持 0.1.0，**不要重发或覆盖已有 0.1.0 tag/Release**；要带文档变更发版，先按 SemVer bump 版本并写同版本 CHANGELOG。
+- `mcp-config` 本轮保持 0.1.0、仅补文档/CHANGELOG，**不要重发或覆盖已有 0.1.0 tag/Release**；要带文档变更发版，先按 SemVer bump 版本并写同版本 CHANGELOG。
 - `game-sim` 的 bundle 名仍是 `@local/dsh-game-sim`，产品显示名已改为“多模型协作”，面板 id 仍为 `cascade`；资产名使用归一化后的 `local-dsh-game-sim-`。
 - 发布前缀与 Workbench `packages/workbench/lib/catalog.js` 对应；新增/改名必须先同步并测试。
 
@@ -108,14 +108,14 @@ await github_workflow({
   action: 'release',
   package_path: 'packages/harness-engines/harness-bundle',
   tag_prefix: 'engines-v',
-  tag: 'engines-v0.3.0-alpha.3',
+  tag: 'engines-v0.3.0-alpha.4',
   assets: [
-    '.release-assets/dsh-harness-bundle-0.3.0-alpha.3.tgz',
-    '.release-assets/dsh-harness-0.3.0-alpha.3.tgz',
-    '.release-assets/dsh-harness-engine-acp-0.3.0-alpha.3.tgz',
-    '.release-assets/dsh-harness-engine-claude-0.3.0-alpha.3.tgz',
-    '.release-assets/dsh-harness-engine-codex-0.3.0-alpha.3.tgz',
-    '.release-assets/dsh-harness-engine-pi-0.3.0-alpha.3.tgz',
+    '.release-assets/dsh-harness-bundle-0.3.0-alpha.4.tgz',
+    '.release-assets/dsh-harness-0.3.0-alpha.4.tgz',
+    '.release-assets/dsh-harness-engine-acp-0.3.0-alpha.4.tgz',
+    '.release-assets/dsh-harness-engine-claude-0.3.0-alpha.4.tgz',
+    '.release-assets/dsh-harness-engine-codex-0.3.0-alpha.4.tgz',
+    '.release-assets/dsh-harness-engine-pi-0.3.0-alpha.4.tgz',
   ],
   member_packages: ['dsh-harness', 'dsh-harness-engine-acp', 'dsh-harness-engine-claude', 'dsh-harness-engine-codex', 'dsh-harness-engine-pi'],
   target_commit: '<干净默认分支的 commit SHA>',

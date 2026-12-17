@@ -2,6 +2,12 @@
 
 六个发布包（`dsh-harness-bundle`、`dsh-harness` 与四个 `dsh-harness-engine-*`）保持同一版本。发布入口为 `harness-bundle`，其 [专用 CHANGELOG](harness-bundle/CHANGELOG.md) 与发布工具读取的版本标题同步。
 
+## 0.3.0-alpha.4 — 2026-12-17
+
+- 六个发布包统一到 `0.3.0-alpha.4`（版本与发布资产同步；兼容声明与许可保持）。
+- ACP `unavailableModels` 默认排除 `gemini-4-argon`，在动态派生目录与静态回退上统一过滤；字段缺失时补齐默认值，显式 `[]` 可恢复，覆盖默认模型晋升、监听刷新与旧绑定会话路径。
+- 外部引擎遵守回答模式边界：Chat/Plan 或回答模式状态不可读时 fail-closed，不启动新进程、不复用已有旧会话，拒绝权限请求并丢弃旧会话；Agent/Debug 保持原有权限预设与引擎行为。
+
 ## 0.3.0-alpha.3 — 2026-12-17
 
 - 六个包统一升至 `0.3.0-alpha.3`，补齐各包 MIT `LICENSE` 与 `engines.dsh: ^0.3.0-rc.3` 兼容声明，并把 repository 元数据指向 `XiaoleC05/dsh-workbench` 的 `packages/harness-engines`。
@@ -16,4 +22,3 @@
 - `gemini-4-argon` 返回 `400 model_deprecated`：`The requested model has been deprecated and is no longer available`，无 usage。
 - agy ACP 日志显示每次 prompt 都会发出两个 Gateway 请求：一个固定为默认 `gemini-4-hydrogen`，另一个为所选 family；argon 同样先发 hydrogen，再发 argon 并失败。
 - 因此四个 family 并非全部有效，且 ACP 内部还有一次固定默认模型请求。这是 agy ACP 的直接调用证据，**不是 DSH 端完整真实调用回归**（DSH UI 未点测），也不表示上游模型身份已独立验证。
-
