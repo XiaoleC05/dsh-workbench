@@ -1,5 +1,5 @@
 ---
-description: "The Session harness profile layer for users who choose a harness and a model per Session: the harness binding plus Antigravity, Grok Build, OpenCode, Claude Code, and Codex engines."
+description: "The Session harness profile layer for users who choose a harness and a model per Session: the harness binding plus Antigravity, Grok Build, OpenCode, Kimi Code, Claude Code, and Codex engines."
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Install this bundle into a profile to choose a harness and a model for each new Session and keep both for the whole Session. It mounts [`dsh-harness`](../harness/README.md), which locks every Session's model after its first message, three [ACP engine](../harness-engine-acp/README.md) rows (Antigravity `agy acp`, Grok Build `grok agent stdio`, and OpenCode `opencode acp`), a [Claude Code](../harness-engine-claude/README.md) row (`claude -p` stream-json), and a [Codex](../harness-engine-codex/README.md) row (`codex app-server --stdio`). Standard and other agent presets keep their tools; each engine's models appear in the model selector, and the session header shows the active route. Each engine CLI keeps its own sign-in and settings.
+Install this bundle into a profile to choose a harness and a model for each new Session and keep both for the whole Session. It mounts [`dsh-harness`](../harness/README.md), which locks every Session's model after its first message, four [ACP engine](../harness-engine-acp/README.md) rows (Antigravity `agy acp`, Grok Build `grok agent stdio`, OpenCode `opencode acp`, and Kimi Code `kimi acp`), a [Claude Code](../harness-engine-claude/README.md) row (`claude -p` stream-json), and a [Codex](../harness-engine-codex/README.md) row (`codex app-server --stdio`). Standard and other agent presets keep their tools; each engine's models appear in the model selector, and the session header shows the active route. Each engine CLI keeps its own sign-in and settings.
 
 ## Table of Contents
 
@@ -33,11 +33,12 @@ Add the bundle to the profile's `dsh.profile.bundles`, or load its patch as an o
 | `harness-engine-antigravity` | `dsh-harness-engine-acp` | `agy acp`; model and effort through the `model` and `thought_level` ACP options |
 | `harness-engine-grok-build` | `dsh-harness-engine-acp` | `grok agent stdio`; model through `-m`, effort through the runtime ACP `reasoning_effort` option, sign-in method `grok.com` |
 | `harness-engine-opencode` | `dsh-harness-engine-acp` | `opencode acp`; model through the ACP `model` option only, sign in with `opencode auth login`, resume via `load` |
+| `harness-engine-kimi-code` | `dsh-harness-engine-acp` | `kimi acp`; model through root `-m`, no configOptions/efforts, sign in with `kimi login` or `kimi acp --login`, resume via `load` |
 | `harness-engine-claude-code` | `dsh-harness-engine-claude` | `claude -p` stream-json; model and effort through `--model` and `--effort` |
 | `harness-engine-codex` | `dsh-harness-engine-codex` | `codex app-server --stdio`; model on the thread and effort on `turn/start` |
 | `harness-engine-pi` | `dsh-harness-engine-pi` | `pi --mode rpc --offline`; models from Pi's agent directory and configured routes |
 
-The engine rows start `agy`, `grok`, `claude`, `codex`, `pi`, and `opencode` from `PATH`. A profile patch keyed by row id replaces a row's config, for example to name an absolute executable, other models, or a built `lib/index.js` path while developing from source. Sign in with each CLI before its first Session. Grok Build returns `auth_required` until you run `grok login`; OpenCode requires `opencode auth login` and resumes its advertised sessions with `load`.
+The engine rows start `agy`, `grok`, `claude`, `codex`, `pi`, `opencode`, and `kimi` from `PATH`. A profile patch keyed by row id replaces a row's config, for example to name an absolute executable, other models, or a built `lib/index.js` path while developing from source. Sign in with each CLI before its first Session. Grok Build returns `auth_required` until you run `grok login`; OpenCode requires `opencode auth login` and resumes its advertised sessions with `load`. Kimi Code initializes over ACP but `session/new` returns authentication required until you run `kimi login` or `kimi acp --login`; it resumes with `load`.
 
 Auxiliary model calls for Session titles, compaction, timeline reports, and plugins are not sent to those external CLIs. They prefer the engine row's `auxiliaryRoute: { provider, model }`; without it, the Harness chooses the host's current native default model. The bundle therefore stores no account, provider, or model ID for these calls.
 
