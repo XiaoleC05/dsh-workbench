@@ -111,3 +111,17 @@ it('keeps session-scoped tools disabled until a target session is supplied', () 
   expect((screen.getByText('发送测试短句') as HTMLButtonElement).disabled).toBe(true)
   expect(request).not.toHaveBeenCalled()
 })
+
+it('keeps provider display names as option values while using stable ids as keys', () => {
+  const codex: EngineView = { ...engines[0]!, id: 'codex', name: 'Codex' }
+  const providers = [
+    { id: 'vendor-1', appType: 'codex' as const, engine: 'codex', name: 'Same vendor', current: false },
+    { id: 'vendor-2', appType: 'codex' as const, engine: 'codex', name: 'Same vendor', current: true },
+  ]
+  render(<Operations request={vi.fn(async () => null)} current={codex} engines={[codex]} providers={providers}
+    snapshot={idle} refresh={vi.fn()} sessionId="chat" />)
+  const select = screen.getByLabelText(/Codex 新进程使用的供应商/u) as HTMLSelectElement
+  expect([...select.options].map(option => [option.value, option.textContent])).toEqual([
+    ['', '跟随 CC Switch'], ['Same vendor', 'Same vendor'], ['Same vendor', 'Same vendor'],
+  ])
+})

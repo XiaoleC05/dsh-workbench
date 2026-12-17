@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { SwitchProvider } from './preferences.ts'
+import type { SwitchAppType, SwitchProvider } from './preferences.ts'
 
 const applications = new Map([
   ['codex', ['codex', 'currentProviderCodex']],
@@ -12,6 +12,12 @@ const applications = new Map([
   ['agy', ['antigravity', 'currentProviderAgy']],
   ['grokbuild', ['grok-build', 'currentProviderGrokbuild']],
 ] as const)
+
+function settingsProviderId(settings: unknown, field: string): string | undefined {
+  if (settings === null || typeof settings !== 'object') return undefined
+  const value: unknown = Reflect.get(settings, field)
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined
+}
 
 export async function readSwitch(directory = join(homedir(), '.cc-switch')): Promise<SwitchProvider[]> {
   const file = join(directory, 'cc-switch.db')
@@ -24,13 +30,24 @@ export async function readSwitch(directory = join(homedir(), '.cc-switch')): Pro
     const { DatabaseSync } = await import('node:sqlite')
     const db = new DatabaseSync(file, { readOnly: true })
     try {
-      const rows = db.prepare('SELECT app_type, id, name, is_current FROM providers ORDER BY name').all()
+      const rows = db.prepare('SELECT app_type, id, name, is_current FROM providers ORDER BY name, id').all()
       const result: SwitchProvider[] = []
       for (const [app, [engine, field]] of applications) {
-        const candidates = rows.filter(row => row.app_type === app && typeof row.name === 'string')
-        const selected: unknown = settings && typeof settings === 'object' ? Reflect.get(settings, field) : undefined
-        const active = candidates.find(row => row.id === selected) ?? candidates.find(row => row.is_current === 1)
-        for (const row of candidates) result.push({ engine, name: String(row.name), current: row === active })
+        const appType: SwitchAppType = app
+        const candidates = rows.flatMap(row => row.app_type === app && typeof row.id === 'string' && row.id.length > 0 && typeof row.name === 'string'
+          ? [{ id: row.id, name: row.name, is_current: row.is_current }]
+          : [])
+        const selected = settingsProviderId(settings, field)
+        let activeId: string | undefined
+        if (selected !== undefined) {
+          if (candidates.some(row => row.id === selected)) activeId = selected
+        } else {
+          const marked = candidates.filter(row => row.is_current === 1)
+          if (marked.length === 1) activeId = marked[0]!.id
+        }
+        for (const row of candidates) {
+          result.push({ id: row.id, appType, engine, name: row.name, current: row.id === activeId })
+        }
       }
       return result
     } finally {
