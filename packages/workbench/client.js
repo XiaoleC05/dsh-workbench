@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
         navAria: '工作台页面', homeTab: '首页', overviewTab: '运行概览', pluginsTab: '插件管理', appTab: '应用管理', diagnosticsTab: '运行诊断',
         homeHint: '选择一项能力直接打开；未安装或已停用的插件会带你回到插件管理。',
         groupCommon: '常用功能', groupCollab: '多模型协作', groupMore: '更多功能', groupOptional: '可选扩展',
-        fInput: '输入增强', fInputD: '离线语音、转写润色、提示词优化与快捷提问。',
+        fInput: '输入增强', fInputD: '提示词优化与每条已完成回答的快捷提问。',
         fPersonal: '个性化', fPersonalD: '画像、规则卡、风格预设与最终生效规则。',
         fAnswer: '回答模式', fAnswerD: 'Chat、Plan、Debug、Agent 与工具权限。',
         fRd: '研发模式', fRdD: '分级流水线、领域技能、验证与独立验收。',
@@ -76,7 +76,7 @@ window.__ModuleLoader__.load({
         navAria: 'Workbench views', homeTab: 'Home', overviewTab: 'Overview', pluginsTab: 'Plugins', appTab: 'Application', diagnosticsTab: 'Diagnostics',
         homeHint: 'Open a capability directly. Missing or disabled plugins take you back to plugin management.',
         groupCommon: 'Frequently used', groupCollab: 'Multi-model collaboration', groupMore: 'More features', groupOptional: 'Optional extension',
-        fInput: 'Input studio', fInputD: 'Offline voice, transcript polish, prompt optimization and quick prompts.',
+        fInput: 'Input studio', fInputD: 'Prompt optimization and quick prompts after every completed answer.',
         fPersonal: 'Personalization', fPersonalD: 'Profile, rule cards, style presets and the effective rule preview.',
         fAnswer: 'Answer mode', fAnswerD: 'Chat, Plan, Debug, Agent and their tool permissions.',
         fRd: 'Development mode', fRdD: 'Tiered workflow, domain skills, verification and independent review.',
@@ -205,7 +205,7 @@ window.__ModuleLoader__.load({
     ];
 
     const ICONS = {
-      fInput: ['M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z', 'M5 11a7 7 0 0 0 14 0', 'M12 18v3'],
+      fInput: ['M12 3l1.9 4.6 4.6 1.9-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3Z', 'M19 14l1 2.3 2.3 1-2.3 1L19 21l-1-2.7-2.3-1 2.3-1L19 14Z', 'M5 15l.7 1.6 1.6.7-1.6.7L5 20l-.7-1.6-1.6-.7 1.6-.7L5 15Z'],
       fAnswer: ['M4 5h16v11H9l-5 4V5Z', 'M8 9h8', 'M8 12h5'],
       fEngines: ['M8 8h8v8H8z', 'M12 2v3', 'M12 19v3', 'M2 12h3', 'M19 12h3', 'M5 6l2 2', 'M17 16l2 2', 'M19 6l-2 2', 'M7 16l-2 2'],
       fPersonal: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M4 21a8 8 0 0 1 16 0'],
