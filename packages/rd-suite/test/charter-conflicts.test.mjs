@@ -1,5 +1,5 @@
 /**
- * Issue #90/#130 回归守卫：优先级、讨论/执行模式与 DSH plan mode 独立性、下放到技能的指针。
+ * Issue #90/#130/#161 回归守卫：优先级、讨论/执行模式、DSH plan mode 独立性、宪章裁剪与下放到技能的指针。
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -35,21 +35,20 @@ function planPolicy() {
 }
 
 test('优先级把宿主权限/只读限制放在 §8、用户与项目规则之前', () => {
-  const priority = lineOf('宿主权限/只读限制（讨论只读、执行全工具） > §8 > 用户当前明确指令')
-  assert.match(priority, /^宿主权限\/只读限制（讨论只读、执行全工具） > §8 > 用户当前明确指令 > 项目规则/u)
+  const priority = lineOf('宿主权限/只读限制 > §8 > 用户当前明确指令')
+  assert.match(priority, /^宿主权限\/只读限制 > §8 > 用户当前明确指令 > 项目规则/u)
   assert.ok(priority.indexOf('宿主权限') < priority.indexOf('§8'))
   assert.ok(priority.indexOf('§8') < priority.indexOf('用户当前明确指令'))
   assert.ok(priority.indexOf('用户当前明确指令') < priority.indexOf('本宪章'))
 })
 
-test('S3 区分讨论模式下的只读计划与执行模式下的 DSH plan mode，并给出 PTC SDK 退出路径', () => {
+test('S3 保留讨论模式只交计划并提示切执行，其余指向宿主 plan-mode/PTC', () => {
   const s3 = lineOf('S3 计划：')
-  assert.match(s3, /讨论模式（只读）下只交付计划、提示用户切到执行模式实施，不调用 exit_plan_mode、不改文件/u)
-  assert.match(
-    s3,
-    /执行模式下若处于 DSH plan mode 且 SDK 提供 exit_plan_mode，则在 run_code 内以 tools\.exit_plan_mode\(\{plan\}\) 作为最后动作提交规格卡与计划/u,
-  )
-  assert.ok(s3.indexOf('讨论模式（只读）') < s3.indexOf('DSH plan mode'))
+  assert.match(s3, /讨论模式只交计划并提示切执行/u)
+  assert.match(s3, /其余按宿主 plan-mode\/PTC/u)
+  assert.match(s3, /DSH plan mode 经 run_code 用 tools\.exit_plan_mode\(\{plan\}\) 提交计划/u)
+  assert.match(s3, /否则 L2 用 todo_write 标 AC，L3 请用户批准后跟踪/u)
+  assert.ok(s3.indexOf('讨论模式') < s3.indexOf('DSH plan mode'))
 })
 
 test('§5.9 为讨论模式保留原生只读工具分支，执行模式保留 PTC 全工具', () => {
@@ -60,10 +59,13 @@ test('§5.9 为讨论模式保留原生只读工具分支，执行模式保留 P
   assert.match(item, /执行模式（agent，全工具）保留 PTC 全工具/u)
 })
 
-test('§8 明确讨论模式只读不做危险操作，并指向执行模式', () => {
-  const redline = lineOf('以下操作一律不做')
-  assert.match(redline, /讨论模式（只读）下以下操作一律不做（需要时提示切到执行模式）/u)
-  assert.match(redline, /用户在当前消息点名要求该项视为已同意/u)
+test('§8 改为执行模式审批并保留清单', () => {
+  const redline = lineOf('执行模式下，以下操作先用 ask_user_question 取得明确同意')
+  assert.match(redline, /^执行模式下，以下操作先用 ask_user_question 取得明确同意/u)
+  assert.match(redline, /当前消息点名视为同意，概括授权不算；子代理无法提问时不做并写结果/u)
+  for (const item of ['git push', '强推、改写历史、删分支', 'git reset --hard', 'DROP、TRUNCATE', '访问生产或远程服务器、部署', '改 DSH profile 配置']) {
+    assert.ok(redline.includes(item), `审批清单缺少：${item}`)
+  }
 })
 
 test('plan-mode section 末段改用 PTC 绑定退出，并让讨论模式禁止退出', () => {
@@ -74,6 +76,15 @@ test('plan-mode section 末段改用 PTC 绑定退出，并让讨论模式禁止
   assert.match(plan, /If the session is in read-only discuss mode \(chat\), do not call exit_plan_mode/u)
   assert.match(plan, /switch to execute mode \(agent\) first/u)
   assert.equal(plan.includes('Make exit_plan_mode the only and final tool call'), false, '旧的直接调用措辞必须移除')
+})
+
+test('§7 指向宿主注入的 github:issue-first-workflow 并保留 G 锚点、Closes 与停止短语', () => {
+  const line = lineOf('- github_workflow：')
+  assert.match(line, /宿主注入的 github:issue-first-workflow/u)
+  for (const token of ['G0','G1','G2','G3','G4','G5','G6','G7','Closes #N','precheck 返回 ok:false 就停下报告']) {
+    assert.ok(line.includes(token), `§7 缺少：${token}`)
+  }
+  assert.equal(line.includes('G0 预检'), false, '详细步骤应回到宿主 github:issue-first-workflow')
 })
 
 test('宪章与说明不再引用旧回答模式名称或系统提示词', () => {
