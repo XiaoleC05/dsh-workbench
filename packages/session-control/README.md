@@ -12,8 +12,8 @@
 
 - **工作预设**：说明标准与研发两种用法，只读显示当前 agentPreset（列表摘要或 `agentPreset` 投影可读时），并打开研发面板（主面板 key `rd-hub`）。不写入预设。
 - **回答模式**：读取/切换当前会话的讨论（`chat`，只读）与执行（`agent`，全部工具）；旧值 `plan` 归一化为 `chat`、`debug` 归一化为 `agent`。复用 `src/client/answer-mode.js` store 与 `/assist-suite/answer-mode` 路由。
-- **协作方式**：读取 `agentTeam` 与 `modelSelectionLock` 投影，调用 `ctx.remote.agentTeams.setEnabled(sessionId, enabled)` 切换根会话的单智能体/团队协作；子代理会话与已锁定引擎/模型的会话只读并展示原因。原输入框下方协作开关保持不变。
-- **新会话默认**：通过 Harness 的 `/harness-settings` RPC `load` / `save-session-defaults` 读取默认模型与默认协作，可在可写且 revision 有效时切换默认协作；保存后用于新建会话，当前未绑定的空白会话也会立即应用。响应不符合预期时保持只读。
+- **协作方式**：读取 `agentTeam` 与 `modelSelectionLock` 投影，调用 `ctx.remote.agentTeams.setEnabled(sessionId, enabled)` 切换根会话的单智能体/团队协作；子代理会话与已锁定引擎/模型的会话只读并展示原因。`modelSelectionLock` 投影未加载、缺失或格式异常时按未知处理：禁用协作选项并显示等待/无法确认原因，不调用 `setEnabled`；仅明确加载且未锁定（`modelSelectionLock` 为 `null` 或 selection 为空）才允许操作。原输入框下方协作开关保持不变。
+- **新会话默认**：通过 Harness 的 `/harness-settings` RPC `load` / `save-session-defaults` 读取默认模型与默认协作，可在可写且 revision 有效时切换默认协作；保存后仅应用到之后新建的空白根会话一次，已有的、复用的、恢复的与已绑定的会话均不改动。响应不符合预期时保持只读。
 - **功能开关**：`answerMode` 与 `grilling` 默认开启；面板底部可翻转并尽量写回 loader 行。新客户端使用 `window.__SESSION_CONTROL_FEATURES__`，不读取 `__ASSIST_SUITE_FEATURES__`。
 - **grilling 技能**：提供 `grilling` / `grill-me` 提示词；`skills` 服务不存在时静默跳过。
 
@@ -80,7 +80,7 @@ node --test "test/*.test.js"
 ## 限制
 
 - 当前 preset 只读；写入预设由 DSH 的新会话入口负责。
-- 没有 `remote.agentTeams` 时协作方式区只读；没有 `agentTeam` 投影时不对状态做猜测。
+- 没有 `remote.agentTeams` 时协作方式区只读；没有 `agentTeam` 投影时不对状态做猜测；`modelSelectionLock` 未加载或无法确认时协作方式区禁用并等待确认。
 - `/harness-settings` 不存在、返回结构不符或 `revision` 无效时，新会话默认区只读并给出原因。
 - 面板只显示当前主视图会话；没有 mainView 保留的会话时给出空态说明。
 - 旧版本写入的固定回答模式提示词不会从历史会话记录中被批量删除；权限以当前工具 guard 为准。

@@ -63,7 +63,7 @@ function fixture() {
     byId: {
       s1: { id: 's1', displayTitle: '演示会话', running: false, retainedBy: { mainView: 1 }, projectionValues: { agentPreset: 'standard' } },
     },
-    projectionsBySession: { s1: { values: { agentPreset: 'standard', agentTeam: { enabled: true, tasks: [] } } } },
+    projectionsBySession: { s1: { values: { agentPreset: 'standard', agentTeam: { enabled: true, tasks: [] }, modelSelectionLock: null } } },
   }
   let modeState = { status: 'ready', mode: 'agent', modes: MODES, canSwitch: true, reason: '', error: null, saving: false }
   const selected = []
@@ -350,4 +350,49 @@ test('a locked session disables team changes with a reason, while a side convers
   await Promise.resolve()
   await Promise.resolve()
   assert.deepEqual(side.teamCalls, [['s1', false]])
+})
+
+test('team choices wait while the lock projection is unknown and unlock only after an explicit unlocked value', async () => {
+  const featureState = { status: 'ready', error: '', pending: {}, features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [] }
+  globalThis.window.__SESSION_CONTROL_FEATURES__ = {
+    getSnapshot: () => featureState, subscribe: () => () => {}, isEnabled: () => true, isLocked: () => false,
+    toggle: async () => ({ ok: true }), ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),
+  }
+  const f = fixture()
+  await f.defaults.ensureLoaded()
+  const props = { api: f.api, store: f.store, navigation: f.navigation, defaults: f.defaults, fallbackT: t, t, useSessions: select => select(f.list) }
+  const teamRadiosOf = tree => findAll(tree, node => node.props?.role === 'radio' && /单智能体|团队协作/.test(textOf(node)))
+
+  delete f.list.projectionsBySession.s1.values.modelSelectionLock
+  let tree = render(props, true)
+  let teamRadios = teamRadiosOf(tree)
+  assert.equal(teamRadios.length, 2)
+  assert.ok(teamRadios.every(node => node.props.disabled === true), 'missing lock projection disables both team options')
+  assert.match(textOf(tree), /正在等待当前会话的引擎与模型锁定状态/)
+  teamRadios.find(node => textOf(node).includes('单智能体')).props.onClick()
+  await Promise.resolve()
+  assert.deepEqual(f.teamCalls, [], 'an unknown lock state never calls setEnabled')
+
+  f.list.projectionsBySession.s1.values.modelSelectionLock = null
+  tree = render(props, true)
+  teamRadios = teamRadiosOf(tree)
+  assert.ok(teamRadios.every(node => node.props.disabled === false), 'an explicitly loaded unlocked projection enables both team options')
+  assert.doesNotMatch(textOf(tree), /正在等待当前会话的引擎与模型锁定状态/)
+  teamRadios.find(node => textOf(node).includes('单智能体')).props.onClick()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.deepEqual(f.teamCalls, [['s1', false]])
+
+  f.list.projectionsBySession.s1.values.modelSelectionLock = 'broken'
+  tree = render(props, true)
+  teamRadios = teamRadiosOf(tree)
+  assert.ok(teamRadios.every(node => node.props.disabled === true), 'a malformed lock value stays disabled')
+  assert.match(textOf(tree), /正在等待当前会话的引擎与模型锁定状态/)
+
+  f.list.projectionsBySession.s1.values.modelSelectionLock = { selection: { provider: 'deepseek', model: 'deepseek-flash' } }
+  tree = render(props, true)
+  teamRadios = teamRadiosOf(tree)
+  assert.ok(teamRadios.every(node => node.props.disabled === true), 'an explicit selection keeps both team options locked')
+  assert.match(textOf(tree), /已锁定引擎与模型/)
+  assert.deepEqual(f.teamCalls, [['s1', false]])
 })
