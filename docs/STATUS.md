@@ -1,6 +1,16 @@
 # 实施状态与验证记录
 
-时间：2026-12-18 01:28（Asia/Shanghai）。
+时间：2026-12-18 04:10（Asia/Shanghai）。
+
+## 修订版第十轮开发记录（2026-12-18，ZCode ACP 接入，已发布）
+
+- 用户纠正：要的是引擎用无界面 CLI，不是桌面/TUI。ZCode 官方公开渠道只有桌面版 4.0.0（GitHub Release `ZCode-4.0.0-win-x64.exe`，SHA256 与 `SHA256SUMS` 匹配），未公开独立 Windows CLI 分发包。已安装到 `D:\01_DevTools\ZCode`。
+- `zcode.cmd` 现只调用 headless `resources/glm/zcode.cjs`（0.18.0）：清除 `ELECTRON_RUN_AS_NODE`、设置 `ZCODE_BUILTIN_PROVIDER_CONFIG_FILE=D:\01_DevTools\ZCode\resources\config\provider\zcode-builtin.json`；无参数时打印 CLI 帮助，不再启动桌面。`zcode --version`、`zcode doctor --json` 通过。
+- 桌面版未带 `@zcode/tui`（裸终端 TUI 的 `Cannot find package @zcode/tui`），因此不能用它启动完整 TUI；`zcode app-server` 等 headless 入口可用。官方没有公开 `latest.json`/`install.sh` CLI 分发索引；独立终端发行可另从源码 `pnpm build:zcode` 构建。
+- 为接入引擎已安装第三方 Apache-2.0 适配器 `acp-extension-zcode@0.91.0` 到 `D:\01_DevTools\dsh-engine-clis\zcode-acp`；它驱动 ZCode 官方 `app-server`，不是 ZCode 官方 ACP。直接以 node 运行适配器 `dist/cli.js` 的 ACP `initialize`/`session/new` 成功：agentInfo acp-extension-zcode 0.91.0；model=`account:bigmodel-individual-coding-plan\GLM-5.3`（1 个）、thought low/high/max（current max）、mode plan/build/edit/guarded/yolo（current yolo）；prompt image/embeddedContext。
+- 新增 `harness-engine-zcode`（PR #209）：`command: node`、args 为适配器 `dist/cli.js`，route env 注入 `ZCODE_BIN`/`ZCODE_NODE`/`ZCODE_BUILTIN_PROVIDER_CONFIG_FILE`；`configOptions: {model: model, effort: thought}`、`resume: [load]`；模型 `GLM-5.3` 默认，efforts low/high/max，defaultEffort max，text/image。引擎中心 ZCode 改为 integrated。文档已标注第三方适配器依赖、安装路径及登录要求。
+- 已发布 `engines-v0.3.0-alpha.13`（6 资产，tag 指向 `5b91af23d0f8db0217fe64e714b548fb226a1f21`）并重载；全量 **1307 通过 / 6 跳过**，插件 287 行 / 257 active / 0 diagnostic。
+- 限制：ZCode 当前未登录（无 `~/.zcode/v2/config.json`）。真实 DSH `openAcpConversation` 冒烟能完成 initialize/session/new，但在 `session/set_config_option` 阶段失败（`Cannot read Desktop credential configuration` / `no registry snapshot`）；`zcode --prompt` 提示未选模型。需 `zcode login` 或桌面登录后验证实际 prompt、权限与可用性。
 
 ## 修订版第九轮开发记录（2026-12-18，不等待登录的预配置，已发布）
 
