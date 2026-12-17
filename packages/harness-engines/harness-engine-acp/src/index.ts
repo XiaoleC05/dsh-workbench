@@ -5,7 +5,7 @@
  * @module dsh-harness-engine-acp
  */
 
-import { watch, type FSWatcher } from 'node:fs'
+import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
@@ -13,7 +13,7 @@ import type { HarnessEngineRoute, HarnessPermissionMode } from 'dsh-harness'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { openAcpConversation, type AcpConversationSpec } from './conversation.ts'
-import { invalidateAgyCatalog, readAgyCatalogFile, resolveAgyCatalogFile, type AgyCatalogModel } from './model-catalog.ts'
+import { agySwitchSettingsFile, invalidateAgyCatalog, readAgyCatalogFile, resolveAgyCatalogFile, type AgyCatalogModel } from './model-catalog.ts'
 
 export const name = 'harness-engine-acp'
 export const inject = ['harness', 'subprocess']
@@ -281,14 +281,27 @@ export function apply(ctx: Context, config: Config): void {
   const resolved = config as Config & Required<Pick<Config, Defaulted>>
   const permission = resolved.permission as Required<NonNullable<Config['permission']>>
   // Auto-discovery targets agy only; other ACP rows must opt in with modelCatalogFile.
-  const catalogFile = resolved.modelCatalogFile !== undefined
+  const explicitCatalog = resolved.modelCatalogFile !== undefined
+  const autoCatalog = !explicitCatalog && resolved.engine === 'antigravity'
+  let catalogFile = explicitCatalog
     ? resolveAgyCatalogFile(resolved.modelCatalogFile)
-    : resolved.engine === 'antigravity' ? resolveAgyCatalogFile(undefined) : undefined
+    : autoCatalog ? resolveAgyCatalogFile(undefined) : undefined
+  const refreshCatalogFile = (): boolean => {
+    if (!autoCatalog) return false
+    let next: string | undefined
+    try { next = resolveAgyCatalogFile(undefined) } catch { next = undefined }
+    if (next === catalogFile) return false
+    invalidateAgyCatalog(catalogFile)
+    invalidateAgyCatalog(next)
+    catalogFile = next
+    return true
+  }
   let reportedFallback = false
   const unavailable = new Set((resolved.unavailableModels ?? DEFAULT_UNAVAILABLE_MODELS).map(id => id.trim()).filter(id => id.length > 0))
   const visible = (models: ModelConfig[]): ModelConfig[] =>
     unavailable.size === 0 ? models : models.filter(model => !unavailable.has(model.id))
   const read = (route: RouteConfig): ModelConfig[] => {
+    refreshCatalogFile()
     if (catalogFile === undefined) return visible(route.models)
     const derived = readAgyCatalogFile(catalogFile)
     if (derived === undefined) {
@@ -317,6 +330,9 @@ export function apply(ctx: Context, config: Config): void {
     disposeGraceMs: resolved.disposeGraceMs,
     spawn: request => ctx.subprocess.spawn(request),
     warn: (message, error) => { ctx.logger.warn(`harness-engine-acp "${resolved.engine}": ${message}: %o`, error) },
+    onModelReceipt: receipt => {
+      ctx.logger.info(`harness-engine-acp "${resolved.engine}": model selection ${receipt.completed === null ? 'accepted' : 'completed'} %o`, receipt)
+    },
   }
   const routes = harnessRoutes(resolved.routes, read)
   ctx.harness.registerEngine({
@@ -332,7 +348,7 @@ export function apply(ctx: Context, config: Config): void {
     ...resolved.approvalTimeoutMs === undefined ? {} : { approvalTimeoutMs: resolved.approvalTimeoutMs },
     open: request => openAcpConversation(spec, request),
   })
-  if (catalogFile !== undefined) watchCatalog(ctx, resolved.engine, catalogFile, routes)
+  if (catalogFile !== undefined || autoCatalog) watchCatalog(ctx, resolved.engine, () => catalogFile, refreshCatalogFile, autoCatalog, routes)
   if (typeof ctx.harness.registerAcpFactory === 'function') {
     ctx.effect(() => ctx.harness.registerAcpFactory(({ id, name, command, args, model }) => {
       const custom: AcpConversationSpec = {
@@ -355,44 +371,98 @@ export function apply(ctx: Context, config: Config): void {
   }
 }
 
-/** Reload the composer catalog when CC Switch or agy rewrites the effective config file. */
+/** Reload the composer catalog when agy rewrites its config or CC Switch changes `agyConfigDir`. */
 function watchCatalog(
   ctx: Context,
   engine: string,
-  file: string,
+  fileOf: () => string | undefined,
+  refresh: () => boolean,
+  watchSwitchSettings: boolean,
   routes: Record<string, HarnessEngineRoute>,
 ): void {
-  const base = basename(file)
   let previous = catalogKey(routes)
   let timer: ReturnType<typeof setTimeout> | undefined
-  let watcher: FSWatcher
-  try {
-    watcher = watch(dirname(file), { persistent: false }, (_event, filename) => {
-      if (filename != null && basename(filename.toString()) !== base) return
-      if (timer !== undefined) clearTimeout(timer)
-      timer = setTimeout(() => {
-        timer = undefined
-        invalidateAgyCatalog(file)
-        const next = catalogKey(routes)
-        if (next === previous) return
-        previous = next
-        for (const provider of Object.keys(routes)) ctx.emit('llm/models-updated', provider)
-      }, 200)
-    })
-  } catch (error: unknown) {
-    const detail = error instanceof Error ? error.message : 'watch failed'
-    ctx.logger.warn(`harness-engine-acp "${engine}": not watching ${file}: ${detail}`)
-    return
+  let fileWatcher: FSWatcher | undefined
+  let fileDir: string | undefined
+  let fileBase: string | undefined
+  let settingsWatcher: FSWatcher | undefined
+
+  function closeFileWatcher(): void {
+    try { fileWatcher?.close() } catch { /* already closed */ }
+    fileWatcher = undefined
+    fileDir = undefined
+    fileBase = undefined
   }
-  watcher.on('error', (error: unknown) => {
-    ctx.logger.warn(`harness-engine-acp "${engine}": stopped watching ${file}: %o`, error)
+
+  function schedule(): void {
     if (timer !== undefined) clearTimeout(timer)
-    timer = undefined
-    watcher.close()
-  })
+    timer = setTimeout(() => {
+      timer = undefined
+      invalidateAgyCatalog()
+      refresh()
+      attachFileWatcher()
+      const next = catalogKey(routes)
+      if (next === previous) return
+      previous = next
+      for (const provider of Object.keys(routes)) ctx.emit('llm/models-updated', provider)
+    }, 200)
+  }
+
+  function attachFileWatcher(): void {
+    const file = fileOf()
+    if (file === undefined) {
+      closeFileWatcher()
+      return
+    }
+    const dir = dirname(file)
+    const base = basename(file)
+    if (fileWatcher !== undefined && dir === fileDir && base === fileBase) return
+    closeFileWatcher()
+    try {
+      const watcher = watch(dir, { persistent: false }, (_event, filename) => {
+        if (filename != null && basename(filename.toString()) !== base) return
+        schedule()
+      })
+      watcher.on('error', (error: unknown) => {
+        ctx.logger.warn(`harness-engine-acp "${engine}": stopped watching ${file}: %o`, error)
+        if (fileWatcher === watcher) closeFileWatcher()
+      })
+      fileWatcher = watcher
+      fileDir = dir
+      fileBase = base
+    } catch (error: unknown) {
+      const detail = error instanceof Error ? error.message : 'watch failed'
+      ctx.logger.warn(`harness-engine-acp "${engine}": not watching ${file}: ${detail}`)
+    }
+  }
+
+  attachFileWatcher()
+  if (watchSwitchSettings) {
+    const settingsFile = agySwitchSettingsFile()
+    const settingsDir = dirname(settingsFile)
+    const settingsBase = basename(settingsFile)
+    try {
+      if (existsSync(settingsDir)) {
+        settingsWatcher = watch(settingsDir, { persistent: false }, (_event, filename) => {
+          if (filename != null && basename(filename.toString()) !== settingsBase) return
+          schedule()
+        })
+        settingsWatcher.on('error', (error: unknown) => {
+          ctx.logger.warn(`harness-engine-acp "${engine}": stopped watching CC Switch settings: %o`, error)
+          try { settingsWatcher?.close() } catch { /* already closed */ }
+          settingsWatcher = undefined
+        })
+      }
+    } catch (error: unknown) {
+      const detail = error instanceof Error ? error.message : 'watch failed'
+      ctx.logger.warn(`harness-engine-acp "${engine}": not watching CC Switch settings: ${detail}`)
+    }
+  }
   ctx.effect(() => () => {
     if (timer !== undefined) clearTimeout(timer)
-    watcher.close()
+    closeFileWatcher()
+    try { settingsWatcher?.close() } catch { /* already closed */ }
+    settingsWatcher = undefined
   }, `harness-engine-acp "${engine}": catalog watch`)
 }
 

@@ -50,7 +50,7 @@ kind: "package-reference"
 | `displayName` | 必填 | 锁定与失败消息中使用的名称 |
 | `preset` | 必填 | 本引擎服务的会话所用的 Agent preset |
 | `command`、`args` | 必填、`[]` | Agent 可执行文件及其参数 |
-| `modelCatalogFile` | `antigravity` 自动发现 | Antigravity 的 `config.json`，包含 `models.list` 与 `models.defaultModelId`。显式路径优先。省略时，`antigravity` 从 `~/.cc-switch/settings.json` 的 `agyConfigDir`（缺省为 `~/.gemini`）推导 `config/config.json`。只缓存派生模型元数据（绝不缓存凭据）；文件不可读或没有模型时回退到 `routes`，文件变化会在不重启 CLI 的情况下刷新目录 |
+| `modelCatalogFile` | `antigravity` 自动发现 | Antigravity 的 `config.json`，包含 `models.list` 与 `models.defaultModelId`。显式路径优先。否则读取 `~/.cc-switch/settings.json` 的 `agyConfigDir`：去除首尾空白、展开 `~`，若末尾是 `antigravity-cli`、`antigravity` 或 `config` 则剥离到共享根，只读取 `<root>/config/config.json`。覆盖目录缺失或为相对路径时不会回退到 `~/.gemini`；只有完全未设置覆盖时才使用 `~/.gemini/config/config.json`。不会扫描 `.cc-switch/agy/<provider>` 私有目录。只缓存派生模型元数据（绝不缓存凭据）；文件不可读或没有模型时回退到 `routes`；配置文件变化会刷新目录；若启动时 `~/.cc-switch` 目录存在，CC Switch `settings.json` 变化会重新解析根目录与 watcher，无需重载插件 |
 | `unavailableModels` | `[gemini-4-argon]` | 从动态派生与静态回退目录中排除的模型 id。默认排除已弃用的 `gemini-4-argon`；传 `[]` 可恢复。每条路由至少保留一个模型。被排除的模型不会出现在 `listModels`、`resolveModelInfo`、默认选择与引擎目录中；目标为该模型的会话会在启动引擎进程前失败 |
 | `modelArgs` | 无 | 在 `insertAt` 处插入 `args` 的参数；`{model}` 与 `{effort}` 取会话的模型与推理强度，没有推理强度时省略强度参数 |
 | `configOptions` | 无 | 接收模型 id（`model`）与推理强度（`effort`）的 ACP 会话配置项。Grok 2.x 忽略启动参数 `--reasoning-effort`，因此强度应映射到运行时的 `reasoning_effort` 配置项 |
@@ -70,6 +70,8 @@ kind: "package-reference"
 对于 `antigravity`，目录读取器把 `models.list` 中的变体（例如 `gemini-4-hydrogen-low` 与 `gemini-4-hydrogen-high`）归并为带有序 `efforts` 的模型族，并根据 `models.list` 与 `models.defaultModelId` 推导每族的上下文窗口、输入模态、默认标记与默认推理强度。ACP 内置的 `gemini-pro-orchestrator` 会被过滤；列出 CC Switch 的四个模型族。文件缺失或不可读时，路由的 `models` 仍作为静态回退。`unavailableModels` 在派生与回退之后统一过滤；若排除的是配置默认模型，第一个剩余模型族会成为默认。引擎默认模型跟随派生目录，并在文件变化时重新计算。
 
 `unavailableModels` 的默认值是 `[gemini-4-argon]`。省略该字段时引擎 Schema 会填入默认值，因此覆盖 `harness-engine-antigravity` 的 profile 行即使整体替换 bundle 的 `config` 对象，也仍然默认排除已弃用的 argon。传 `unavailableModels: []` 可恢复；bundle 显式声明同一默认，并在静态回退中保留四族。
+
+选模对 ACP 配置选项采用 fail-closed。创建、恢复或加载会话时，引擎要求已广告的 select `model` 选项包含精确目标族或变体（若配置了独立 effort 选项且未命中模型变体，还要求已广告的 select effort 选项包含目标值）。每次 `session/set_config_option` 返回的完整 `configOptions` 都必须包含目标选项且 `currentValue` 精确匹配；同时设置 model 与 effort 时，最终返回快照必须同时满足两者。选项缺失、值未广告、返回为空/缺少目标选项或回读值不一致，都会在任何 `session/prompt` 之前以 `HARNESS_ENGINE_START_FAILED` 失败并释放进程。会话通过 `modelReceipt` 暴露 `accepted` 与 `completed` 阶段回执（可选 `onModelReceipt` 观察器）；`upstreamConfirmed` 保持 `false`，因为 ACP RPC 回显不能独立证明上游模型。旧式 `models.currentModelId` 不直接与族 ID 比较。
 
 ### 会话得到什么
 

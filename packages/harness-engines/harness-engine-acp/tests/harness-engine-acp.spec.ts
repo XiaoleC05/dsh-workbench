@@ -19,7 +19,7 @@ import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-j
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import UserApproval from '@deepseek-ai/dsh-user-approval'
 import * as acp from '../src/index.ts'
-import { conversationArgv, promptUsageReading, stopOutcome, turnUsage, type AcpConversationSpec } from '../src/conversation.ts'
+import { conversationArgv, openAcpConversation, promptUsageReading, stopOutcome, turnUsage, type AcpConversationSpec, type AcpModelSelectionReceipt } from '../src/conversation.ts'
 
 const mockAgent = fileURLToPath(new URL('./mock-acp-agent.ts', import.meta.url))
 const TIMEOUT = 60_000
@@ -129,6 +129,11 @@ function textOf(message: Extract<Message, { role: 'assistant' }> | undefined, ty
 
 async function lastTurnEnd(agent: Agent): Promise<unknown> {
   return (await agent.session.readEvents()).filter(event => event.type === 'turn/end').at(-1)?.data
+}
+
+function prompts(state: string): string[] {
+  const file = join(state, 'prompts.log')
+  return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean) : []
 }
 
 describe('harness ACP engine', () => {
@@ -496,6 +501,123 @@ describe('harness ACP engine', () => {
     const restored = await rig({ engine: { modelCatalogFile: file, unavailableModels: [] } })
     expect((await restored.ctx.llm.listModels('mock')).map(row => row.id)).toEqual(['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-argon'])
     expect((await restored.ctx.llm.resolveModelInfo('mock', 'gemini-4-argon')).id).toBe('gemini-4-argon')
+  })
+
+  async function expectFailedBeforePrompt(agent: Agent, state: string): Promise<void> {
+    const end = await lastTurnEnd(agent)
+    expect(end).toMatchObject({ reason: { kind: 'error' } })
+    expect(JSON.stringify(end)).toContain('model selection failed')
+    expect(prompts(state)).toEqual([])
+    expect(assistants(agent)).toHaveLength(0)
+  }
+
+  it('fails closed when the model selector is missing or does not advertise the target', { timeout: TIMEOUT }, async () => {
+    const missing = await rig({ env: { MOCK_NO_MODEL_OPTION: '1' } })
+    const missingHandle = await missing.create('acp-missing-model')
+    await send(missingHandle.agent, 'hello')
+    await expectFailedBeforePrompt(missingHandle.agent, missing.state)
+
+    const invalid = await rig({ env: { MOCK_MODELS: 'm2' } })
+    const invalidHandle = await invalid.create('acp-invalid-model')
+    await send(invalidHandle.agent, 'hello')
+    await expectFailedBeforePrompt(invalidHandle.agent, invalid.state)
+  })
+
+  it('fails closed when model selection returns an old value, empty options, or drops the option', { timeout: TIMEOUT }, async () => {
+    for (const [name, env] of [
+      ['old', { MOCK_MODELS: 'm1,m2', MOCK_INITIAL_MODEL: 'm2', MOCK_MODEL_ECHO: 'old' }],
+      ['empty', { MOCK_SET_EMPTY: '1' }],
+      ['drop', { MOCK_MODEL_ECHO: 'drop' }],
+    ] as const) {
+      const { state, create } = await rig({ env })
+      const { agent } = await create(`acp-model-echo-${name}`)
+      await send(agent, 'hello')
+      await expectFailedBeforePrompt(agent, state)
+    }
+  })
+
+  it('fails closed when the effort option is missing or its target is not advertised', { timeout: TIMEOUT }, async () => {
+    const missing = await rig({ env: { MOCK_MODELS: 'm1,m2' }, engine: { configOptions: { model: 'model', effort: 'thought_level' } } })
+    const missingHandle = await missing.create('acp-missing-effort', 'high')
+    await send(missingHandle.agent, 'hello')
+    await expectFailedBeforePrompt(missingHandle.agent, missing.state)
+
+    const invalid = await rig({ env: { MOCK_MODELS: 'm1,m2', MOCK_EFFORTS: 'low' }, engine: { configOptions: { model: 'model', effort: 'thought_level' } } })
+    const invalidHandle = await invalid.create('acp-invalid-effort', 'high')
+    await send(invalidHandle.agent, 'hello')
+    await expectFailedBeforePrompt(invalidHandle.agent, invalid.state)
+  })
+
+  it('fails closed when the effort echo is old or resets the model in the final snapshot', { timeout: TIMEOUT }, async () => {
+    const staleEffort = await rig({
+      env: { MOCK_MODELS: 'm1,m2', MOCK_EFFORTS: 'low,high', MOCK_INITIAL_EFFORT: 'low', MOCK_EFFORT_ECHO: 'old' },
+      engine: { configOptions: { model: 'model', effort: 'thought_level' } },
+    })
+    const staleHandle = await staleEffort.create('acp-stale-effort', 'high')
+    await send(staleHandle.agent, 'hello')
+    await expectFailedBeforePrompt(staleHandle.agent, staleEffort.state)
+
+    const resetModel = await rig({
+      env: { MOCK_MODELS: 'm1,m2', MOCK_EFFORTS: 'low,high', MOCK_INITIAL_MODEL: 'm2', MOCK_MODEL_RESET_ON_EFFORT: '1' },
+      engine: { configOptions: { model: 'model', effort: 'thought_level' } },
+    })
+    const resetHandle = await resetModel.create('acp-reset-model', 'high')
+    await send(resetHandle.agent, 'hello')
+    await expectFailedBeforePrompt(resetHandle.agent, resetModel.state)
+  })
+
+  it('accepts a matching model and effort snapshot and records staged receipts without claiming upstream confirmation', { timeout: TIMEOUT }, async () => {
+    const { ctx, state, create } = await rig({
+      env: { MOCK_MODELS: 'm1,m2', MOCK_EFFORTS: 'low,high' },
+      engine: { configOptions: { model: 'model', effort: 'thought_level' } },
+    })
+    const { agent } = await create('acp-matched-receipt', 'high')
+    await send(agent, 'hello')
+    expect(textOf(assistants(agent)[0])).toBe('turn 1: hello model=m1 effort=high')
+    expect(prompts(state)).toEqual(['"hello"'])
+
+    const receipts: AcpModelSelectionReceipt[] = []
+    const runtime = (ctx as unknown as { subprocess: { spawn: AcpConversationSpec['spawn'] } }).subprocess
+    const spec: AcpConversationSpec = {
+      displayName: 'Mock ACP', command: process.execPath, args: [mockAgent],
+      configOptions: { model: 'model', effort: 'thought_level' }, resume: ['resume', 'load'],
+      startTimeoutMs: 60_000, cancelGraceMs: 10_000, disposeEofGraceMs: 6000, disposeGraceMs: 3000,
+      spawn: request => runtime.spawn(request), warn: () => {},
+      onModelReceipt: receipt => receipts.push(receipt),
+    }
+    const conversation = await openAcpConversation(spec, {
+      provider: 'mock', model: 'm1', reasoningEffort: brandString<ReasoningEffortId>('high'),
+      cwd: state, env: { MOCK_STATE_DIR: state, MOCK_MODELS: 'm1,m2', MOCK_EFFORTS: 'low,high' },
+      signal: new AbortController().signal,
+    } as unknown as Parameters<typeof openAcpConversation>[1])
+    try {
+      expect(receipts.map(receipt => receipt.completed === null ? 'accepted' : 'completed')).toEqual(['accepted', 'completed'])
+      expect(conversation.modelReceipt).toMatchObject({
+        provider: 'mock', requested: { model: 'm1', reasoningEffort: 'high' },
+        accepted: { transport: 'config', modelOptionId: 'model', modelValue: 'm1', effortOptionId: 'thought_level', effortValue: 'high' },
+        completed: { transport: 'config', modelOptionId: 'model', modelValue: 'm1', effortOptionId: 'thought_level', effortValue: 'high' },
+        upstreamConfirmed: false,
+      })
+    } finally { await conversation.close() }
+  })
+
+  it.each([
+    ['resume', 'missing-model'],
+    ['load', 'empty'],
+  ])('fails closed before prompting when %s returns a %s configOptions snapshot', { timeout: TIMEOUT }, async (capability, fault) => {
+    const { ctx, state, create } = await rig({ env: { MOCK_CAPABILITIES: capability, MOCK_RESUME_CONFIG: fault } })
+    const handle = await create(`acp-resume-${capability}-${fault}`)
+    await send(handle.agent, 'first')
+    expect(prompts(state)).toEqual(['"first"'])
+    await handle.dispose()
+    const resumed = await ctx.agents.resume({
+      resumeSessionId: brandString<SessionId>(`acp-resume-${capability}-${fault}`),
+      setup: async (agentCtx: Context) => { await ctx.agentPresets.mount(agentCtx, 'harness-mock') },
+    })
+    await send(resumed.agent, 'second')
+    expect(await lastTurnEnd(resumed.agent)).toMatchObject({ reason: { kind: 'error' } })
+    expect(JSON.stringify(await lastTurnEnd(resumed.agent))).toContain('model selection failed')
+    expect(prompts(state)).toEqual(['"first"'])
   })
 
   it('passes the model and effort as process arguments', { timeout: TIMEOUT }, async () => {

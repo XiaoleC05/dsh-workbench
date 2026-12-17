@@ -120,7 +120,7 @@ describe('agy model catalog reader', () => {
     expect(readAgyCatalogFile(join(dir, 'missing.json'))).toBeUndefined()
   })
 
-  it('resolves explicit modelCatalogFile first and auto-discovers from CC Switch settings or the default home profile', () => {
+  it('resolves explicit modelCatalogFile first, normalizes CC Switch roots, and never falls back past an override', () => {
     const home = tempDir('dsh-agy-home-')
     expect(resolveAgyCatalogFile(undefined, { home })).toBeUndefined()
     const defaultConfig = join(home, '.gemini', 'config', 'config.json')
@@ -129,11 +129,19 @@ describe('agy model catalog reader', () => {
     expect(resolveAgyCatalogFile(undefined, { home })).toBe(defaultConfig)
     mkdirSync(join(home, '.cc-switch'), { recursive: true })
     writeFileSync(join(home, '.cc-switch', 'settings.json'), JSON.stringify({ agyConfigDir: '~/.agy-custom' }))
-    expect(resolveAgyCatalogFile(undefined, { home })).toBe(defaultConfig)
+    expect(resolveAgyCatalogFile(undefined, { home })).toBeUndefined()
     const customConfig = join(home, '.agy-custom', 'config', 'config.json')
     mkdirSync(join(home, '.agy-custom', 'config'), { recursive: true })
     writeFileSync(customConfig, '{}')
     expect(resolveAgyCatalogFile(undefined, { home })).toBe(customConfig)
+    for (const suffix of ['config', 'antigravity-cli', 'antigravity', 'config/']) {
+      writeFileSync(join(home, '.cc-switch', 'settings.json'), JSON.stringify({ agyConfigDir: `  ~/.agy-custom/${suffix}  ` }))
+      expect(resolveAgyCatalogFile(undefined, { home })).toBe(customConfig)
+    }
+    writeFileSync(join(home, '.cc-switch', 'settings.json'), JSON.stringify({ agyConfigDir: 'relative-agy' }))
+    mkdirSync(join(home, 'relative-agy', 'config'), { recursive: true })
+    writeFileSync(join(home, 'relative-agy', 'config', 'config.json'), '{}')
+    expect(resolveAgyCatalogFile(undefined, { home })).toBeUndefined()
     const explicit = join(home, 'explicit.json')
     expect(resolveAgyCatalogFile(explicit, { home })).toBe(explicit)
     expect(resolveAgyCatalogFile(join(home, 'missing.json'), { home })).toBe(join(home, 'missing.json'))

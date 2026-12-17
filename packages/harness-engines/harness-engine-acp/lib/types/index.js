@@ -4,12 +4,12 @@
  * configures one engine, such as Antigravity (`agy acp`) or Grok Build (`grok agent stdio`).
  * @module dsh-harness-engine-acp
  */
-import { watch } from 'node:fs';
+import { existsSync, watch } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import z from '@deepseek-ai/schemastery';
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout';
 import { openAcpConversation } from "./conversation.js";
-import { invalidateAgyCatalog, readAgyCatalogFile, resolveAgyCatalogFile } from "./model-catalog.js";
+import { agySwitchSettingsFile, invalidateAgyCatalog, readAgyCatalogFile, resolveAgyCatalogFile } from "./model-catalog.js";
 export const name = 'harness-engine-acp';
 export const inject = ['harness', 'subprocess'];
 /** Deprecated gateway model excluded unless a config explicitly overrides the list. */
@@ -138,13 +138,33 @@ export function apply(ctx, config) {
     const resolved = config;
     const permission = resolved.permission;
     // Auto-discovery targets agy only; other ACP rows must opt in with modelCatalogFile.
-    const catalogFile = resolved.modelCatalogFile !== undefined
+    const explicitCatalog = resolved.modelCatalogFile !== undefined;
+    const autoCatalog = !explicitCatalog && resolved.engine === 'antigravity';
+    let catalogFile = explicitCatalog
         ? resolveAgyCatalogFile(resolved.modelCatalogFile)
-        : resolved.engine === 'antigravity' ? resolveAgyCatalogFile(undefined) : undefined;
+        : autoCatalog ? resolveAgyCatalogFile(undefined) : undefined;
+    const refreshCatalogFile = () => {
+        if (!autoCatalog)
+            return false;
+        let next;
+        try {
+            next = resolveAgyCatalogFile(undefined);
+        }
+        catch {
+            next = undefined;
+        }
+        if (next === catalogFile)
+            return false;
+        invalidateAgyCatalog(catalogFile);
+        invalidateAgyCatalog(next);
+        catalogFile = next;
+        return true;
+    };
     let reportedFallback = false;
     const unavailable = new Set((resolved.unavailableModels ?? DEFAULT_UNAVAILABLE_MODELS).map(id => id.trim()).filter(id => id.length > 0));
     const visible = (models) => unavailable.size === 0 ? models : models.filter(model => !unavailable.has(model.id));
     const read = (route) => {
+        refreshCatalogFile();
         if (catalogFile === undefined)
             return visible(route.models);
         const derived = readAgyCatalogFile(catalogFile);
@@ -174,6 +194,9 @@ export function apply(ctx, config) {
         disposeGraceMs: resolved.disposeGraceMs,
         spawn: request => ctx.subprocess.spawn(request),
         warn: (message, error) => { ctx.logger.warn(`harness-engine-acp "${resolved.engine}": ${message}: %o`, error); },
+        onModelReceipt: receipt => {
+            ctx.logger.info(`harness-engine-acp "${resolved.engine}": model selection ${receipt.completed === null ? 'accepted' : 'completed'} %o`, receipt);
+        },
     };
     const routes = harnessRoutes(resolved.routes, read);
     ctx.harness.registerEngine({
@@ -189,8 +212,8 @@ export function apply(ctx, config) {
         ...resolved.approvalTimeoutMs === undefined ? {} : { approvalTimeoutMs: resolved.approvalTimeoutMs },
         open: request => openAcpConversation(spec, request),
     });
-    if (catalogFile !== undefined)
-        watchCatalog(ctx, resolved.engine, catalogFile, routes);
+    if (catalogFile !== undefined || autoCatalog)
+        watchCatalog(ctx, resolved.engine, () => catalogFile, refreshCatalogFile, autoCatalog, routes);
     if (typeof ctx.harness.registerAcpFactory === 'function') {
         ctx.effect(() => ctx.harness.registerAcpFactory(({ id, name, command, args, model }) => {
             const custom = {
@@ -212,46 +235,106 @@ export function apply(ctx, config) {
         }), 'harness-engine-acp factory');
     }
 }
-/** Reload the composer catalog when CC Switch or agy rewrites the effective config file. */
-function watchCatalog(ctx, engine, file, routes) {
-    const base = basename(file);
+/** Reload the composer catalog when agy rewrites its config or CC Switch changes `agyConfigDir`. */
+function watchCatalog(ctx, engine, fileOf, refresh, watchSwitchSettings, routes) {
     let previous = catalogKey(routes);
     let timer;
-    let watcher;
-    try {
-        watcher = watch(dirname(file), { persistent: false }, (_event, filename) => {
-            if (filename != null && basename(filename.toString()) !== base)
-                return;
-            if (timer !== undefined)
-                clearTimeout(timer);
-            timer = setTimeout(() => {
-                timer = undefined;
-                invalidateAgyCatalog(file);
-                const next = catalogKey(routes);
-                if (next === previous)
-                    return;
-                previous = next;
-                for (const provider of Object.keys(routes))
-                    ctx.emit('llm/models-updated', provider);
-            }, 200);
-        });
+    let fileWatcher;
+    let fileDir;
+    let fileBase;
+    let settingsWatcher;
+    function closeFileWatcher() {
+        try {
+            fileWatcher?.close();
+        }
+        catch { /* already closed */ }
+        fileWatcher = undefined;
+        fileDir = undefined;
+        fileBase = undefined;
     }
-    catch (error) {
-        const detail = error instanceof Error ? error.message : 'watch failed';
-        ctx.logger.warn(`harness-engine-acp "${engine}": not watching ${file}: ${detail}`);
-        return;
-    }
-    watcher.on('error', (error) => {
-        ctx.logger.warn(`harness-engine-acp "${engine}": stopped watching ${file}: %o`, error);
+    function schedule() {
         if (timer !== undefined)
             clearTimeout(timer);
-        timer = undefined;
-        watcher.close();
-    });
+        timer = setTimeout(() => {
+            timer = undefined;
+            invalidateAgyCatalog();
+            refresh();
+            attachFileWatcher();
+            const next = catalogKey(routes);
+            if (next === previous)
+                return;
+            previous = next;
+            for (const provider of Object.keys(routes))
+                ctx.emit('llm/models-updated', provider);
+        }, 200);
+    }
+    function attachFileWatcher() {
+        const file = fileOf();
+        if (file === undefined) {
+            closeFileWatcher();
+            return;
+        }
+        const dir = dirname(file);
+        const base = basename(file);
+        if (fileWatcher !== undefined && dir === fileDir && base === fileBase)
+            return;
+        closeFileWatcher();
+        try {
+            const watcher = watch(dir, { persistent: false }, (_event, filename) => {
+                if (filename != null && basename(filename.toString()) !== base)
+                    return;
+                schedule();
+            });
+            watcher.on('error', (error) => {
+                ctx.logger.warn(`harness-engine-acp "${engine}": stopped watching ${file}: %o`, error);
+                if (fileWatcher === watcher)
+                    closeFileWatcher();
+            });
+            fileWatcher = watcher;
+            fileDir = dir;
+            fileBase = base;
+        }
+        catch (error) {
+            const detail = error instanceof Error ? error.message : 'watch failed';
+            ctx.logger.warn(`harness-engine-acp "${engine}": not watching ${file}: ${detail}`);
+        }
+    }
+    attachFileWatcher();
+    if (watchSwitchSettings) {
+        const settingsFile = agySwitchSettingsFile();
+        const settingsDir = dirname(settingsFile);
+        const settingsBase = basename(settingsFile);
+        try {
+            if (existsSync(settingsDir)) {
+                settingsWatcher = watch(settingsDir, { persistent: false }, (_event, filename) => {
+                    if (filename != null && basename(filename.toString()) !== settingsBase)
+                        return;
+                    schedule();
+                });
+                settingsWatcher.on('error', (error) => {
+                    ctx.logger.warn(`harness-engine-acp "${engine}": stopped watching CC Switch settings: %o`, error);
+                    try {
+                        settingsWatcher?.close();
+                    }
+                    catch { /* already closed */ }
+                    settingsWatcher = undefined;
+                });
+            }
+        }
+        catch (error) {
+            const detail = error instanceof Error ? error.message : 'watch failed';
+            ctx.logger.warn(`harness-engine-acp "${engine}": not watching CC Switch settings: ${detail}`);
+        }
+    }
     ctx.effect(() => () => {
         if (timer !== undefined)
             clearTimeout(timer);
-        watcher.close();
+        closeFileWatcher();
+        try {
+            settingsWatcher?.close();
+        }
+        catch { /* already closed */ }
+        settingsWatcher = undefined;
     }, `harness-engine-acp "${engine}": catalog watch`);
 }
 function catalogKey(routes) {
