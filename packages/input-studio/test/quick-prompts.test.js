@@ -51,7 +51,7 @@ test('quick prompts are trimmed, bounded to six and keep only label and text', (
 test('GET quick-prompts serves only the catalog and version; HEAD has no body', async () => {
   const h = harness()
   const quickPrompts = [{ label: '给个例子', text: '给一个具体例子。' }]
-  registerQuickPromptRoute(h.ctx, { quickPrompts, version: '0.2.1', log })
+  registerQuickPromptRoute(h.ctx, { quickPrompts, version: '0.3.0', log })
   assert.deepEqual([...h.routes.keys()], [QUICK_PROMPTS_PATH])
   assert.equal(QUICK_PROMPTS_PATH, '/input-studio/quick-prompts')
   const handler = h.routes.get(QUICK_PROMPTS_PATH)
@@ -59,7 +59,7 @@ test('GET quick-prompts serves only the catalog and version; HEAD has no body', 
   await handler({ method: 'GET', url: QUICK_PROMPTS_PATH, headers: {} }, response, { signal: new AbortController().signal })
   assert.equal(response.statusCode, 200)
   assert.equal(response.headers['cache-control'], 'no-store')
-  assert.deepEqual(response.json(), { ok: true, data: { quickPrompts, version: '0.2.1' } })
+  assert.deepEqual(response.json(), { ok: true, data: { quickPrompts, version: '0.3.0' } })
   const head = mockResponse()
   await handler({ method: 'HEAD', url: QUICK_PROMPTS_PATH, headers: {} }, head, { signal: new AbortController().signal })
   assert.equal(head.statusCode, 200)
@@ -68,7 +68,7 @@ test('GET quick-prompts serves only the catalog and version; HEAD has no body', 
 
 test('quick-prompts route refuses writes, aborted peers and missing auth without touching anything', async () => {
   const h = harness()
-  registerQuickPromptRoute(h.ctx, { quickPrompts: DEFAULT_QUICK_PROMPTS, version: '0.2.1', log })
+  registerQuickPromptRoute(h.ctx, { quickPrompts: DEFAULT_QUICK_PROMPTS, version: '0.3.0', log })
   const handler = h.routes.get(QUICK_PROMPTS_PATH)
   const wrong = mockResponse()
   await handler({ method: 'POST', url: QUICK_PROMPTS_PATH, headers: {} }, wrong, { signal: new AbortController().signal })

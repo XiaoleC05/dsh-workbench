@@ -1,6 +1,6 @@
 {
   "name": "dsh-work-pets",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "DSH 右侧栏像素动物办公室：用真实状态驱动六工位动物，跟随当前会话的智能体树。",
   "private": true,
   "type": "module",

@@ -1,6 +1,6 @@
 {
   "name": "dsh-rd-suite",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "type": "module",
   "scripts": {
     "build": "node scripts/build-client.mjs",

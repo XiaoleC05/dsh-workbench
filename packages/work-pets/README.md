@@ -2,7 +2,7 @@
 
 DSH 右侧栏像素动物办公室，按真实会话活动显示角色，并提供项目内的新建与恢复入口。
 
-> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.2.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/work-pets`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.2.1 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/work-pets`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 功能
 
@@ -17,7 +17,7 @@ DSH 右侧栏像素动物办公室，按真实会话活动显示角色，并提�
 
 ## 安装
 
-本包在 Workbench 受管目录中（`work-pets`）。唯一安装源是 monorepo GitHub Releases：tag `work-pets-v0.2.0`，资产 `dsh-work-pets-0.2.0.tgz`。已安装时在 Workbench 插件管理检查更新到 0.2.0；首次安装可从 Release 下载资产，在 DSH 的 Plugins 页面选择 Add plugin 选中该资产，或调用 `plugin_manager` 的 `install_bundle` 操作。开发时也可选择本目录。
+本包在 Workbench 受管目录中（`work-pets`）。唯一安装源是 monorepo GitHub Releases：tag `work-pets-v0.2.1`，资产 `dsh-work-pets-0.2.1.tgz`。已安装时在 Workbench 插件管理检查更新到 0.2.1；首次安装可从 Release 下载资产，在 DSH 的 Plugins 页面选择 Add plugin 选中该资产，或调用 `plugin_manager` 的 `install_bundle` 操作。开发时也可选择本目录。
 
 ## 配置
 
