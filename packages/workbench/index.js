@@ -32,7 +32,7 @@ export function readRuntimeVersion(env = process.env, resourcesPath = process.re
 
 function readOwnVersion() {
   try { return JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version }
-  catch { return '0.2.4' }
+  catch { return '0.2.5' }
 }
 
 function guard(ctx, requestLike, peer) {
