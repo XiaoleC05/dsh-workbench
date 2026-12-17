@@ -68,6 +68,14 @@ test('the input-studio entry is presented as quick prompts only', () => {
   assert.equal(client.includes("fInput: 'Input studio'"), false)
 })
 
+test('answer mode copy names the current discuss/execute modes', () => {
+  const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(client, /fAnswer: '回答模式', fAnswerD: '讨论（只读）与执行（全工具）。'/)
+  assert.match(client, /fAnswer: 'Answer mode', fAnswerD: 'Discuss \(read-only\) and Execute \(all tools\)\.'/)
+  assert.equal(client.includes('Chat、Plan、Debug、Agent'), false, '旧模式列表不应留在中文文案')
+  assert.equal(client.includes('Chat, Plan, Debug, Agent'), false, '旧模式列表不应留在英文文案')
+})
+
 test('plugin management opens conversation-only plugins with the shared action', () => {
   const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   const catalog = readFileSync(new URL('../lib/catalog.js', import.meta.url), 'utf8')
