@@ -1,6 +1,18 @@
 # 实施状态与验证记录
 
-时间：2026-12-18 00:15（Asia/Shanghai）。
+时间：2026-12-18 00:58（Asia/Shanghai）。
+
+## 修订版第八轮开发记录（2026-12-18，已发布）
+
+- 用户授权把四个新 CLI 安装到 D 盘（全部实测：`--version` 可运行）：OpenCode `2.6.1`（`D:\01_DevTools\dsh-engine-clis\opencode`，并在 `D:\01_DevTools\nodeJS\node_global\opencode.exe` 建立硬链接，使当前 PATH 能解析）；Oh My Pi `19.7.1`（`...\omp`，官方安装器签名校验后安装，加入用户 PATH）；Kimi Code CLI `2.10.1`（`...\kimi-code`，`KIMI_CODE_HOME=...\kimi-code-home`，未修改 PATH）；MiniMax Code `0.8.9`（`...\minimax-code`，官方脚本下载 Node 卡住后改为 npm 安装 `@minimax-ai/code@0.8.9`，未修改 PATH）。安装前已下载并审阅官方脚本。
+- ACP 无 prompt 握手证据：
+  - OpenCode：`initialize` 成功（agentInfo OpenCode 2.6.1、authMethods `opencode-login`、promptCapabilities image+embeddedContext）；`session/new` 成功，广告 11 个模型（默认 `opencode/big-pickle`）和 mode build/plan；`session/set_config_option` 将 model 切到 `opencode/deepseek-v4.1-flash-free` 后完整回显，设置模型后出现 effort low/high/max/default。
+  - Oh My Pi：`--mode acp` initialize + session/new 成功，但仅有 mode/thinking，未广告 model；`omp models --json` 返回空列表（无本地凭据/模型）。
+  - Kimi Code：`acp` initialize 成功，session/new 返回 `Authentication required`（需在本机 `kimi` 登录）。
+  - MiniMax Code：通过 node 启动 `cli.js acp` initialize 成功，session/new 返回认证要求（`mcode login`）。
+- 接入 OpenCode（PR #181 / Issue #180）：新增 `harness-engine-opencode` 行（engine `opencode`、preset `harness-opencode`、command `opencode`、args `[acp]`、`configOptions: { model: model }`、`resume: [load]`）；`routes.opencode` 列出 ACP 实测广告的 11 个模型，默认 `opencode/big-pickle`，模态 text/image，省略未知 contextWindow 与 efforts。引擎中心 OpenCode 改为 integrated，启用配置/检测/实测入口，安装命令 `npm install -g @opencode/cli`，提示 `opencode auth login`。OMP、Kimi Code CLI、MiniMax Code、ZCode 仍仅介绍。
+- 引擎套件发布 `engines-v0.3.0-alpha.10`（非 draft，6 个资产，tag 指向 `5415b7a82ec96940fe1abca380d40e6e520c5f8b`）；已安装并重载 `dsh-harness-bundle@0.3.0-alpha.10`。全量 **1297 通过 / 6 跳过**；插件 285 行 / 255 active / 0 diagnostic（新增 OpenCode 行）；`check-all` 通过。
+- 未验证：未发送真实 prompt（OpenCode 未测登录后模型额度/工具；OMP/Kimi/mcode 未登录未取得模型）；未实机在 DSH 加载并点击 OpenCode 检测/实测（CUA 前台焦点被 Windows 拒绝）；未测 OpenCode 的 ACP `load` 恢复。
 
 ## 修订版第七轮开发记录（2026-12-18，已发布）
 
