@@ -1,6 +1,15 @@
 # 实施状态与验证记录
 
-时间：2026-12-18 04:10（Asia/Shanghai）。
+时间：2026-12-18 05:20（Asia/Shanghai）。
+
+## 修订版第十一轮开发记录（2026-12-18，OMP/MiniMax 接入，已发布）
+
+- Oh My Pi 19.7.1 接入 `harness-engine-oh-my-pi`（PR #221，commit `faf2e90`，合并 `bc951bc`）：`command: omp`、`args: [--mode, acp]`；42 个模型（默认 `cc-switch-aicode-with/gpt-6.2-sol`）；`configOptions: {model: model, effort: thinking}`，`efforts: [off, auto, low, medium, high, xhigh, max]`，`defaultEffort: high`，输入 text/image；`resume: [load]`。默认模型真实 ACP prompt 返回 `OK`（end_turn）。
+- MiniMax Code 0.8.9 接入 `harness-engine-minimax-code`：`command: node` 直接运行 `D:/01_DevTools/dsh-engine-clis/minimax-code/node_modules/@minimax-ai/code/cli.js acp`（不用 `.cmd`）；5 个模型（默认 `minimax/MiniMax-M3.1-Flash`）；`configOptions: {model: model, effort: thinkingEffort}`，`efforts: [default, low, medium, high, xhigh, max]`，`defaultEffort: default`，输入 text/image；`resume: [load]`。默认模型真实 ACP prompt 返回 `OK`（end_turn）。
+- 真实 `openAcpConversation` 的 set_config_option 回显探针通过：OMP model/thinking（high、max）与 MiniMax model/thinkingEffort（high、default）均按广告回显；引擎中心 OMP/MiniMax 改为 integrated，11 项全部 integrated。
+- 已发布 `engines-v0.3.0-alpha.15`（commit `3142a14`，6 资产回读）并重载；全量 **1310 通过 / 6 跳过**，harness-engines 308/5；插件 289 行 / 259 active / 0 diagnostic。
+- 已知限制：MiniMax 的 `permissionMode`（default/auto/bypassPermissions，当前 auto）是 CLI 自己的 configOption，不由 DSH 权限预设控制；OMP/MiniMax 的 `resume: [load]` 未实测；非默认模型/thinking 组合与工具权限路径未逐一用真实 prompt 验证。
+- ZCode 补充（取代前两节关于 zcode 只能用 headless、无 TUI 的状态）：已从官方源码 tag v4.0.0（Node 24.14.0 + pnpm 10.33.2）构建完整 CLI，位置 `D:\01_DevTools\dsh-engine-clis\zcode-full\zcode`；`zcode.cmd` 指向 `bin\zcode.mjs`，`zcode --version` 为 4.0.0，无参数正常进入官方终端 TUI（含 Web/app-server/TUI）；已加 `chcp 65001` 修复 CP936 乱码。通过内置 BigModel Coding Plan 登录命令保存 API Key（已配置，未回显、未写入仓库文件），TUI 显示 `GLM-5.4 account:bigmodel-individual-coding-plan | max`；因 Windows OS credential store 不可用，包装器设置 `ZCODE_CREDENTIAL_SECRET_FILE` 指向本地随机密钥文件。DSH 的 ZCode 引擎行仍走 `acp-extension-zcode` 适配器 + 独立 `zcode-cli` headless（模型 `account:bigmodel-individual-coding-plan\GLM-5.3`）；已保存 adapter bridge account，真实 ACP prompt 返回 `OK`（end_turn）。
 
 ## ZCode 桌面/TUI 清理（2026-12-18，已发布）
 
