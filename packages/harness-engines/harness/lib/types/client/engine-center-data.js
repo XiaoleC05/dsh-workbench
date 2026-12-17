@@ -1,0 +1,49 @@
+/** Stable ids also passed to the Plugins page as the detail page key. */
+export const ENGINE_CENTER_IDS = [
+    'deepseek-harness',
+    'claude-code',
+    'codex',
+    'pi',
+    'antigravity',
+    'grok-build',
+    'opencode',
+    'oh-my-pi',
+    'kimi-code-cli',
+    'minimax-code',
+    'zcode',
+];
+/** The first batch only describes engines; none of these entries is detected at load. */
+export const ENGINE_CENTER_ENTRIES = [
+    { id: 'deepseek-harness', name: 'DeepSeek Harness', integration: 'native', install: { kind: 'builtin' } },
+    {
+        id: 'claude-code', name: 'Claude Code', integration: 'integrated',
+        install: { kind: 'command', commands: ['npm install -g @anthropic-ai/claude-code', 'claude --version'] },
+    },
+    {
+        id: 'codex', name: 'Codex', integration: 'integrated',
+        install: { kind: 'command', commands: ['npm install -g @openai/codex', 'codex --version'] },
+    },
+    {
+        id: 'pi', name: 'Pi', integration: 'integrated',
+        install: { kind: 'command', commands: ['npm install -g --ignore-scripts @earendil-works/pi-coding-agent', 'pi --version'] },
+    },
+    { id: 'antigravity', name: 'Antigravity', integration: 'integrated', install: { kind: 'manual' } },
+    { id: 'grok-build', name: 'Grok Build', integration: 'integrated', install: { kind: 'manual' } },
+    { id: 'opencode', name: 'OpenCode', integration: 'catalog', install: { kind: 'catalog' } },
+    { id: 'oh-my-pi', name: 'Oh My Pi', integration: 'catalog', install: { kind: 'catalog' } },
+    { id: 'kimi-code-cli', name: 'Kimi Code CLI', integration: 'catalog', install: { kind: 'catalog' } },
+    { id: 'minimax-code', name: 'MiniMax Code', integration: 'catalog', install: { kind: 'catalog' } },
+    { id: 'zcode', name: 'ZCode', integration: 'catalog', install: { kind: 'catalog' } },
+];
+/** Build the locale key for one entry field; every field is present in both dictionaries. */
+export function engineCenterCopyKey(id, field) {
+    return `center.engine.${id}.${field}`;
+}
+export function findEngineCenterEntry(id) {
+    return ENGINE_CENTER_ENTRIES.find(entry => entry.id === id);
+}
+export const ENGINE_CENTER_FEATURES = [1, 2, 3];
+export const ENGINE_CENTER_SCENARIOS = [1, 2];
+export const ENGINE_CENTER_CAPABILITIES = [1, 2];
+export const ENGINE_CENTER_LIMITS = [1, 2];
+//# sourceMappingURL=engine-center-data.js.map

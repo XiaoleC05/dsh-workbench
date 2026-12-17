@@ -9,6 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
@@ -19,6 +20,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { EnginePane, EngineRow, type EnginePaneInjected } from './EngineMenu.tsx'
+import { EngineCenter } from './EngineCenter.tsx'
 import { EnginePanelBody, EnginePanelFrame, EnginePanelIcon, PANEL_ID, type EnginePanelInjected } from './EnginePanel.tsx'
 import { CollaborationToggle, type CollaborationToggleInjected } from './CollaborationToggle.tsx'
 import { SessionRouteLabel, type SessionStatusInjected } from './SessionRouteLabel.tsx'
@@ -157,6 +159,16 @@ export function apply(ctx: Context): void {
 
   // Sidebar entry opens a root-scoped global console; it never injects a session.
   const panelLabel = (): string => ctx.locale.bind(NS)('panel.title')
+
+  // The Plugins page owns the native tab bar and detail crumb; this tab only chooses its own page key.
+  const engineCenterLabel = (): string => ctx.locale.bind(NS)('center.tab')
+  ctx.slots.inject('plugins.tab', () => ctx.slots.register({
+    name: 'plugins.tab',
+    id: 'engines',
+    order: 10,
+    label: engineCenterLabel,
+    locale: NS,
+  }, EngineCenter))
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
     key: PANEL_ID,

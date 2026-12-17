@@ -44,6 +44,14 @@ kind: "package-reference"
 
 新会话的模式仍由 preset 选择器决定。本包的客户端插件在 composer 模型菜单的选项区加入引擎行，并在会话标题旁显示「引擎 · 模型 · 推理强度」。该行列出 DeepSeek Harness 以及 Antigravity、Grok Build、Claude Code、Codex 等已注册引擎。选择引擎时，若该引擎列出了当前模型则保持该模型，否则记录该引擎的默认模型。随后 composer 模型列表和 /model 菜单只显示该引擎的提供方分组；DeepSeek Harness 显示不属于任何引擎的分组。每个列出的模型只提供它声明的推理强度。模式保持为会话的 preset。引擎行标出「已选择」或「未选择」；打开后的引擎面板展示当前引擎、模型与推理档位，并提供「锁定当前选择」。锁定前可继续切换；锁定后引擎列表的每一项保持可见且只读，尾部显示锁图标和「已锁定」。
 
+### 引擎中心
+
+**引擎中心**通过公开的 `plugins.tab` 插槽（`id: engines`、`order: 10`）贡献为 DSH 插件页的标签。它用插槽 owner 的 `openPage` / `closePage` 绘制自己的详情页；插件页负责原生标签栏和详情面包屑，本插件不使用宿主内部 UI 组件。标签列出 DeepSeek Harness、Claude Code、Codex、Pi、Antigravity、Grok Build、OpenCode、Oh My Pi、Kimi Code CLI、MiniMax Code 与 ZCode。所有条目的初始状态都是**未检测**；打开介绍页不会启动 CLI、联网、发送模型请求或消耗额度。
+
+介绍页只读展示引擎介绍、核心特点、适用场景、能力、限制与彼此独立的操作区。**浏览**可用。**安装 CLI** 只展开静态的官方命令或说明，不会执行安装，也不会调用宿主插件安装来冒充 CLI 安装。**配置引擎**、**检测环境**、**实测模型**在首版有意禁用，并各自说明原因。后续环境检测只应在显式点击后运行；后续模型实测必须显式选择会话，没有会话时禁用，并分别展示 CLI 接受选择、请求完成、上游确认三种回执，不能合并成单一成功态。DeepSeek Harness 与五个已注册外部引擎（Claude Code、Codex、Pi、Antigravity、Grok Build）对应当前 bundle 已有的运行行；OpenCode、Oh My Pi、Kimi Code CLI、MiniMax Code 与 ZCode 在后续提供运行行之前仅为目录介绍。
+
+首版插件页不使用宿主的子进程、shell、环境探测或模型实测 API。接入这些操作需要宿主明确提供 API，并以测试保持各类操作相互独立。
+
 ### 新会话默认配置
 
 侧栏「引擎」→「引擎与模型」顶部的「新会话默认配置」将默认引擎、模型、推理档位和协作模式保存到 `harness.config.sessionDefaults`。只有新建的空白根会话会应用一次这些默认值：先校验默认模型可用，再设置协作模式并把模型选择记录为会话的初始选择。若默认模型不可用，则两种默认都不应用并记录警告。保存默认配置只影响之后新建的会话，不会同步现有存活或已持久化的空白会话，已有、复用、恢复与已绑定会话均保持不变。默认值不会绑定会话：绑定仍发生在首轮模型步骤或显式点击「锁定当前选择」时，因此带默认值的空白会话仍可修改，完整的作用域内模型目录保持可选。带历史的会话、fork 与子代理不套用默认值。
@@ -63,7 +71,7 @@ kind: "package-reference"
 
 未配置新会话默认模型时，请在首轮之前于输入框旁的模型菜单选择本会话的模型。侧栏「引擎」打开独立的全局控制台，可查看全部会话的活跃任务、引擎健康与最近调用，并保存全局引擎默认模型、空闲释放时间和外部模型设置到当前 profile；它不会改动任何当前会话。「诊断与运维」必须先显式选择目标会话。恢复会话时会从日志中还原绑定，编辑默认值不会改变已有绑定。控制台显示本机 CC Switch 供应商，可打开桌面应用切换。
 
-CC Switch 供应商条目除向后兼容的 `engine`、`name`、`current` 外，还携带稳定的 `id` 与 `appType`。当前项按四个映射应用（`codex`、`claude`、`agy`、`grokbuild`）分别判定：有效的 `settings.currentProvider*` 指向的 provider id 优先；只有在没有可用设置时，唯一的 `is_current = 1` 行才成为当前。设置指向不存在的 id、存在多个 `is_current` 行或选择为空时，不会标记任何当前项，也不会猜测第一行。`settings_config`、`meta` 与凭据不会跨出边界；`switchEnvironment` 仍只支持 Codex 与 Claude，并按唯一供应商名称匹配。
+CC Switch 供应商条目除向后兼容的 `engine`、`name`、`current` 外，还携带稳定的 `id` 与 `appType`。当前项按映射应用分别判定：`codex`、`claude`、`agy`、`grokbuild` 分别对应引擎 id `codex`、`claude-code`、`antigravity`、`grok-build`；另有 `opencode`、`omp`、`kimi`、`mcode` 映射。只有 `opencode` 有设置指针（`settings.currentProviderOpencode`）；`omp`、`kimi`、`mcode` 没有设置指针，只能依靠唯一的 `is_current = 1` 行。带指针的映射中有效 provider id 优先，否则只在 `is_current = 1` 唯一时成为当前。设置指向不存在的 id、存在多个 `is_current` 行或选择为空时，不会标记任何当前项，也不会猜测第一行。这些新增映射不新增可运行引擎行或假模型。`settings_config`、`meta` 与凭据不会跨出边界；`switchEnvironment` 仍只支持 Codex 与 Claude，并按唯一供应商名称匹配。
 
 对话输入框右下角会在数据可用时显示上下文用量和上限，悬停数字可查看剩余量，宿主提供明细时可点击占用环展开。外部引擎进程状态读取失败期间沿用最近有效占用，避免读数突然消失。
 

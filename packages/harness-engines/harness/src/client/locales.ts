@@ -1,10 +1,12 @@
 /** Engine row, session header, and global console copy. */
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import { settingsLocales } from './settings-locales.ts'
+import { engineCenterLocales } from './engine-center-locales.ts'
 
 /** Simplified Chinese dictionary, the key-set source of truth. */
 export const zh = {
   ...settingsLocales.zh,
+  ...engineCenterLocales.zh,
   'context.limit': '上下文上限 {limit} tokens',
   'engine.menu': '引擎',
   'engine.locked': '已锁定',
@@ -194,6 +196,7 @@ export const NS = 'harness'
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
   ...settingsLocales.en,
+  ...engineCenterLocales.en,
   'context.limit': 'Context limit: {limit} tokens',
   'engine.menu': 'Engine',
   'engine.locked': 'Locked',

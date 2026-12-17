@@ -1,0 +1,77 @@
+/** Read-only catalog of the eleven engine entries shown by the Plugins-page engine center. */
+import type { HarnessKey } from './locales.ts'
+
+/** Stable ids also passed to the Plugins page as the detail page key. */
+export const ENGINE_CENTER_IDS = [
+  'deepseek-harness',
+  'claude-code',
+  'codex',
+  'pi',
+  'antigravity',
+  'grok-build',
+  'opencode',
+  'oh-my-pi',
+  'kimi-code-cli',
+  'minimax-code',
+  'zcode',
+] as const
+
+export type EngineCenterId = typeof ENGINE_CENTER_IDS[number]
+export type EngineCenterIntegration = 'native' | 'integrated' | 'catalog'
+export type EngineCenterInstall =
+  | { readonly kind: 'builtin' }
+  | { readonly kind: 'command'; readonly commands: readonly string[] }
+  | { readonly kind: 'manual' }
+  | { readonly kind: 'catalog' }
+
+export interface EngineCenterEntry {
+  readonly id: EngineCenterId
+  readonly name: string
+  readonly integration: EngineCenterIntegration
+  readonly install: EngineCenterInstall
+}
+
+/** The first batch only describes engines; none of these entries is detected at load. */
+export const ENGINE_CENTER_ENTRIES: readonly EngineCenterEntry[] = [
+  { id: 'deepseek-harness', name: 'DeepSeek Harness', integration: 'native', install: { kind: 'builtin' } },
+  {
+    id: 'claude-code', name: 'Claude Code', integration: 'integrated',
+    install: { kind: 'command', commands: ['npm install -g @anthropic-ai/claude-code', 'claude --version'] },
+  },
+  {
+    id: 'codex', name: 'Codex', integration: 'integrated',
+    install: { kind: 'command', commands: ['npm install -g @openai/codex', 'codex --version'] },
+  },
+  {
+    id: 'pi', name: 'Pi', integration: 'integrated',
+    install: { kind: 'command', commands: ['npm install -g --ignore-scripts @earendil-works/pi-coding-agent', 'pi --version'] },
+  },
+  { id: 'antigravity', name: 'Antigravity', integration: 'integrated', install: { kind: 'manual' } },
+  { id: 'grok-build', name: 'Grok Build', integration: 'integrated', install: { kind: 'manual' } },
+  { id: 'opencode', name: 'OpenCode', integration: 'catalog', install: { kind: 'catalog' } },
+  { id: 'oh-my-pi', name: 'Oh My Pi', integration: 'catalog', install: { kind: 'catalog' } },
+  { id: 'kimi-code-cli', name: 'Kimi Code CLI', integration: 'catalog', install: { kind: 'catalog' } },
+  { id: 'minimax-code', name: 'MiniMax Code', integration: 'catalog', install: { kind: 'catalog' } },
+  { id: 'zcode', name: 'ZCode', integration: 'catalog', install: { kind: 'catalog' } },
+]
+
+export type EngineCenterCopyField =
+  | 'summary' | 'intro'
+  | `feature.${1 | 2 | 3}`
+  | `scenario.${1 | 2}`
+  | `capability.${1 | 2}`
+  | `limit.${1 | 2}`
+
+/** Build the locale key for one entry field; every field is present in both dictionaries. */
+export function engineCenterCopyKey(id: EngineCenterId, field: EngineCenterCopyField): HarnessKey {
+  return `center.engine.${id}.${field}` as HarnessKey
+}
+
+export function findEngineCenterEntry(id: string): EngineCenterEntry | undefined {
+  return ENGINE_CENTER_ENTRIES.find(entry => entry.id === id)
+}
+
+export const ENGINE_CENTER_FEATURES = [1, 2, 3] as const
+export const ENGINE_CENTER_SCENARIOS = [1, 2] as const
+export const ENGINE_CENTER_CAPABILITIES = [1, 2] as const
+export const ENGINE_CENTER_LIMITS = [1, 2] as const
