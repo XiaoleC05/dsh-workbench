@@ -1,6 +1,13 @@
 # 实施状态与验证记录
 
-时间：2026-12-18 05:40（Asia/Shanghai）。
+时间：2026-12-18 05:50（Asia/Shanghai）。
+
+## 第 20 轮补充（2026-12-18，OMP 恢复与 MiniMax 权限边界复测）
+
+- OMP `--no-title` 复测：真实 prompt 仍返回 OK；会话文件位于 Pi 数据目录，首行 `type:"title"`、第二行为 session header；新进程用同一 sessionId 调用 `session/load` 仍 `-32002 Resource not found`。未把 `--no-title` 加入行配置；恢复问题仍未定位修复。
+- MiniMax `permissionMode=default(Ask)` 下，用写工具创建 `%TEMP%\minimax-outside-probe.txt` 也成功且没有 `session/request_permission`；再次确认该 configOption 不能让 DSH 权限预设控制其写入（工作区内、外均如此）。探针文件已删除。
+- 本轮未改动 bundle/代码/版本；`dsh-purge-community` profile 行仍 `config.enabled: false`，未触碰。
+- 截至本轮，未解决的阻塞：OMP/MiniMax `session/load`（及 OMP `session/resume`）在真实 prompt 会话上失败；Kimi 真实 prompt 需要订阅权限；宿主最外层模型按钮/`/model` 不读取 Harness 锁，应用管理重启桥 `window.dshDesktop.lifecycle.restart` 未由宿主提供；未在真实 DSH UI 触发审批流程。
 
 ## 第 19 轮真实验证（2026-12-18，OMP always-ask 与 MiniMax 权限）
 
