@@ -1,6 +1,16 @@
 # 实施状态与验证记录
 
-时间：2026-12-17 08:02（Asia/Shanghai）。
+时间：2026-12-17 08:27（Asia/Shanghai）。
+
+## 第五轮发布与真实模型验证（2026-12-17，已发布）
+
+- 第二轮由 `github_workflow release` 发布并回读校验 6 个非 draft Release，tag 均指向 `40e92e7451b8eba2908d4be50ddf0a800f16636b`：`session-control-v0.1.2`、`workbench-v0.2.1`、`rd-v2.1.1`、`personalization-v0.2.0`、`work-pets-v0.2.0`、`engines-v0.3.0-alpha.4`（6 个资产）。资产 size/digest 均由工具回读。
+- 本轮合并：PR #95 默认过滤不可用的 ACP 模型（`unavailableModels` 默认 `gemini-4-argon`，显式 `[]` 恢复；至少保留一个模型）；PR #97 个性化常驻上下文 956→400 字符（移除固定模型身份与重复规则，预览与 `promptPlan` 同源）；PR #98 Chat/Plan 外部引擎硬边界（`answerMode` Host 服务、fail-closed、权限拒绝、丢弃旧外部会话；Agent/Debug 保持）；PR #99 像素办公室默认手动开启、完成提醒去重清理、主智能体减少空动作；PR #94 研发宪章双 Plan 冲突修复与去重（4733→4513 字符）；PR #101 版本/CHANGELOG 同步。
+- 全量 `node scripts/test-all.mjs`：10 组，**1290 通过 / 6 跳过**；`node scripts/check-all.mjs` 通过。已安装并启用 engines 0.3.0-alpha.4、session-control 0.1.2、workbench 0.2.1、rd-suite 2.1.1、personalization 0.2.0、work-pets 0.2.0；`plugin_manager` 284 行 / 254 active / 0 diagnostic。
+- 真实 DSH 多模型协作：通过 `cascade_run` 发起任务 `task-2026-12-17T00-19-40-831Z-fcd34f`（dsh 通道、requested auto、fallback false），M1 `deepseek-account/deepseek-flash` 实际调用成功（2334 tokens），M2 `antigravity/gemini-4-hydrogen` 实际调用成功（1246 tokens，复核通过）；M3 `codex/gpt-6.3-astra` 因 M2 复核通过早停，**未实际执行**。报告记录 3580 tokens；尚无同一次真实协作覆盖三种模型或真实评测全量。
+- 真实 Antigravity ACP 直连（不经 DSH）：hydrogen/neon/carbon 成功；argon 返回 400 deprecated，当前目录默认不再暴露 argon。日志显示每次 prompt 还自动发起一次默认 hydrogen 的会话标题请求（暂未验证 `/title off` 的 ACP 可达性或持久范围），该请求是否计费未确认。
+- Workbench 真实检查/下载复验：用 8 个旧版本模拟 installed，`fetchReleases`+`check()` 对全部受管模块返回最新版、status=ready、downloaded=true，实际下载资产并通过 size+SHA-256 校验（input 0.2.0、personalization 0.2.0、session 0.1.2、rd 2.1.1、github 0.2.0、game-sim 0.11.0、work-pets 0.2.0、engines alpha.4）。仍未在干净 profile 上把 link 插件替换为 Release 包完成 installBundle 实装。
+- 实机确认：当前会话系统提示的个性化部分改为紧凑核心；输入框只有 ✦ 优化图标；快捷提问胶囊显示在当前回答下方；模型菜单在已锁定会话中显示当前模型与锁定引擎。未在未锁定新会话中通过 CUA 展开 Antigravity 目录（由 ACP 派生测试/排除测试覆盖）；未做真实 Codex/Claude/ACP/Pi 的 Chat/Plan 写入攻击回归。
 
 ## 第四轮发布记录（2026-12-17，已发布）
 
