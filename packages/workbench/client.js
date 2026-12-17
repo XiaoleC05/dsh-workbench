@@ -17,13 +17,12 @@ window.__ModuleLoader__.load({
         downloadError: '下载失败', error: '检查失败', restart: '已更新，重启生效', refresh: '刷新状态',
         lastChecked: '上次检查', neverChecked: '本次运行尚未检查', installedCount: '已安装', updateCount: '待更新',
         note: '更新来自 GitHub Release；不保留旧版本，也不提供回退。', noItems: '没有受管插件。', working: '处理中…',
-        openUnavailable: '插件未安装或已停用，先到插件管理启用。', notInstalledHint: '请从 GitHub Release 或社区插件市场安装。',
+        openMissing: '插件尚未安装，请到插件管理安装。', openDisabled: '插件已停用，请到插件管理启用。', notInstalledHint: '请从 GitHub Release 或社区插件市场安装。',
         version: '版本', latestLabel: '最新', sourceDev: '开发链接', sourceRelease: '发布包', errorPrefix: '错误：',
         actionFailed: '操作失败：', toggleFailed: '切换失败：', updateDone: '更新完成。', updateSomeFailed: '部分插件更新失败。',
         install: '安装', installing: '安装中…', installDone: '安装完成。', installFailed: '安装失败：', readyInstall: '可安装',
         activation: '启用状态', partialEnabled: '部分启用', restartPending: '待重启生效', toggleRestart: '已切换，重启 DSH 生效。', healthPartial: '部分启用',
         navAria: '工作台页面', homeTab: '首页', overviewTab: '运行概览', pluginsTab: '插件管理', appTab: '应用管理', diagnosticsTab: '运行诊断',
-        homeHint: '选择一项能力直接打开；未安装或已停用的插件会带你回到插件管理。',
         groupCommon: '常用功能', groupCollab: '多模型协作', groupMore: '更多功能', groupOptional: '可选扩展',
         fInput: '快捷提问', fInputD: '在每条已完成的正式回答下方显示快捷提问，点击引用该回答后再发送。',
         fPersonal: '个性化', fPersonalD: '画像、规则卡、风格预设与最终生效规则。',
@@ -38,9 +37,8 @@ window.__ModuleLoader__.load({
         fHistory: '历史与回放', fHistoryD: '找回推演任务、报告与历史轨迹。',
         fEngines: '引擎与模型', fEnginesD: '各引擎配置、模型选择、会话默认与故障恢复。',
         fDefaults: '会话默认设置', fDefaultsD: '新会话默认模型与协作方式。',
-        fDiagnostics: '诊断与运维', fDiagnosticsD: '引擎实测、故障恢复、进程与会话操作。',
         fPets: '像素办公室', fPetsD: '右栏像素动物办公室与会话导航。',
-        availableTag: '可用', unavailableTag: '需启用', yes: '是', no: '否',
+        yes: '是', no: '否',
         overviewTitle: '运行概览', overviewHint: '各插件提供自己的摘要；刷新可重新收集。', refreshOverview: '刷新摘要',
         noSummary: '还没有插件提供运行摘要。', providerError: '摘要读取失败：', generatedAt: '生成于',
         summaryRefresh: '刷新中…', summaryUpdated: '摘要已刷新。', summaryRefreshFailed: '刷新摘要失败：',
@@ -50,15 +48,15 @@ window.__ModuleLoader__.load({
         restartTitle: '重启 DeepSeek Harness', restartDescription: '修改需要重启生效的设置后，在这里重新启动。已保存的会话会保留。',
         restartButton: '重启应用', restartBusy: '等待确认…', restarting: '正在重启 DeepSeek Harness…',
         restartRequested: '已请求重启 DeepSeek Harness。', restartCancelled: '已取消重启。', restartBlocked: '当前有更新或安装正在进行，请完成后再试。',
-        restartMissing: '当前桌面版本未提供重启入口，请手动退出后重新打开。', restartWebOnly: '此入口只在 DeepSeek Harness 桌面应用中提供。',
+        restartMissing: '当前桌面版本未提供重启入口，可从托盘菜单选择“重启应用与 Host”，或退出后重新打开。', restartWebOnly: '此入口只在 DeepSeek Harness 桌面应用中提供。',
         checkUpdates: '检查应用更新', checkingUpdates: '正在检查更新…', updatesTitle: '检查 DeepSeek Harness 更新',
         updatesDescription: '检查 DSH 本身是否有可用更新。发现更新后，再由你决定是否下载并安装。',
         updatesCheckRequested: '已发起更新检查，结果会显示在桌面更新提示中。', updatesOpened: '已打开桌面更新入口。',
         updatesMissing: '当前桌面版本未提供更新检查入口。', failed: '操作未完成，请稍后重试。',
         diagnosticsTitle: '运行诊断', diagnosticsHint: '先看插件是否已安装、启用和报错，再看运行摘要的来源。',
         diagPlugins: '插件加载状态', diagProviders: '摘要提供方', healthOk: '正常', healthDisabled: '已停用', healthNotInstalled: '未安装', healthError: '有错误',
-        noPluginErrors: '没有插件错误。', providerReady: '已提供摘要', providerMissing: '未提供摘要',
-        diagnosticsEmpty: '状态仍在加载，或管理器没有返回任何受管插件。', detailsLabel: '详情',
+        noPluginErrors: '没有插件错误。', providerReady: '已提供摘要',
+        diagnosticsEmpty: '状态仍在加载，或管理器没有返回任何受管插件。',
       },
       en: {
         panelName: 'Workbench', title: 'Workbench', subtitle: 'Start from the task you need; versions, switches and updates live in one place.',
@@ -68,13 +66,12 @@ window.__ModuleLoader__.load({
         downloadError: 'Download failed', error: 'Check failed', restart: 'Updated; restart required', refresh: 'Refresh',
         lastChecked: 'Last checked', neverChecked: 'Not checked in this run', installedCount: 'Installed', updateCount: 'Updates',
         note: 'Updates come from GitHub Releases. Old versions are not kept and there is no rollback.', noItems: 'No managed plugins.', working: 'Working…',
-        openUnavailable: 'The plugin is not installed or disabled. Enable it in plugin management first.', notInstalledHint: 'Install it from GitHub Releases or the community market.',
+        openMissing: 'This plugin is not installed. Install it in plugin management first.', openDisabled: 'This plugin is disabled. Enable it in plugin management first.', notInstalledHint: 'Install it from GitHub Releases or the community market.',
         version: 'Version', latestLabel: 'Latest', sourceDev: 'Dev link', sourceRelease: 'Release package', errorPrefix: 'Error: ',
         actionFailed: 'Action failed: ', toggleFailed: 'Toggle failed: ', updateDone: 'Update complete.', updateSomeFailed: 'Some updates failed.',
         install: 'Install', installing: 'Installing…', installDone: 'Installed.', installFailed: 'Install failed: ', readyInstall: 'Ready to install',
         activation: 'Activation', partialEnabled: 'Partially enabled', restartPending: 'Restart required', toggleRestart: 'Switched; restart DSH to apply.', healthPartial: 'Partially enabled',
         navAria: 'Workbench views', homeTab: 'Home', overviewTab: 'Overview', pluginsTab: 'Plugins', appTab: 'Application', diagnosticsTab: 'Diagnostics',
-        homeHint: 'Open a capability directly. Missing or disabled plugins take you back to plugin management.',
         groupCommon: 'Frequently used', groupCollab: 'Multi-model collaboration', groupMore: 'More features', groupOptional: 'Optional extension',
         fInput: 'Quick prompts', fInputD: 'Quick-prompt chips under every completed formal answer; a click quotes that answer before sending.',
         fPersonal: 'Personalization', fPersonalD: 'Profile, rule cards, style presets and the effective rule preview.',
@@ -89,9 +86,8 @@ window.__ModuleLoader__.load({
         fHistory: 'History & replay', fHistoryD: 'Find cascade tasks, reports and previous traces.',
         fEngines: 'Engines & models', fEnginesD: 'Engine settings, model choice, session defaults and recovery.',
         fDefaults: 'New-session defaults', fDefaultsD: 'Default model and collaboration mode for new sessions.',
-        fDiagnostics: 'Diagnostics & operations', fDiagnosticsD: 'Probe engines, recover tasks, and operate processes or sessions.',
         fPets: 'Pixel office', fPetsD: 'Pixel animal office and session navigation in the right sidebar.',
-        availableTag: 'Available', unavailableTag: 'Needs plugin', yes: 'Yes', no: 'No',
+        yes: 'Yes', no: 'No',
         overviewTitle: 'Runtime overview', overviewHint: 'Plugins contribute their own summaries; refresh to collect again.', refreshOverview: 'Refresh summaries',
         noSummary: 'No plugin has contributed a runtime summary yet.', providerError: 'Summary failed: ', generatedAt: 'Generated',
         summaryRefresh: 'Refreshing…', summaryUpdated: 'Summaries refreshed.', summaryRefreshFailed: 'Could not refresh summaries: ',
@@ -101,15 +97,15 @@ window.__ModuleLoader__.load({
         restartTitle: 'Restart DeepSeek Harness', restartDescription: 'Restart here after changing settings that take effect on launch. Saved sessions are kept.',
         restartButton: 'Restart app', restartBusy: 'Waiting for confirmation…', restarting: 'Restarting DeepSeek Harness…',
         restartRequested: 'Restart requested.', restartCancelled: 'Restart canceled.', restartBlocked: 'An update or installation is in progress. Try again when it finishes.',
-        restartMissing: 'This desktop version has no restart entry. Quit and reopen the app manually.', restartWebOnly: 'This entry is available in the DeepSeek Harness desktop app.',
+        restartMissing: 'This desktop version has no restart entry. Choose “Restart App and Host” from the tray menu, or quit and reopen the app.', restartWebOnly: 'This entry is available in the DeepSeek Harness desktop app.',
         checkUpdates: 'Check app updates', checkingUpdates: 'Checking for updates…', updatesTitle: 'Check DeepSeek Harness updates',
         updatesDescription: 'Check whether DSH itself has an update. You decide whether to download and install it.',
         updatesCheckRequested: 'Update check started. The result appears in the desktop update prompt.', updatesOpened: 'Desktop updates are open.',
         updatesMissing: 'This desktop version has no update check entry.', failed: 'The action did not finish. Try again shortly.',
         diagnosticsTitle: 'Diagnostics', diagnosticsHint: 'First check whether plugins are installed, enabled and reporting errors; then review summary sources.',
         diagPlugins: 'Plugin load state', diagProviders: 'Summary providers', healthOk: 'OK', healthDisabled: 'Disabled', healthNotInstalled: 'Not installed', healthError: 'Error',
-        noPluginErrors: 'No plugin errors.', providerReady: 'Summary ready', providerMissing: 'No summary',
-        diagnosticsEmpty: 'State is still loading, or the manager returned no managed plugins.', detailsLabel: 'Details',
+        noPluginErrors: 'No plugin errors.', providerReady: 'Summary ready',
+        diagnosticsEmpty: 'State is still loading, or the manager returned no managed plugins.',
       },
     };
 
@@ -433,6 +429,9 @@ window.__ModuleLoader__.load({
     function canOpenItem(item) {
       return Boolean(item && item.installed && item.enabled && (item.panelId || item.rightbar || item.action === 'conversation'));
     }
+    function unavailableKey(item) {
+      return item !== null && item !== undefined && item.installed === true ? 'openDisabled' : 'openMissing';
+    }
 
     function readDesktopHost() {
       try {
@@ -669,7 +668,7 @@ window.__ModuleLoader__.load({
       }, [call, t]);
 
       const openItem = useCallback(async (item) => {
-        if (!item.installed || !item.enabled) { setNotice(t('openUnavailable')); return }
+        if (!item.installed || !item.enabled) { setNotice(t(unavailableKey(item))); return }
         const layout = ctx.layout;
         if (!layout) { setNotice(t('actionFailed') + 'layout service unavailable'); return }
         if (item.action === 'conversation') {
@@ -705,10 +704,10 @@ window.__ModuleLoader__.load({
       const openFeature = useCallback((feature) => {
         const items = data?.items || [];
         const item = items.find(entry => entry.id === feature.pluginId) || null;
-        if (!item || !item.installed || !item.enabled) { setNotice(t('openUnavailable')); setView('plugins'); return }
+        if (!item || !item.installed || !item.enabled) { setNotice(t(unavailableKey(item))); setView('plugins'); return }
         if (feature.action === 'conversation' || item.action === 'conversation') { openItem(item); return; }
         if (feature.rightbar) { openItem(item); return; }
-        if (!feature.panelId) { setNotice(t('openUnavailable')); return; }
+        if (!feature.panelId) { setNotice(t('failed')); return; }
         const layout = ctx.layout;
         if (!layout || typeof layout.selectPanel !== 'function') { setNotice(t('actionFailed') + 'layout service unavailable'); return; }
         try {
@@ -775,13 +774,13 @@ window.__ModuleLoader__.load({
         const style = primary ? { ...S.feature, ...S.featurePrimary } : S.feature;
         return h('button', {
           key: feature.key, type: 'button', className: 'wb-feature', style: ready ? style : { ...style, ...S.featureMuted },
-          onClick: () => wb.openFeature(feature), title: ready ? t(feature.key) : t('openUnavailable'),
+          onClick: () => wb.openFeature(feature), title: ready ? t(feature.key) : t(unavailableKey(item)),
         },
         h('span', { style: S.featureHead },
           h('span', { style: { display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 } },
             h('span', { style: primary ? S.featureIcon : S.featureIconSmall }, h(FeatureIcon, { name: feature.key, size: primary ? 18 : 15 })),
             h('span', { style: primary ? S.featureTitleLarge : S.featureTitle }, t(feature.key))),
-          !ready ? h('span', { style: S.badge('muted') }, t('unavailableTag')) : null),
+          !ready ? h('span', { style: S.badge('muted') }, t(item?.installed ? 'disabled' : 'notInstalled')) : null),
         h('span', { style: S.featureDesc }, t(feature.desc)));
       }
 
@@ -791,20 +790,18 @@ window.__ModuleLoader__.load({
         return h('button', {
           key: feature.key, type: 'button', className: 'wb-collab-item',
           style: ready ? S.collabItem : { ...S.collabItem, ...S.featureMuted },
-          onClick: () => wb.openFeature(feature), title: ready ? t(feature.key) : t('openUnavailable'),
+          onClick: () => wb.openFeature(feature), title: ready ? t(feature.key) : t(unavailableKey(item)),
         },
         h('span', { style: S.featureIconSmall }, h(FeatureIcon, { name: feature.key, size: 15 })),
         h('span', { style: S.collabBody }, h('span', { style: S.featureTitle }, t(feature.key)), h('span', { style: S.collabDesc }, t(feature.desc))),
-        !ready ? h('span', { style: S.badge('muted') }, t('unavailableTag')) : null);
+        !ready ? h('span', { style: S.badge('muted') }, t(item?.installed ? 'disabled' : 'notInstalled')) : null);
       }
 
       function homeView() {
         return h(React.Fragment, null,
           h('div', { style: S.summaryRow },
-            h('div', { style: S.stat }, h('span', { style: S.statNum }, enabledCount + '/' + installedCount), h('span', null, t('enabled'))),
-            h('div', { style: S.stat }, h('span', { style: { ...S.statNum, color: updatableCount ? 'var(--dsw-alias-state-warn-primary)' : undefined } }, updatableCount), h('span', null, t('updateCount'))),
-            h('div', { style: S.spacer }),
-            data?.runtimeVersion ? h('div', { style: { ...S.stat, ...S.mono } }, 'DSH ' + data.runtimeVersion) : null),
+            h('div', { style: S.stat }, h('span', { style: S.statNum }, enabledCount + '/' + items.length), h('span', null, t('enabled'))),
+            h('div', { style: S.stat }, h('span', { style: { ...S.statNum, color: updatableCount ? 'var(--dsw-alias-state-warn-primary)' : undefined } }, updatableCount), h('span', null, t('updateCount')))),
           GROUPS.map(group => h('section', { key: group.key, style: S.section, 'aria-label': t(group.key) },
             h('h2', { style: { ...S.sectionTitle, marginBottom: 10 } }, t(group.key)),
             group.layout === 'collab'
@@ -829,7 +826,7 @@ window.__ModuleLoader__.load({
               const label = PROVIDER_LABELS[provider.id] ? t(PROVIDER_LABELS[provider.id]) : provider.id;
               const rows = provider.ok ? summaryRows(provider.data, t) : [];
               return h('article', { key: provider.id, style: S.card },
-                h('div', { style: S.provHead }, h('h3', { style: S.cardTitle }, label), h('span', { style: S.badge(provider.ok ? 'info' : 'error') }, provider.ok ? t('providerReady') : t('healthError'))),
+                h('div', { style: S.provHead }, h('h3', { style: S.cardTitle }, label), !provider.ok ? h('span', { style: S.badge('error') }, t('healthError')) : null),
                 !provider.ok ? h('p', { style: S.errorText }, t('providerError') + provider.error) : null,
                 rows.length ? h('div', { style: S.provRows }, rows.flatMap((row, index) => [h('span', { key: 'k' + index, style: S.metaKey }, row[0] || '—'), h('span', { key: 'v' + index, style: S.metaVal }, row[1])])) :
                   h('p', { style: S.cardDesc }, provider.ok ? '—' : ''));
@@ -842,9 +839,7 @@ window.__ModuleLoader__.load({
             h('div', { style: S.stat }, h('span', { style: S.statNum }, installedCount), h('span', null, t('installedCount') + ' / ' + items.length)),
             h('div', { style: S.stat }, h('span', { style: { ...S.statNum, color: updatableCount ? 'var(--dsw-alias-state-warn-primary)' : undefined } }, updatableCount), h('span', null, t('updateCount'))),
             h('div', { style: S.spacer }),
-            h('div', { style: S.stat, title: data?.checkedAt || '' }, h('span', null, t('lastChecked') + '：' + (data?.checkedAt ? new Date(data.checkedAt).toLocaleString() : t('neverChecked')))),
-            data?.runtimeVersion ? h('div', { style: S.stat, title: 'DSH runtime' }, 'DSH ' + data.runtimeVersion) : null,
-            h('div', { style: S.stat, title: 'Workbench version' }, 'Workbench ' + (data?.workbenchVersion || '0.2.3'))),
+            h('div', { style: S.stat, title: data?.checkedAt || '' }, h('span', null, t('lastChecked') + '：' + (data?.checkedAt ? new Date(data.checkedAt).toLocaleString() : t('neverChecked'))))),
           h('div', { style: S.grid }, items.map(item => {
             const info = statusInfo(item, busy);
             const activation = activationInfo(item, t);
@@ -872,7 +867,7 @@ window.__ModuleLoader__.load({
                   className: 'wb-btn-primary', style: { ...S.btnPrimary, opacity: (!item.canInstall || busy || itemBusy) ? 0.5 : 1 },
                   disabled: !item.canInstall || Boolean(busy) || itemBusy, onClick: () => wb.install(item.id),
                 }, busy === ('install:' + item.id) ? t('installing') : t('install')) : null,
-                h('button', { className: 'wb-btn', style: { ...S.btn, opacity: canOpen ? 1 : 0.5 }, disabled: !canOpen || Boolean(busy), title: canOpen ? t('open') : t('openUnavailable'), onClick: () => wb.openItem(item) }, t('open')),
+                h('button', { className: 'wb-btn', style: { ...S.btn, opacity: canOpen ? 1 : 0.5 }, disabled: !canOpen || Boolean(busy), title: canOpen ? t('open') : t(unavailableKey(item)), onClick: () => wb.openItem(item) }, t('open')),
                 h('span', { style: S.spacer }),
                 item.needsUpdate && item.status !== 'restart-required' ? h('button', {
                   className: 'wb-btn-primary', style: { ...S.btnPrimary, opacity: (!item.canUpdate || busy || itemBusy) ? 0.5 : 1 },
@@ -896,7 +891,6 @@ window.__ModuleLoader__.load({
 
       function diagnosticsView() {
         const errors = items.filter(item => item.error);
-        const providerErrors = providers.filter(provider => !provider.ok);
         return h('div', null,
           h('div', { style: S.sectionHead }, h('div', null, h('h2', { style: S.sectionTitle }, t('diagnosticsTitle')), h('p', { style: S.sub }, t('diagnosticsHint')))),
           h('div', { style: S.panel },
@@ -915,9 +909,7 @@ window.__ModuleLoader__.load({
                 h('span', { key: provider.id + '-name', style: S.kvKey }, PROVIDER_LABELS[provider.id] ? t(PROVIDER_LABELS[provider.id]) : provider.id),
                 h('span', { key: provider.id + '-state', style: S.kvVal }, provider.ok ? t('providerReady') : (t('providerError') + provider.error)),
               ])),
-            overviewError ? h('p', { role: 'alert', style: S.errorText }, t('providerError') + overviewError) : null,
-            providerErrors.length === 0 && providers.length > 0 ? h('p', { style: S.rowDesc }, t('noPluginErrors')) : null),
-          h('p', { style: S.sub }, t('diagnosticsHint')));
+            overviewError ? h('p', { role: 'alert', style: S.errorText }, t('providerError') + overviewError) : null));
       }
 
       const tabs = [['home', 'homeTab'], ['overview', 'overviewTab'], ['plugins', 'pluginsTab'], ['app', 'appTab'], ['diagnostics', 'diagnosticsTab']];
@@ -948,7 +940,7 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots', 'layout', 'locale', 'remote'],
-      __test: { returnStore, workbenchMemory, STRINGS, WORKBENCH_CSS, activationInfo, canOpenItem, summaryRows, rightbarTargetActive, readRightbarSnapshot },
+      __test: { returnStore, workbenchMemory, STRINGS, WORKBENCH_CSS, activationInfo, canOpenItem, unavailableKey, summaryRows, rightbarTargetActive, readRightbarSnapshot },
       apply(ctx) {
         if (!ctx || !ctx.slots) return;
         let t = (key) => key;
