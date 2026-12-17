@@ -1,6 +1,13 @@
 # 变更日志
 
-发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.11`；版本标题需与 `package.json` 和 tag 精确一致。
+发布入口：`dsh-harness-bundle`。六个发布包共享版本 `0.3.0-alpha.12`；版本标题需与 `package.json` 和 tag 精确一致。
+
+## 0.3.0-alpha.12 — 2026-12-18
+
+- 同版包：`dsh-harness-bundle`、`dsh-harness`、`dsh-harness-engine-acp`、`dsh-harness-engine-claude`、`dsh-harness-engine-codex`、`dsh-harness-engine-pi`，统一升至 `0.3.0-alpha.12`。
+- 修复 OpenCode 工具权限：`routes.opencode.env` 增加 `OPENCODE_CONFIG_CONTENT`，将 OpenCode 自身 `permission` 的 `edit`、`write`、`bash`、`webfetch` 设为 `ask`（`read` 保持默认允许）；其他引擎 route 不变。原始 ACP 探针中写工具会发出 `session/request_permission`，客户端拒绝后 `stopReason=cancelled` 且文件未落盘。
+- 现有 DSH `AcpConversation` 按会话权限预设应答 OpenCode 的权限请求：`workspace-write` 询问（ask）、`danger-full-access` 允许（allow）、兜底拒绝（reject）。该配置是 OpenCode 自身的工具 permission 策略，不是 build/plan mode 语义。
+- 说明：未在真实 DSH UI 中实际触发并确认审批提示，UI 交互待实机验证。
 
 ## 0.3.0-alpha.11 — 2026-12-18
 
