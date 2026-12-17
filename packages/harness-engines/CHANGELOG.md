@@ -2,6 +2,11 @@
 
 六个发布包（`dsh-harness-bundle`、`dsh-harness` 与四个 `dsh-harness-engine-*`）保持同一版本。发布入口为 `harness-bundle`，其 [专用 CHANGELOG](harness-bundle/CHANGELOG.md) 与发布工具读取的版本标题同步。
 
+## 0.3.0-alpha.9 — 2026-12-18
+
+- 六个发布包统一到 `0.3.0-alpha.9`（版本与发布资产同步；兼容声明与许可保持）。
+- 引擎中心为已注册的 6 个引擎提供显式会话选择与模型实测：打开页面不调用，未选会话时按钮禁用并解释；默认当前引擎，可选目标引擎/模型，仅显式点击后发送固定短句。新增宿主 `probe-receipt` RPC，返回 `accepted`、`completed`、`upstreamConfirmed`、`message`：`accepted` 表示会话/CLI 接受选择意图，`completed` 表示收到完成回复，`upstreamConfirmed` 恒为 false；没有独立上游证据时提示“请求成功，模型身份未独立验证”，不把前两阶段当成上游确认。加载、取消、错误/超时保留上一次结果并防重复提交；旧 `probe`/`Operations` 兼容；仅介绍 5 个引擎保持禁用。不写 profile/配置或会话绑定，不调用模型测试以外的网络。
+
 ## 0.3.0-alpha.8 — 2026-12-17
 
 - 六个发布包统一到 `0.3.0-alpha.8`（版本与发布资产同步；兼容声明与许可保持）。
