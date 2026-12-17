@@ -6,7 +6,7 @@
  * @module dsh-harness
  */
 import { z as validate } from 'zod';
-import { diagnose, network, probeModel } from "./diagnostics.js";
+import { diagnose, network, probeModelReceipt } from "./diagnostics.js";
 import { switchEnvironment } from "./switch.js";
 import { collaborate } from "./collaborate.js";
 import { NativeMetrics } from "./metrics.js";
@@ -457,15 +457,16 @@ export class HarnessService extends Service {
             throw new Error('no-process');
         if (method === 'lock')
             return await this.lockSelection(agent, data.selection);
-        if (method === 'probe') {
+        if (method === 'probe' || method === 'probe-receipt') {
             const label = validate.string().trim().min(1).max(256);
             const target = validate.object({ provider: label, model: label }).parse(payload);
             if (!(await ctx.llm.listModels(target.provider)).some(row => row.id === target.model))
                 throw new Error('invalid');
             const engine = this.engineForProvider(target.provider);
             const route = engine && this.engines.get(engine.id)?.route;
-            return probeModel(ctx, agent, target, signal, route && engine
+            const receipt = await probeModelReceipt(ctx, agent, target, signal, route && engine
                 ? { engine, env: await route.environment(route.route(target.provider)) } : undefined);
+            return method === 'probe' ? receipt.message : receipt;
         }
         if (method === 'collaborate')
             return collaborate(ctx, agent, payload, signal, this.metrics);
