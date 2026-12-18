@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-test('the pixel office entry opens the dedicated rightbar tab', () => {
+test('the animal office entry opens the dedicated rightbar tab', () => {
   const catalog = readFileSync(new URL('../lib/catalog.js', import.meta.url), 'utf8')
   const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(catalog, /"rightbarTabKind": "work-pets-office"/)
@@ -271,4 +271,39 @@ test('the workbench return state only follows an opened feature panel and clears
   } finally {
     globalThis.window = savedWindow
   }
+})
+
+test('the catalog includes the skills console and uses the updated animal office name', () => {
+  const catalog = readFileSync(new URL('../lib/catalog.js', import.meta.url), 'utf8')
+  const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(catalog, /"id": "skills"/)
+  assert.match(catalog, /"bundleName": "@local\/dsh-skills-console"/)
+  assert.match(catalog, /"panelId": "skills-console"/)
+  assert.match(catalog, /"tagPrefix": "skills-v"/)
+  assert.match(catalog, /"assetPrefix": "local-dsh-skills-console-"/)
+  assert.match(catalog, /"title": "动物办公室"/)
+  assert.equal(catalog.includes('"title": "像素办公室"'), false)
+  assert.match(client, /fSkills: '技能库', fSkillsD: '本地技能的新建、编辑、导入、导出与多来源管理。'/)
+  assert.match(client, /fPets: '动物办公室', fPetsD: '右栏 2\.5D 动物办公室、值班台与会话导航。'/)
+  assert.match(client, /\{ key: 'fSkills', desc: 'fSkillsD', pluginId: 'skills', panelId: 'skills-console' \}/)
+  assert.match(client, /fSkills: \['/)
+  assert.match(client, /'skills': 'fSkills'/)
+  assert.equal(client.includes("fPets: '像素办公室'"), false)
+})
+
+test('plugin management offers manual import backed by the owner-guarded API', () => {
+  const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const host = readFileSync(new URL('../index.js', import.meta.url), 'utf8')
+  assert.match(host, /registerRoute\('import', \['POST'\]/)
+  assert.match(host, /return manager\.importPlugin\(body\)/)
+  assert.match(client, /function importPanel\(\) \{/)
+  assert.match(client, /importPanel\(\),/)
+  assert.match(client, /await call\('\/import', \{ method: 'POST', body: fields \}\)/)
+  assert.match(client, /wb\.importPlugin\(\{/)
+  assert.match(client, /importTitle: '导入插件'/)
+  assert.match(client, /importTitle: 'Import plugin'/)
+  assert.match(client, /importCandidate: '已安装但未纳管'/)
+  assert.match(client, /candidate\.suggestedId/)
+  assert.match(client, /candidate\.suggestedAssetPrefix/)
+  assert.match(client, /disabled: Boolean\(busy\)/, 'candidate fill buttons honor the shared busy state')
 })

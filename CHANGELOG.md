@@ -1,5 +1,12 @@
 # 变更日志
 
+## 0.5.0 — 2026-12-18
+
+- 交接技能库插件 `dsh-skills`：受管 id `skills`、包名 `@local/dsh-skills-console`、面板 `skills-console`、tag 前缀 `skills-v`、资产前缀 `local-dsh-skills-console-`；首页「更多功能」提供入口。
+- 随工作区插件最新 locale 元数据把「像素办公室」更名为「动物办公室」，说明改为右栏 2.5D 动物办公室、值班台与会话导航；英文入口同步为 Work pets。
+- 插件管理新增「导入插件」：可手动填写或从已安装未纳管 bundle 预填，保存到 `<DSH_HOME>/storages/dsh-workbench/plugins.json` 并立即进入受管目录（检查更新、安装、启停与打开面板）；带面板的导入插件会显示在首页「已导入插件」分组。
+- 新增 `POST /dsh-workbench/api/import`（沿用 owner guard）以及导入校验、持久化、重启恢复和面板打开字段；更新 README、DETAIL 与测试。
+
 ## 0.4.1 — 2026-12-18
 
 - Workbench 自研控件的浏览器 title 提示框改用与 DSH 原生一致的 Tooltip：功能卡、返回、开关、打开、检查更新、更新全部与统计时间；禁用按钮通过外层 span 显示提示。

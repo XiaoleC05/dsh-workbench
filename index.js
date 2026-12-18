@@ -32,7 +32,7 @@ export function readRuntimeVersion(env = process.env, resourcesPath = process.re
 
 function readOwnVersion() {
   try { return JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version }
-  catch { return '0.4.1' }
+  catch { return '0.5.0' }
 }
 
 function guard(ctx, requestLike, peer) {
@@ -169,6 +169,11 @@ export function apply(ctx, config = {}) {
     try { body = await readJsonBody(req) } catch (error) { throw new Error(errorMessage(error) === 'body-too-large' ? '请求体过大' : '请求体必须是 JSON 对象') }
     if (typeof body.id !== 'string' || !body.id.trim()) throw new Error('缺少插件 id')
     return manager.install(body.id.trim())
+  }))
+  disposers.push(registerRoute('import', ['POST'], async (_method, req) => {
+    let body
+    try { body = await readJsonBody(req) } catch (error) { throw new Error(errorMessage(error) === 'body-too-large' ? '请求体过大' : '请求体必须是 JSON 对象') }
+    return manager.importPlugin(body)
   }))
   disposers.push(registerRoute('toggle', ['POST'], async (_method, req) => {
     let body
