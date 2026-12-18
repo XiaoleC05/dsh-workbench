@@ -288,8 +288,13 @@ window.__ModuleLoader__.load({
         toggleOverridden: '切换被 profile 中的更高层设置覆盖，未生效。', toggleCancelled: '切换已取消，未生效。',
         readOnlyManagementRequired: '该插件由 Host 管理，不能在 Workbench 中切换。', readOnlyUnaddressable: '该插件无法从 profile 定位，不能在 Workbench 中切换。', readOnlyUnknown: '该插件当前只读，不能在 Workbench 中切换。',
         viewInPluginManager: '在插件管理中查看',
+        importTitle: '导入插件', importHint: '把已安装或计划发布的自研插件加入受管目录；填 GitHub 仓库与 Release 前缀后可检查更新。',
+        importCandidate: '已安装但未纳管', importFill: '填入', importEmpty: '没有未纳管的已安装插件，可在下方手动填写。',
+        importId: '插件 ID', importBundle: '包名', importName: '显示名称', importDesc: '说明', importRepo: 'GitHub 仓库', importPanel: '面板 ID（可选）',
+        importTag: 'Tag 前缀', importAsset: '资产前缀', importPrefixHint: '前缀留空时：Tag 用 <id>-v，资产用包名的连字符形式。',
+        importSubmit: '导入', importSubmitting: '导入中…', importDone: '插件已导入。可检查更新并安装或启用。', importFailed: '导入失败：',
         navAria: '工作台页面', homeTab: '首页', overviewTab: '运行概览', pluginsTab: '插件管理', appTab: '应用管理', diagnosticsTab: '运行诊断',
-        groupCommon: '常用功能', groupCollab: '多模型协作', groupMore: '更多功能', groupOptional: '可选扩展',
+        groupCommon: '常用功能', groupCollab: '多模型协作', groupMore: '更多功能', groupOptional: '可选扩展', groupImported: '已导入插件',
         fPersonal: '个性化', fPersonalD: '画像、规则卡、风格预设与最终生效规则。',
         fAnswer: '回答模式', fAnswerD: '讨论（只读）与执行（全工具）。',
         fRd: '研发模式', fRdD: '分级流水线、领域技能、验证与独立验收。',
@@ -302,7 +307,8 @@ window.__ModuleLoader__.load({
         fHistory: '历史与回放', fHistoryD: '找回推演任务、报告与历史轨迹。',
         fEngines: '引擎与模型', fEnginesD: '各引擎配置、模型选择、会话默认与故障恢复。',
         fDefaults: '会话默认设置', fDefaultsD: '新会话默认模型与协作方式。',
-        fPets: '像素办公室', fPetsD: '右栏像素动物办公室与会话导航。',
+        fPets: '动物办公室', fPetsD: '右栏 2.5D 动物办公室、值班台与会话导航。',
+        fSkills: '技能库', fSkillsD: '本地技能的新建、编辑、导入、导出与多来源管理。',
         yes: '是', no: '否',
         overviewTitle: '运行概览', overviewHint: '各插件提供自己的摘要；刷新可重新收集。', refreshOverview: '刷新摘要',
         noSummary: '还没有插件提供运行摘要。', providerError: '摘要读取失败：', generatedAt: '生成于',
@@ -340,8 +346,13 @@ window.__ModuleLoader__.load({
         toggleOverridden: 'The switch is overridden by a higher-priority profile setting and did not take effect.', toggleCancelled: 'The switch was cancelled and did not take effect.',
         readOnlyManagementRequired: 'This plugin is managed by the Host and cannot be switched in Workbench.', readOnlyUnaddressable: 'This plugin cannot be addressed from the profile and cannot be switched in Workbench.', readOnlyUnknown: 'This plugin is read-only and cannot be switched in Workbench.',
         viewInPluginManager: 'View in Plugin Manager',
+        importTitle: 'Import plugin', importHint: 'Add a self-developed plugin to the managed catalog; enter its GitHub repository and Release prefixes to check for updates.',
+        importCandidate: 'Installed but unmanaged', importFill: 'Fill', importEmpty: 'No unmanaged installed plugins. Fill in the fields below manually.',
+        importId: 'Plugin ID', importBundle: 'Bundle name', importName: 'Display name', importDesc: 'Description', importRepo: 'GitHub repository', importPanel: 'Panel ID (optional)',
+        importTag: 'Tag prefix', importAsset: 'Asset prefix', importPrefixHint: 'Leave prefixes blank to derive them from the ID and bundle name.',
+        importSubmit: 'Import', importSubmitting: 'Importing…', importDone: 'Plugin imported. Check updates to install or enable it.', importFailed: 'Import failed: ',
         navAria: 'Workbench views', homeTab: 'Home', overviewTab: 'Overview', pluginsTab: 'Plugins', appTab: 'Application', diagnosticsTab: 'Diagnostics',
-        groupCommon: 'Frequently used', groupCollab: 'Multi-model collaboration', groupMore: 'More features', groupOptional: 'Optional extension',
+        groupCommon: 'Frequently used', groupCollab: 'Multi-model collaboration', groupMore: 'More features', groupOptional: 'Optional extension', groupImported: 'Imported plugins',
         fPersonal: 'Personalization', fPersonalD: 'Profile, rule cards, style presets and the effective rule preview.',
         fAnswer: 'Answer mode', fAnswerD: 'Discuss (read-only) and Execute (all tools).',
         fRd: 'Development mode', fRdD: 'Tiered workflow, domain skills, verification and independent review.',
@@ -354,7 +365,8 @@ window.__ModuleLoader__.load({
         fHistory: 'History & replay', fHistoryD: 'Find cascade tasks, reports and previous traces.',
         fEngines: 'Engines & models', fEnginesD: 'Engine settings, model choice, session defaults and recovery.',
         fDefaults: 'New-session defaults', fDefaultsD: 'Default model and collaboration mode for new sessions.',
-        fPets: 'Pixel office', fPetsD: 'Pixel animal office and session navigation in the right sidebar.',
+        fPets: 'Work pets', fPetsD: '2.5D animal office, duty console and session navigation in the right sidebar.',
+        fSkills: 'Skills', fSkillsD: 'Create, edit, import, export and organize local skills with read-only sources.',
         yes: 'Yes', no: 'No',
         overviewTitle: 'Runtime overview', overviewHint: 'Plugins contribute their own summaries; refresh to collect again.', refreshOverview: 'Refresh summaries',
         noSummary: 'No plugin has contributed a runtime summary yet.', providerError: 'Summary failed: ', generatedAt: 'Generated',
@@ -441,6 +453,12 @@ window.__ModuleLoader__.load({
       provHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 },
       provRows: { margin: 0, display: 'grid', gridTemplateColumns: 'minmax(100px, auto) 1fr', gap: '4px 12px', fontSize: 12, lineHeight: '18px' },
       mono: { fontFamily: 'var(--dsw-font-mono, ui-monospace, monospace)' },
+      importBox: { padding: '12px 16px', marginBottom: 16, borderRadius: 12, background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)' },
+      importSummary: { cursor: 'pointer', fontSize: 13, lineHeight: '20px', fontWeight: 600, color: 'var(--dsw-alias-label-primary)' },
+      importCandidates: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, margin: '10px 0 0' },
+      importForm: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px 14px', marginTop: 12 },
+      importField: { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, lineHeight: '18px' },
+      input: { width: '100%', boxSizing: 'border-box', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: '7px 10px', background: 'var(--dsw-alias-card-fill)', color: 'var(--dsw-alias-label-primary)', font: 'inherit', fontSize: 13, lineHeight: '18px' },
     };
 
     const GROUPS = [
@@ -453,6 +471,7 @@ window.__ModuleLoader__.load({
         { key: 'fDefaults', desc: 'fDefaultsD', pluginId: 'session-control', panelId: 'session-control', view: 'defaults', nav: 'sessionControlNavigation' },
         { key: 'fRd', desc: 'fRdD', pluginId: 'rd', panelId: 'rd-hub' },
         { key: 'fGithub', desc: 'fGithubD', pluginId: 'github-workflow', action: 'conversation' },
+        { key: 'fSkills', desc: 'fSkillsD', pluginId: 'skills', panelId: 'skills-console' },
       ] },
       { key: 'groupCollab', layout: 'collab', items: [
         { key: 'fCompare', desc: 'fCompareD', pluginId: 'game-sim', panelId: 'cascade', view: 'compare', nav: 'collaborationNavigation' },
@@ -481,6 +500,8 @@ window.__ModuleLoader__.load({
       fEval: ['M5 19V9', 'M10 19V5', 'M15 19v-7', 'M20 19V3'],
       fHistory: ['M4 12a8 8 0 1 0 2-5', 'M4 4v4h4', 'M12 8v5l3 2'],
       fPets: ['M12 13c-3 0-6 2-6 5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2c0-3-3-5-6-5Z', 'M5 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', 'M19 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', 'M9 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', 'M15 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z'],
+      fSkills: ['M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4Z', 'M5 17a2 2 0 0 1 2-2h12', 'M9 8h6'],
+      fImported: ['M5 5h5v5H5z', 'M14 5h5v5h-5z', 'M5 14h5v5H5z', 'M14 14h5v5h-5z'],
     };
 
     const WORKBENCH_CSS = [
@@ -502,7 +523,7 @@ window.__ModuleLoader__.load({
 
     const PROVIDER_LABELS = {
       'personalization': 'fPersonal', 'session-control': 'fAnswer', 'github-workflow': 'fGithub',
-      'collaboration': 'fCascade', 'game-sim': 'fCascade', 'rd-suite': 'fRd', 'harness': 'fEngines', 'engines': 'fEngines', 'work-pets': 'fPets',
+      'collaboration': 'fCascade', 'game-sim': 'fCascade', 'rd-suite': 'fRd', 'harness': 'fEngines', 'engines': 'fEngines', 'work-pets': 'fPets', 'skills': 'fSkills', 'skills-console': 'fSkills',
     };
 
     const clientSummaryProviders = new Map();
@@ -968,6 +989,20 @@ window.__ModuleLoader__.load({
         finally { if (aliveRef.current) setBusy(''); }
       }, [call, t]);
 
+      const importPlugin = useCallback(async (fields) => {
+        setBusy('import'); setNotice('');
+        try {
+          const out = await call('/import', { method: 'POST', body: fields });
+          if (out && out.state && aliveRef.current) setData(out.state);
+          else await refreshState();
+          if (aliveRef.current) setNotice(t('importDone'));
+          return true;
+        } catch (error) {
+          if (aliveRef.current) setNotice(t('importFailed') + (error instanceof Error ? error.message : String(error)));
+          return false;
+        } finally { if (aliveRef.current) setBusy(''); }
+      }, [call, refreshState, t]);
+
       const openItem = useCallback(async (item) => {
         if (!item.installed || !item.enabled) { setNotice(t(unavailableKey(item))); return }
         const layout = ctx.layout;
@@ -1039,13 +1074,14 @@ window.__ModuleLoader__.load({
         } finally { if (aliveRef.current) setOverviewLoading(false); }
       }, [call, t]);
 
-      return { data, overview, overviewError, overviewLoading, view, setView, loading, busy, notice, fatal, setNotice, loadOverview, refreshOverview, check, updateOne, updateAll, toggle, install, openItem, openFeature };
+      return { data, overview, overviewError, overviewLoading, view, setView, loading, busy, notice, fatal, setNotice, loadOverview, refreshOverview, check, updateOne, updateAll, toggle, install, importPlugin, openItem, openFeature };
     }
 
     function WorkbenchPage() {
       const ctx = pageContext;
       const t = ctx.__t;
       const pageRef = useRef(null);
+      const importFormRef = useRef(null);
       const wb = useWorkbench(ctx, t, pageRef);
       const { data, overview, overviewError, overviewLoading, view, setView, loading, busy, notice, fatal } = wb;
       const items = data?.items || [];
@@ -1056,7 +1092,7 @@ window.__ModuleLoader__.load({
       const updatableCount = pendingItems.length;
       const providers = overview?.providers || [];
       const generated = overview?.generatedAt ? new Date(overview.generatedAt).toLocaleString() : '—';
-      const noticeIsError = notice.startsWith(t('actionFailed')) || notice.startsWith(t('toggleFailed')) || notice.startsWith(t('installFailed')) || notice.startsWith(t('toggleOverridden'));
+      const noticeIsError = notice.startsWith(t('actionFailed')) || notice.startsWith(t('toggleFailed')) || notice.startsWith(t('installFailed')) || notice.startsWith(t('importFailed')) || notice.startsWith(t('toggleOverridden'));
 
       useEffect(() => {
         if (loading || fatal) return;
@@ -1099,6 +1135,7 @@ window.__ModuleLoader__.load({
       }
 
       function homeView() {
+        const importedItems = items.filter(item => item.imported === true && (item.panelId || item.rightbar || item.action === 'conversation'));
         return h(React.Fragment, null,
           h('div', { style: S.summaryRow },
             h('div', { style: S.stat }, h('span', { style: S.statNum }, enabledCount + '/' + items.length), h('span', null, t('enabled'))),
@@ -1108,7 +1145,23 @@ window.__ModuleLoader__.load({
             group.layout === 'collab'
               ? h('div', { style: S.panel }, h('div', { className: 'wb-collab-grid' }, group.items.map(collabButton)))
               : h('div', { className: group.layout === 'primary' ? 'wb-primary-grid' : (group.items.length === 1 ? 'wb-feature-grid wb-single-grid' : 'wb-feature-grid') },
-                group.items.map(feature => featureButton(feature, group.layout === 'primary'))))));
+                group.items.map(feature => featureButton(feature, group.layout === 'primary'))))),
+          importedItems.length === 0 ? null : h('section', { key: 'imported-plugins', style: S.section, 'aria-label': t('groupImported') },
+            h('h2', { style: { ...S.sectionTitle, marginBottom: 10 } }, t('groupImported')),
+            h('div', { className: 'wb-feature-grid' }, importedItems.map(item => {
+              const ready = item.installed === true && item.enabled === true;
+              return h('button', {
+                key: 'imported-' + item.id, type: 'button', className: 'wb-feature',
+                style: ready ? S.feature : { ...S.feature, ...S.featureMuted },
+                onClick: () => wb.openItem(item), title: ready ? item.title : t(unavailableKey(item)),
+              },
+                h('span', { style: S.featureHead },
+                  h('span', { style: { display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 } },
+                    h('span', { style: S.featureIconSmall }, h(FeatureIcon, { name: 'fImported', size: 15 })),
+                    h('span', { style: S.featureTitle }, item.title)),
+                  !ready ? h('span', { style: S.badge('muted') }, t(item.installed ? 'disabled' : 'notInstalled')) : null),
+                h('span', { style: S.featureDesc }, item.description || ''));
+            }))));
       }
 
       function overviewView() {
@@ -1134,9 +1187,59 @@ window.__ModuleLoader__.load({
             })));
       }
 
+      function fillImportCandidate(candidate) {
+        const form = importFormRef.current;
+        if (!form) return;
+        const set = (name, value) => { const field = form.elements.namedItem(name); if (field && 'value' in field) field.value = value == null ? '' : value; };
+        set('id', candidate.suggestedId || '');
+        set('bundleName', candidate.bundleName || '');
+        set('title', candidate.title || '');
+        set('description', candidate.description || '');
+        set('tagPrefix', candidate.suggestedTagPrefix || '');
+        set('assetPrefix', candidate.suggestedAssetPrefix || '');
+        const repo = form.elements.namedItem('repository');
+        if (repo && typeof repo.focus === 'function') repo.focus();
+      }
+
+      function importPanel() {
+        const importable = Array.isArray(data?.importable) ? data.importable : [];
+        const field = (name, label, extra) => h('label', { style: S.importField }, h('span', { style: S.metaKey }, label),
+          h('input', { name, style: S.input, autoComplete: 'off', ...extra }));
+        return h('details', { style: S.importBox },
+          h('summary', { style: S.importSummary }, t('importTitle')),
+          h('p', { style: S.rowDesc }, t('importHint')),
+          h('div', { style: S.importCandidates },
+            h('span', { style: S.metaKey }, t('importCandidate') + '：'),
+            importable.length === 0 ? h('span', { style: S.rowDesc }, t('importEmpty')) : importable.map(candidate =>
+              h('button', { key: candidate.bundleName, type: 'button', style: S.btn, disabled: Boolean(busy), onClick: () => fillImportCandidate(candidate), title: candidate.bundleName },
+                t('importFill') + ' ' + candidate.title))),
+          h('form', { ref: importFormRef, style: S.importForm, onSubmit: async (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const values = Object.fromEntries(new FormData(form).entries());
+            const ok = await wb.importPlugin({
+              id: values.id, bundleName: values.bundleName, title: values.title, description: values.description,
+              repository: values.repository, tagPrefix: values.tagPrefix, assetPrefix: values.assetPrefix, panelId: values.panelId,
+            });
+            if (ok) form.reset();
+          } },
+            field('id', t('importId'), { placeholder: 'skills' }),
+            field('bundleName', t('importBundle'), { placeholder: '@local/dsh-skills-console', required: true }),
+            field('title', t('importName'), { required: true }),
+            field('repository', t('importRepo'), { placeholder: 'XiaoleC05/dsh-skills', required: true }),
+            field('panelId', t('importPanel'), { placeholder: 'skills-console' }),
+            field('tagPrefix', t('importTag'), { placeholder: 'skills-v' }),
+            field('assetPrefix', t('importAsset'), { placeholder: 'local-dsh-skills-console-' }),
+            field('description', t('importDesc')),
+            h('p', { style: { ...S.rowDesc, gridColumn: '1 / -1' } }, t('importPrefixHint')),
+            h('div', { style: { gridColumn: '1 / -1' } }, h('button', { type: 'submit', className: 'wb-btn-primary', style: S.btnPrimary, disabled: busy === 'import' }, busy === 'import' ? t('importSubmitting') : t('importSubmit'))),
+          ));
+      }
+
       function pluginsView() {
         const pluginNavigation = pluginNavigationOf(ctx);
         return h('div', null,
+          importPanel(),
           h('div', { style: S.summaryRow },
             h('div', { style: S.stat }, h('span', { style: S.statNum }, installedCount), h('span', null, t('installedCount') + ' / ' + items.length)),
             h('div', { style: S.stat }, h('span', { style: { ...S.statNum, color: updatableCount ? 'var(--dsw-alias-state-warn-primary)' : undefined } }, updatableCount), h('span', null, t('updateCount'))),

@@ -1,18 +1,18 @@
 # dsh-workbench
 
-自研 DSH 插件的统一入口和管理器：一个管理器和七个功能插件从这里打开、安装、启停和更新。快捷提问插件已退役，不再属于受管目录。
+自研 DSH 插件的统一入口和管理器：一个管理器和八个功能插件从这里打开、安装、启停和更新。快捷提问插件已退役，不再属于受管目录。
 
-> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.4.1 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.5.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 安装与升级
 
-Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是本仓库的 GitHub Releases：tag `workbench-v0.4.1`，资产 `dsh-workbench-0.4.1.tgz`；在 DSH「插件 → 添加插件」选择资产，或开发时选择本目录。已有 0.1.x / 0.2.x / 0.3.0 安装可直接升级到 0.4.1；不保留旧版本，也不提供回退。
+Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是本仓库的 GitHub Releases：tag `workbench-v0.5.0`，资产 `dsh-workbench-0.5.0.tgz`；在 DSH「插件 → 添加插件」选择资产，或开发时选择本目录。已有 0.1.x / 0.2.x / 0.3.0 / 0.4.x 安装可直接升级到 0.5.0；不保留旧版本，也不提供回退。
 
 ## 功能
 
 - **首页**：分为常用功能、更多功能、多模型协作、可选扩展四组，并显示各自是否已安装/启用。
 - **运行概览**：通过宿主 Cordis 服务 `dshWorkbenchSummaries` 汇总各插件主动提供的运行摘要，隔离单个插件的异常与超时。
-- **插件管理**：版本、来源、检查更新、单插件/全部更新、启停、安装未安装插件。
+- **插件管理**：版本、来源、检查更新、单插件/全部更新、启停、安装未安装插件；支持手动导入新的自研插件，并可从已安装但未纳管的 bundle 填入包名/名称。导入条目保存在 `<DSH_HOME>/storages/dsh-workbench/plugins.json`，无需修改 Workbench 源码。
 - **应用管理**：DSH 运行时与 Workbench 版本，桌面重启与桌面更新检查（按 `window.dshDesktop` 可用性展示；当前宿主没有重启桥时提示从托盘菜单选择“重启应用与 Host”，或退出后重新打开）。
 - **运行诊断**：受管插件健康状态、错误与摘要来源列表。
 
@@ -54,7 +54,8 @@ Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是�
 | 研发模式 | `XiaoleC05/dsh-rd-suite` |
 | GitHub 交付 | `XiaoleC05/dsh-github-workflow` |
 | 多模型协作 | `XiaoleC05/dsh-game-sim` |
-| 像素办公室 | `XiaoleC05/dsh-work-pets` |
+| 技能库 | `XiaoleC05/dsh-skills` |
+| 动物办公室 | `XiaoleC05/dsh-work-pets` |
 | 引擎与模型 | `XiaoleC05/dsh-harness-engines` |
 
 - 已安装且落后：下载后更新；更新透传当前 `enabled`，不会重新启用已停用插件。
@@ -74,11 +75,17 @@ Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是�
 
 ## 独立模式
 
-不安装或停用 workbench 时，各插件保留自己的侧栏入口。workbench 启用时通过 `dsh-workbench:presence` 事件与 `__DSH_WORKBENCH_ACTIVE__` 标记请求它们收起独立图标；像素办公室继续打开右栏标签 `work-pets-office`。
+不安装或停用 workbench 时，各插件保留自己的侧栏入口。workbench 启用时通过 `dsh-workbench:presence` 事件与 `__DSH_WORKBENCH_ACTIVE__` 标记请求它们收起独立图标；动物办公室继续打开右栏标签 `work-pets-office`。
 
 ## 兼容性
 
 已在 DSH 0.3.0-rc.3、Node.js 22 上验证。本版本依赖宿主提供插件管理、WebServer 与 Cordis 服务；不适用于 DSH 0.2.x。
+
+## 导入自己的插件
+
+在「插件管理」展开「导入插件」，可以直接手动填写包名、显示名称、GitHub 仓库、Tag 前缀、资产前缀与可选的面板 ID；也可以从「已安装但未纳管」的本机 bundle 按钮填入默认值。导入成功后插件进入受管列表：已安装的立即显示版本与启停状态，未安装的可在检查更新后安装；填写了 `panelId` 的已启用插件会出现在首页的「已导入插件」分组。
+
+Tag 需为 `<tagPrefix><bare semver>`，资产名为 `<assetPrefix><version>.tgz`。前缀留空时默认 `tagPrefix=<id>-v`，`assetPrefix` 取包名去掉 `@`、斜杠换为连字符并追加 `-`。导入条目保存在 `<DSH_HOME>/storages/dsh-workbench/plugins.json`，无需修改 Workbench 源码。
 
 ## 开发与验证
 

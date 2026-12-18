@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile, mkdir, rm, access } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { WorkbenchManager } from '../lib/manager.js'
+import { WorkbenchManager, pluginIdFromBundle } from '../lib/manager.js'
 import { MANAGED_PLUGINS } from '../lib/catalog.js'
 
 const existing = (await import('node:fs')).existsSync
@@ -37,6 +37,7 @@ class FakePluginManager {
       { name: 'dsh-github-workflow', installed: true, enabled: true, version: '0.1.0', source: 'link:x' },
       { name: '@local/dsh-game-sim', installed: true, enabled: true, version: '0.10.0', source: 'https://github.com/x' },
       { name: 'dsh-work-pets', installed: true, enabled: true, version: '0.1.0', source: 'link:x' },
+      { name: '@local/dsh-skills-console', installed: true, enabled: true, version: '0.1.0', source: 'link:x' },
       { name: 'dsh-harness-bundle', installed: true, enabled: true, version: '0.3.0-alpha.2', source: 'file:x' },
     ]
     this.installs = []
@@ -75,6 +76,7 @@ function releaseList() {
     release('github-workflow-v0.1.0', 'dsh-github-workflow-0.1.0.tgz', 'https://example.test/github.tgz'),
     release('game-sim-v0.10.0', 'local-dsh-game-sim-0.10.0.tgz', 'https://example.test/game.tgz'),
     release('work-pets-v0.1.0', 'dsh-work-pets-0.1.0.tgz', 'https://example.test/pets.tgz'),
+    release('skills-v0.1.0', 'local-dsh-skills-console-0.1.0.tgz', 'https://example.test/skills.tgz'),
     releaseWithAssets('engines-v0.3.0-alpha.2', engineAssets('0.3.0-alpha.2')),
   ]
 }
@@ -625,7 +627,7 @@ test('engine member assets require exact package-version names and verified hash
 })
 
 
-test('default check reads releases from each managed plugin repository', async () => {
+test('default check reads releases from all eight managed plugin repositories', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-test-'))
   try {
     const pm = new FakePluginManager()
@@ -636,17 +638,72 @@ test('default check reads releases from each managed plugin repository', async (
     const releaseUrls = fetch.calls.filter(url => url.includes('/releases?'))
     const expected = new Set(MANAGED_PLUGINS.map(item => `https://api.github.com/repos/${item.repository}/releases?per_page=100&page=1`))
     assert.deepEqual(new Set(releaseUrls), expected)
-    assert.equal(expected.size, 7)
+    assert.equal(expected.size, 8)
     assert.equal(MANAGED_PLUGINS.every(item => item.repository.startsWith('XiaoleC05/dsh-') && item.repository !== 'XiaoleC05/dsh-workbench'), true)
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 
-test('the workbench catalog follows the seven-module architecture', () => {
+test('the workbench catalog follows the eight-module architecture', () => {
   assert.deepEqual(MANAGED_PLUGINS.map(item => item.id), [
-    'personalization', 'session-control', 'rd', 'github-workflow', 'game-sim', 'work-pets', 'engines',
+    'personalization', 'session-control', 'rd', 'github-workflow', 'skills', 'game-sim', 'work-pets', 'engines',
   ])
   assert.equal(MANAGED_PLUGINS.some(item => item.id === 'assist'), false)
   assert.equal(MANAGED_PLUGINS.find(item => item.id === 'github-workflow').panelId, null)
   assert.equal(MANAGED_PLUGINS.find(item => item.id === 'github-workflow').action, 'conversation')
+  assert.equal(MANAGED_PLUGINS.find(item => item.id === 'skills').bundleName, '@local/dsh-skills-console')
+  assert.equal(MANAGED_PLUGINS.find(item => item.id === 'skills').panelId, 'skills-console')
+  assert.equal(MANAGED_PLUGINS.find(item => item.id === 'work-pets').title, '动物办公室')
   assert.equal(MANAGED_PLUGINS.some(item => item.id === 'input-studio'), false, 'retired quick-prompt plugin is not managed')
+})
+
+test('a locally imported plugin is persisted, listed, and available in the import form', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-import-'))
+  try {
+    const pm = new FakePluginManager()
+    pm.bundles.push({
+      name: 'dsh-demo', installed: true, enabled: true, version: '0.2.0', source: 'link:D:/demo', availability: 'profile',
+      rows: [{ rowId: 'demo-row', moduleName: 'dsh-demo' }],
+      meta: { title: { zh: '演示插件', en: 'Demo plugin' }, description: { zh: '演示说明', en: 'Demo description' } },
+    })
+    const manager = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl: fakeFetch().impl, timeoutMs: 1000 })
+    assert.equal(pluginIdFromBundle('@local/dsh-skills-console'), 'skills-console')
+    assert.equal(pluginIdFromBundle('dsh-work-pets'), 'work-pets')
+    const before = await manager.getState()
+    const candidate = before.importable.find(entry => entry.bundleName === 'dsh-demo')
+    assert.ok(candidate, 'an installed unmanaged bundle is offered for import')
+    assert.equal(candidate.title, '演示插件')
+    assert.equal(candidate.suggestedId, 'demo')
+    assert.equal(candidate.suggestedAssetPrefix, 'dsh-demo-')
+    const out = await manager.importPlugin({
+      bundleName: 'dsh-demo', repository: 'XiaoleC05/dsh-demo', title: '演示插件', description: '演示说明',
+      panelId: 'demo-panel', tagPrefix: 'demo-v', assetPrefix: 'dsh-demo-',
+    })
+    const item = out.state.items.find(entry => entry.id === 'demo')
+    assert.equal(item.imported, true)
+    assert.equal(item.installed, true)
+    assert.equal(item.panelId, 'demo-panel')
+    assert.equal(out.state.importable.some(entry => entry.bundleName === 'dsh-demo'), false)
+    const stored = JSON.parse(await readFile(join(dir, 'plugins.json'), 'utf8'))
+    assert.equal(stored.version, 1)
+    assert.equal(stored.plugins.length, 1)
+    assert.equal(stored.plugins[0].id, 'demo')
+    assert.equal(stored.plugins[0].imported, undefined)
+    const restarted = new WorkbenchManager({ pluginManager: pm, storageDir: dir, fetchImpl: fakeFetch().impl, timeoutMs: 1000 })
+    const reloaded = await restarted.getState()
+    assert.equal(reloaded.items.find(entry => entry.id === 'demo').imported, true)
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('import validates the catalog fields and rejects duplicates', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-import-invalid-'))
+  try {
+    const manager = new WorkbenchManager({ pluginManager: new FakePluginManager(), storageDir: dir, fetchImpl: fakeFetch().impl, timeoutMs: 1000 })
+    await assert.rejects(() => manager.importPlugin({ bundleName: 'dsh-new', repository: 'not-a-repository', title: 'New' }), /owner\/repo/)
+    await assert.rejects(() => manager.importPlugin({ bundleName: 'dsh-new', repository: 'XiaoleC05/dsh-new', title: '' }), /显示名称/)
+    const input = { id: 'new-plugin', bundleName: 'dsh-new', repository: 'XiaoleC05/dsh-new', title: 'New', tagPrefix: 'new-v', assetPrefix: 'dsh-new-' }
+    await manager.importPlugin(input)
+    await assert.rejects(() => manager.importPlugin(input), /已在受管目录|已存在/)
+    const rejected = await manager.getState()
+    assert.equal(rejected.items.filter(entry => entry.id === 'new-plugin').length, 1)
+  } finally { await rm(dir, { recursive: true, force: true }) }
 })
