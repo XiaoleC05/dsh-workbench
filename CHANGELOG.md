@@ -1,5 +1,10 @@
 # 变更日志
 
+## 0.6.0 — 2026-12-20
+
+- 移除个性化功能：从受管插件目录、首页入口、导航映射、图标、摘要提供方和中英文文案中删除 personalization；受管插件由 8 个变成 7 个。
+- dsh-personalization 已从 desktop profile 卸载；本地仓库、6 个发布备份、57 条画像记录与 166 份过期会话投影缓存一并清除，GitHub 仓库转为私有。
+
 ## 0.5.1 — 2026-12-20
 
 - 修复受管目录包含私有仓库时首页报「GitHub Releases 请求失败：HTTP 404」：新增 Host 端 GitHub 认证（`lib/github-auth.js`），优先读 `GH_TOKEN` / `GITHUB_TOKEN`，否则调用本机 `gh auth token --hostname github.com`；凭据只存进程内存，只发给白名单 HTTPS GitHub 主机。

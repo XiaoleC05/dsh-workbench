@@ -122,6 +122,18 @@ test('the retired quick-prompt plugin is gone from the catalog and home', () => 
   }
 })
 
+test('the retired personalization plugin is gone from the catalog and home', () => {
+  const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const catalog = readFileSync(new URL('../lib/catalog.js', import.meta.url), 'utf8')
+  assert.equal(catalog.includes('"id": "personalization"'), false)
+  assert.equal(catalog.includes('"bundleName": "dsh-personalization"'), false)
+  assert.equal(catalog.includes('"repository": "XiaoleC05/dsh-personalization"'), false)
+  assert.equal(catalog.includes('"title": "个性化"'), false)
+  for (const text of ['personalization', 'fPersonal', 'personalizationNavigation', '个性化', 'Personalization', '画像、规则卡', 'Profile, rule cards']) {
+    assert.equal(client.includes(text), false, text + ' should be removed')
+  }
+})
+
 test('answer mode copy names the current discuss/execute modes', () => {
   const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(client, /fAnswer: '回答模式', fAnswerD: '讨论（只读）与执行（全工具）。'/)

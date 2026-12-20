@@ -1,12 +1,12 @@
 # dsh-workbench
 
-自研 DSH 插件的统一入口和管理器：一个管理器和八个功能插件从这里打开、安装、启停和更新。快捷提问插件已退役，不再属于受管目录。
+自研 DSH 插件的统一入口和管理器：一个管理器和七个功能插件从这里打开、安装、启停和更新。快捷提问与个性化插件已退役，不再属于受管目录。
 
-> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.5.1 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.6.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 安装与升级
 
-Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是本仓库的 GitHub Releases：tag `workbench-v0.5.1`，资产 `dsh-workbench-0.5.1.tgz`；在 DSH「插件 → 添加插件」选择资产，或开发时选择本目录。已有 0.1.x / 0.2.x / 0.3.0 / 0.4.x / 0.5.0 安装可直接升级到 0.5.1；不保留旧版本，也不提供回退。
+Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是本仓库的 GitHub Releases：tag `workbench-v0.6.0`，资产 `dsh-workbench-0.6.0.tgz`；在 DSH「插件 → 添加插件」选择资产，或开发时选择本目录。已有 0.1.x / 0.2.x / 0.3.0 / 0.4.x / 0.5.x 安装可直接升级到 0.6.0；不保留旧版本，也不提供回退。
 
 ## 功能
 
@@ -58,7 +58,6 @@ Workbench 在 Host 端读取 GitHub Releases。默认匿名请求只能访问公
 
 | 模块 | GitHub 仓库 |
 |---|---|
-| 个性化 | `XiaoleC05/dsh-personalization` |
 | 会话控制 | `XiaoleC05/dsh-session-control` |
 | 研发模式 | `XiaoleC05/dsh-rd-suite` |
 | GitHub 交付 | `XiaoleC05/dsh-github-workflow` |
@@ -110,4 +109,4 @@ node --test test/*.test.mjs
 
 - [CHANGELOG.md](CHANGELOG.md)
 - [MIT LICENSE](LICENSE)
-- 发布 tag `workbench-v<version>`，资产 `dsh-workbench-<version>.tgz`（当前为 `workbench-v0.5.1`）。
+- 发布 tag `workbench-v<version>`，资产 `dsh-workbench-<version>.tgz`（当前为 `workbench-v0.6.0`）。

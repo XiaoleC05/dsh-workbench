@@ -295,7 +295,6 @@ window.__ModuleLoader__.load({
         importSubmit: '导入', importSubmitting: '导入中…', importDone: '插件已导入。可检查更新并安装或启用。', importFailed: '导入失败：',
         navAria: '工作台页面', homeTab: '首页', overviewTab: '运行概览', pluginsTab: '插件管理', appTab: '应用管理', diagnosticsTab: '运行诊断',
         groupCommon: '常用功能', groupCollab: '多模型协作', groupMore: '更多功能', groupOptional: '可选扩展', groupImported: '已导入插件',
-        fPersonal: '个性化', fPersonalD: '画像、规则卡、风格预设与最终生效规则。',
         fAnswer: '回答模式', fAnswerD: '讨论（只读）与执行（全工具）。',
         fRd: '研发模式', fRdD: '分级流水线、领域技能、验证与独立验收。',
         fGithub: 'GitHub 交付', fGithubD: 'Issue、分支、PR、检查、合并与 Release。',
@@ -353,7 +352,6 @@ window.__ModuleLoader__.load({
         importSubmit: 'Import', importSubmitting: 'Importing…', importDone: 'Plugin imported. Check updates to install or enable it.', importFailed: 'Import failed: ',
         navAria: 'Workbench views', homeTab: 'Home', overviewTab: 'Overview', pluginsTab: 'Plugins', appTab: 'Application', diagnosticsTab: 'Diagnostics',
         groupCommon: 'Frequently used', groupCollab: 'Multi-model collaboration', groupMore: 'More features', groupOptional: 'Optional extension', groupImported: 'Imported plugins',
-        fPersonal: 'Personalization', fPersonalD: 'Profile, rule cards, style presets and the effective rule preview.',
         fAnswer: 'Answer mode', fAnswerD: 'Discuss (read-only) and Execute (all tools).',
         fRd: 'Development mode', fRdD: 'Tiered workflow, domain skills, verification and independent review.',
         fGithub: 'GitHub delivery', fGithubD: 'Issue, branch, PR, checks, merge and release.',
@@ -467,7 +465,6 @@ window.__ModuleLoader__.load({
         { key: 'fEngines', desc: 'fEnginesD', pluginId: 'engines', panelId: 'harness-engines' },
       ] },
       { key: 'groupMore', layout: 'compact', items: [
-        { key: 'fPersonal', desc: 'fPersonalD', pluginId: 'personalization', panelId: 'personalization', view: 'overview', nav: 'personalizationNavigation' },
         { key: 'fDefaults', desc: 'fDefaultsD', pluginId: 'session-control', panelId: 'session-control', view: 'defaults', nav: 'sessionControlNavigation' },
         { key: 'fRd', desc: 'fRdD', pluginId: 'rd', panelId: 'rd-hub' },
         { key: 'fGithub', desc: 'fGithubD', pluginId: 'github-workflow', action: 'conversation' },
@@ -489,7 +486,6 @@ window.__ModuleLoader__.load({
     const ICONS = {
       fAnswer: ['M4 5h16v11H9l-5 4V5Z', 'M8 9h8', 'M8 12h5'],
       fEngines: ['M8 8h8v8H8z', 'M12 2v3', 'M12 19v3', 'M2 12h3', 'M19 12h3', 'M5 6l2 2', 'M17 16l2 2', 'M19 6l-2 2', 'M7 16l-2 2'],
-      fPersonal: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M4 21a8 8 0 0 1 16 0'],
       fDefaults: ['M4 6h9', 'M17 6h3', 'M4 12h3', 'M11 12h9', 'M4 18h7', 'M15 18h5', 'M13 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0', 'M7 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0', 'M11 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0'],
       fRd: ['M5 4h14v16H5z', 'M8 9l2 2 4-4'],
       fGithub: ['M6 4v16', 'M6 8a6 6 0 0 0 6 6h2', 'M16 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', 'M18 14v2a4 4 0 0 1-4 4h-2', 'M6 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z'],
@@ -522,7 +518,7 @@ window.__ModuleLoader__.load({
     ].join('\n');
 
     const PROVIDER_LABELS = {
-      'personalization': 'fPersonal', 'session-control': 'fAnswer', 'github-workflow': 'fGithub',
+      'session-control': 'fAnswer', 'github-workflow': 'fGithub',
       'collaboration': 'fCascade', 'game-sim': 'fCascade', 'rd-suite': 'fRd', 'harness': 'fEngines', 'engines': 'fEngines', 'work-pets': 'fPets', 'skills': 'fSkills', 'skills-console': 'fSkills',
     };
 
