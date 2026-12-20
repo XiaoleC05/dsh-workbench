@@ -37,7 +37,7 @@ Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是�
 
 Workbench 在 Host 端读取 GitHub Releases。默认匿名请求只能访问公开仓库；如果受管插件中有一个私有仓库（例如 `XiaoleC05/dsh-skills`），匿名 API 会把它当成 HTTP 404，并使首页显示“GitHub Releases 请求失败”。0.5.1 起：
 
-- 优先使用 Host 环境变量 `GH_TOKEN` 或 `GITHUB_TOKEN`；未设置时调用本机已登录的 `gh auth token --hostname github.com`。两者都不可用时回退匿名访问，公开仓库照常检查。
+- 优先使用 Host 环境变量 `GH_TOKEN` 或 `GITHUB_TOKEN`；未设置时调用本机已登录的 `gh auth token --hostname github.com`（GUI 启动的 Host 若 PATH 缺少 `gh`，会再尝试 Windows / macOS / Linux 的常见安装位置）。两者都不可用时回退匿名访问，公开仓库照常检查。
 - 令牌只保留在 Host 进程内存中，只发送给 HTTPS 的 GitHub 主机（`api.github.com`、`github.com` 及 GitHub 下载跳转主机）；不会写入配置、缓存、日志或返回给前端。第三方下载地址和 HTTP 地址不会收到令牌。
 - 私有 Release 的资产下载改用 GitHub API asset 地址并带 `Accept: application/octet-stream`，由 GitHub 返回签名跳转后再流式下载，仍按资产 `size` 和 `sha256` 校验。
 - 如果首页仍提示私有仓库 404，请在本机执行一次 `gh auth login -h github.com`（或设置 `GH_TOKEN`），再点检查更新。

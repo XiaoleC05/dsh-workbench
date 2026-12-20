@@ -21,6 +21,19 @@ test('resolveGitHubToken prefers environment tokens and otherwise asks the gh CL
   assert.equal(calls.length, 2)
   assert.equal(await resolveGitHubToken({ env: {}, skipCli: true, execFileImpl: run }), null)
   assert.equal(await resolveGitHubToken({ env: {}, execFileImpl: async () => { throw new Error('ENOENT') } }), null)
+
+  const tried = []
+  const fallback = await resolveGitHubToken({
+    env: {},
+    execFileImpl: async command => {
+      tried.push(command)
+      if (command === 'gh') throw new Error('ENOENT')
+      return { stdout: 'fallback-token\n' }
+    },
+    fallbackCommands: ['/known/gh'],
+  })
+  assert.equal(fallback, 'fallback-token')
+  assert.deepEqual(tried, ['gh', '/known/gh'])
 })
 
 test('isGitHubAuthUrl accepts only HTTPS GitHub origins', () => {
