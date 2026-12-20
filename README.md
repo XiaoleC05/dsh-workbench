@@ -2,11 +2,11 @@
 
 自研 DSH 插件的统一入口和管理器：一个管理器和八个功能插件从这里打开、安装、启停和更新。快捷提问插件已退役，不再属于受管目录。
 
-> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.5.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.5.1 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 安装与升级
 
-Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是本仓库的 GitHub Releases：tag `workbench-v0.5.0`，资产 `dsh-workbench-0.5.0.tgz`；在 DSH「插件 → 添加插件」选择资产，或开发时选择本目录。已有 0.1.x / 0.2.x / 0.3.0 / 0.4.x 安装可直接升级到 0.5.0；不保留旧版本，也不提供回退。
+Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是本仓库的 GitHub Releases：tag `workbench-v0.5.1`，资产 `dsh-workbench-0.5.1.tgz`；在 DSH「插件 → 添加插件」选择资产，或开发时选择本目录。已有 0.1.x / 0.2.x / 0.3.0 / 0.4.x / 0.5.0 安装可直接升级到 0.5.1；不保留旧版本，也不提供回退。
 
 ## 功能
 
@@ -32,6 +32,15 @@ Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是�
 | `checkTimeoutMs` | `20000` | 单次 Releases/资产请求超时 |
 
 下载缓存位于 `<DSH_HOME>/storages/dsh-workbench/downloads`（`DSH_HOME` 为空时为 `~/.dsh`）。
+
+### GitHub 认证（私有仓库）
+
+Workbench 在 Host 端读取 GitHub Releases。默认匿名请求只能访问公开仓库；如果受管插件中有一个私有仓库（例如 `XiaoleC05/dsh-skills`），匿名 API 会把它当成 HTTP 404，并使首页显示“GitHub Releases 请求失败”。0.5.1 起：
+
+- 优先使用 Host 环境变量 `GH_TOKEN` 或 `GITHUB_TOKEN`；未设置时调用本机已登录的 `gh auth token --hostname github.com`。两者都不可用时回退匿名访问，公开仓库照常检查。
+- 令牌只保留在 Host 进程内存中，只发送给 HTTPS 的 GitHub 主机（`api.github.com`、`github.com` 及 GitHub 下载跳转主机）；不会写入配置、缓存、日志或返回给前端。第三方下载地址和 HTTP 地址不会收到令牌。
+- 私有 Release 的资产下载改用 GitHub API asset 地址并带 `Accept: application/octet-stream`，由 GitHub 返回签名跳转后再流式下载，仍按资产 `size` 和 `sha256` 校验。
+- 如果首页仍提示私有仓库 404，请在本机执行一次 `gh auth login -h github.com`（或设置 `GH_TOKEN`），再点检查更新。
 
 ## 入口与导航
 
@@ -101,4 +110,4 @@ node --test test/*.test.mjs
 
 - [CHANGELOG.md](CHANGELOG.md)
 - [MIT LICENSE](LICENSE)
-- 发布 tag `workbench-v<version>`，资产 `dsh-workbench-<version>.tgz`。
+- 发布 tag `workbench-v<version>`，资产 `dsh-workbench-<version>.tgz`（当前为 `workbench-v0.5.1`）。

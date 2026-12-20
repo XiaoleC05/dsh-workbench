@@ -707,3 +707,45 @@ test('import validates the catalog fields and rejects duplicates', async () => {
     assert.equal(rejected.items.filter(entry => entry.id === 'new-plugin').length, 1)
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
+
+test('private repository checks authenticate GitHub API and release asset downloads without exposing the token', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-workbench-auth-private-'))
+  try {
+    let assetId = 0
+    const list = releaseList().map(rel => ({
+      ...rel,
+      assets: rel.assets.map(item => asset(item.name, `https://api.github.com/repos/X/private/releases/assets/${++assetId}`, {
+        browser_download_url: `https://github.com/X/private/releases/download/${rel.tag_name}/${item.name}`,
+        url: `https://api.github.com/repos/X/private/releases/assets/${assetId}`,
+      })),
+    }))
+    const calls = []
+    const fetchImpl = async (url, init = {}) => {
+      const authorization = init.headers?.authorization ?? init.headers?.Authorization ?? null
+      calls.push({ url: String(url), authorization, accept: init.headers?.accept ?? null })
+      if (String(url).includes('/releases?')) return new Response(JSON.stringify(list), { status: 200 })
+      if (String(url).startsWith('https://api.github.com/repos/X/private/releases/assets/')) {
+        return new Response(Buffer.from('fake-tgz-' + url), { status: 200 })
+      }
+      return new Response('unexpected', { status: 404 })
+    }
+    const manager = new WorkbenchManager({
+      pluginManager: new FakePluginManager(), storageDir: dir, fetchImpl, repository: 'X/private', timeoutMs: 1000,
+      githubTokenProvider: async () => 'fixture-token',
+    })
+    const state = await manager.check()
+    assert.equal(state.error, null)
+    const apiCalls = calls.filter(call => call.url.startsWith('https://api.github.com/repos/X/private/releases?'))
+    assert.ok(apiCalls.length > 0)
+    assert.ok(apiCalls.every(call => call.authorization === 'Bearer fixture-token'))
+    const downloadCalls = calls.filter(call => call.url.startsWith('https://api.github.com/repos/X/private/releases/assets/'))
+    assert.ok(downloadCalls.length > 0, 'outdated assets are downloaded')
+    assert.ok(downloadCalls.every(call => call.authorization === 'Bearer fixture-token'))
+    assert.ok(downloadCalls.every(call => call.accept === 'application/octet-stream'))
+    assert.equal(calls.some(call => call.url.includes('example.test')), false)
+    const personalization = state.items.find(item => item.id === 'personalization')
+    assert.equal(personalization.downloaded, true)
+    assert.equal(personalization.needsUpdate, true)
+    assert.equal(JSON.stringify(state).includes('fixture-token'), false, 'the token never reaches state')
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})

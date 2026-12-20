@@ -36,6 +36,7 @@ test('selectReleaseAsset matches exactly assetPrefix+version+.tgz and returns ch
   const selected = selectReleaseAsset(release, 'dsh-rd-suite-', '2.1.0')
   assert.equal(selected.name, 'dsh-rd-suite-2.1.0.tgz')
   assert.equal(selected.browser_download_url, 'u2')
+  assert.equal(selected.apiUrl, null)
   assert.equal(selected.size, 7)
   assert.equal(selected.digest, 'sha256:' + digest)
   assert.equal(selected.sha256, digest)
@@ -46,6 +47,22 @@ test('selectReleaseAsset matches exactly assetPrefix+version+.tgz and returns ch
   assert.deepEqual({ size: withoutMeta.size, digest: withoutMeta.digest, sha256: withoutMeta.sha256 }, { size: null, digest: null, sha256: null })
   assert.equal(parseSha256Digest('sha256:' + digest.toUpperCase()), digest)
   assert.equal(parseSha256Digest('md5:abc'), null)
+})
+
+test('selectReleaseAsset keeps a validated GitHub API asset URL for private downloads', () => {
+  const digest = sha('payload')
+  const release = { assets: [{
+    name: 'x-1.0.0.tgz', browser_download_url: 'https://github.com/X/y/releases/download/x-v1.0.0/x-1.0.0.tgz',
+    url: 'https://api.github.com/repos/X/y/releases/assets/123', size: 7, digest: 'sha256:' + digest, state: 'uploaded',
+  }] }
+  const selected = selectReleaseAsset(release, 'x-', '1.0.0')
+  assert.equal(selected.apiUrl, 'https://api.github.com/repos/X/y/releases/assets/123')
+  assert.equal(selected.url, 'https://api.github.com/repos/X/y/releases/assets/123')
+  for (const bad of ['http://api.github.com/repos/X/y/releases/assets/123', 'https://evil.test/repos/X/y/releases/assets/123', 'https://api.github.com/repos/X/y/other/123', 'not a url']) {
+    release.assets[0].url = bad
+    assert.equal(selectReleaseAsset(release, 'x-', '1.0.0').apiUrl, null)
+    assert.equal(selectReleaseAsset(release, 'x-', '1.0.0').browser_download_url, 'https://github.com/X/y/releases/download/x-v1.0.0/x-1.0.0.tgz')
+  }
 })
 
 test('fetchReleases follows every 100-item page', async () => {

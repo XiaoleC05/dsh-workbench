@@ -1,5 +1,11 @@
 # 变更日志
 
+## 0.5.1 — 2026-12-20
+
+- 修复受管目录包含私有仓库时首页报「GitHub Releases 请求失败：HTTP 404」：新增 Host 端 GitHub 认证（`lib/github-auth.js`），优先读 `GH_TOKEN` / `GITHUB_TOKEN`，否则调用本机 `gh auth token --hostname github.com`；凭据只存进程内存，只发给白名单 HTTPS GitHub 主机。
+- Release 检查与资产下载共用认证 fetch；401 时刷新令牌重试一次，未登录或 `gh` 不可用时匿名回退，公开仓库不受影响。私有仓库的资产改用 GitHub API asset 地址并发送 `Accept: application/octet-stream`，跟随签名跳转后仍校验大小与 SHA-256。
+- 新增 `test/github-auth.test.mjs` 与私有仓库下载测试；全套 49 项通过。已实测 8 个受管仓库（含私有 `XiaoleC05/dsh-skills`）均能解析最新 Release 与资产，私有资产下载 200 且字节数匹配。
+
 ## 0.5.0 — 2026-12-18
 
 - 交接技能库插件 `dsh-skills`：受管 id `skills`、包名 `@local/dsh-skills-console`、面板 `skills-console`、tag 前缀 `skills-v`、资产前缀 `local-dsh-skills-console-`；首页「更多功能」提供入口。
