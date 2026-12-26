@@ -2,11 +2,11 @@
 
 自研 DSH 插件的统一入口和管理器：一个管理器和七个功能插件从这里打开、安装、启停和更新。快捷提问与个性化插件已退役，不再属于受管目录。
 
-> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.6.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+> 目标基线 DSH 0.4.0-alpha.2 · 当前版本 0.4.0-alpha.2 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 安装与升级
 
-Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是本仓库的 GitHub Releases：tag `workbench-v0.6.0`，资产 `dsh-workbench-0.6.0.tgz`；在 DSH「插件 → 添加插件」选择资产，或开发时选择本目录。已有 0.1.x / 0.2.x / 0.3.0 / 0.4.x / 0.5.x 安装可直接升级到 0.6.0；不保留旧版本，也不提供回退。
+Workbench 由 DSH 插件管理安装，不由自己管理。唯一安装源是本仓库的 GitHub Releases：tag `workbench-v0.4.0-alpha.2`，资产 `dsh-workbench-0.4.0-alpha.2.tgz`；在 DSH「插件 → 添加插件」选择资产，或开发时选择本目录。已有 0.1.x / 0.2.x / 0.3.0 / 0.4.x / 0.5.x / 0.6.0 安装的目标版本为 0.4.0-alpha.2；其中从 0.6.0 改为 alpha.2 按 SemVer 是降级，插件管理器能否直接替换需实机确认。不保留旧版本，也不提供回退。
 
 ## 功能
 
@@ -87,7 +87,7 @@ Workbench 在 Host 端读取 GitHub Releases。默认匿名请求只能访问公
 
 ## 兼容性
 
-已在 DSH 0.3.0-rc.3、Node.js 22 上验证。本版本依赖宿主提供插件管理、WebServer 与 Cordis 服务；不适用于 DSH 0.2.x。
+目标基线为 DSH 0.4.0-alpha.2（`engines.dsh: ^0.4.0-alpha.2`），需要 Node.js >=22。此前版本已在 DSH 0.3.0-rc.3、Node.js 22 上完成运行验证；本轮对齐通过仓库单元测试，尚未在 alpha.2 桌面中实机验证。本版本依赖宿主提供插件管理、WebServer 与 Cordis 服务；不适用于 DSH 0.2.x。
 
 ## 导入自己的插件
 
@@ -109,4 +109,4 @@ node --test test/*.test.mjs
 
 - [CHANGELOG.md](CHANGELOG.md)
 - [MIT LICENSE](LICENSE)
-- 发布 tag `workbench-v<version>`，资产 `dsh-workbench-<version>.tgz`（当前为 `workbench-v0.6.0`）。
+- 发布 tag `workbench-v<version>`，资产 `dsh-workbench-<version>.tgz`（当前为 `workbench-v0.4.0-alpha.2`）。
