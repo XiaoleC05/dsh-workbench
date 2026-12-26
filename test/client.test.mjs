@@ -73,8 +73,8 @@ test('client-side summary providers are exposed to plugins and merged into the o
 test('workbench subscribes to official plugin changes and presents partial or restart-pending activation', () => {
   const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.equal(manifest.version, '0.4.0-alpha.2')
-  assert.equal(manifest.engines.dsh, '^0.4.0-alpha.2')
+  assert.equal(manifest.version, '0.6.1')
+  assert.equal(manifest.engines.dsh, '^0.3.0-rc.5')
   assert.match(client, /inject: \['slots', 'layout', 'locale', 'remote'\]/)
   assert.equal(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-api-remotes'), true)
   assert.match(client, /ctx\.remote\.\$on\('plugin-manager\/changed'/)
